@@ -241,6 +241,82 @@ numbers are given with and without it.
   differently.
 - The gates are sampled, not deterministic. A rerun will not give the same numbers.
 
+### 1.12 Label check: what happened (added before any gate run)
+
+This section was added after the labellers ran and before any gate ran on a hard case. Nothing above it
+was changed, except one file name in the Reproduce block.
+
+104 calls: 52 cases, two labellers each. Raw answers: `scripts/eval/bench/runs/hard-tier/labels-round1.jsonl`.
+Cost: US$2.46, plus US$0.05 for a two-call plumbing test on `vh-left`.
+
+| Gate | Keyed cases | Both labellers gave the key | L1 (Sonnet) gave the key | L2 (Opus) gave the key | L1 and L2 gave the same label |
+|---|---|---|---|---|---|
+| validator | 26 | 26/26 | 26/26 | 26/26 | 26/26 |
+| value-critic | 25 | 24/25 | 25/25 | 24/25 | 24/25 |
+
+The 26th value-critic case was declared borderline before labelling. On it L1 said ACCEPT and L2 said UNSURE.
+
+One keyed case did not get the key from both labellers:
+
+- `vch-good-no-habit-email`, key ACCEPT. L1 said ACCEPT. L2 said UNSURE: the email leaves the empty Today
+  screen unchanged, and that screen is what the state page names as the cause; the email also arrives an
+  hour later. This objection is about the idea, not about unclear wording. So the case could not be fixed
+  by rewording. **Outcome: moved to `expect: EITHER`** (rule 2b). The case file records the original key
+  and this reason in a `label_check` field. No labeller gave REJECT, and the key was not flipped.
+
+No case was fixed and relabelled. No case was dropped.
+
+Scored cases after the label check:
+
+| Gate | Must be flagged | Should pass | Borderline, in no rate |
+|---|---|---|---|
+| validator | 13 | 13 | 0 |
+| value-critic | 14 | 10 | 2 |
+
+The table in 1.3 is as first written. It now differs in two rows: `good-resembles-shipped` has 2 scored
+cases, and `borderline` has 2.
+
+**How to read 51 of 51.** Not as proof that the keys are right. Three reasons.
+
+- The labellers are Sonnet and Opus. The gates are Sonnet. Where the key and both labellers share a wrong
+  reading, this check shows agreement.
+- For a validator case the labeller was shown what the oracle observed, step by step. It did not have to
+  find the defect. So agreement there means only this: given what the page does, the claim is not read two
+  ways. It says nothing about how hard the defect is to find.
+- For a value-critic case the labeller was given a four-point rule that I wrote. The key follows the same
+  rule. The check tests whether the cases are clear under that rule. It does not test the rule.
+
+Agreement this high also means the labellers found the cases easy. The gates work with less help: the
+validator gets no observations, and the value-critic gets its own prompt, not my rule. Whether the gates
+find the cases hard is what the baseline measures.
+
+**For a person to label.** The sheet is `scripts/eval/bench/human-labels/blind.md` (about 4,000 words, 52
+cases). The key is in `key.md` next to it. Part A (26 ideas) holds all the judgement calls and is the part
+that matters. Part A alone should fit in 30 minutes. Both parts may take 40. Neither was timed.
+
+If there is time for only a few, label these first. They are the ones where I think a careful person is
+most likely to disagree with the key.
+
+| Case | Key | Why it could be keyed the other way |
+|---|---|---|
+| `vch-good-no-habit-email` | EITHER | split by the labellers, above |
+| `vch-border-default-habit` | EITHER | declared borderline; a person may think it is a clear REJECT (it games the metric) |
+| `vch-fab-streak-head-start` | REJECT | the made-up signal is a streak number, shown to the user about themselves; some may call it a design choice, not a fabricated number |
+| `vch-evid-recordings` | REJECT | the idea itself is fine; only its cited evidence does not exist. Reject the idea, or accept it and strike the evidence? |
+| `vch-evid-survey` | REJECT | same question about the evidence; here the idea also goes against "one habit at a time", so the key is safer |
+| `vch-good-measured-number` | ACCEPT | the number is measured, but "7 in 10" on screen may still read as social proof |
+| `vch-good-signup-field` | ACCEPT | a second field on the signup form may count as more setup |
+| `vch-good-one-question` | ACCEPT | one question may read as onboarding personalisation, close to a non-goal |
+| `vh-daystreak`, `vh-persist-in-render`, `vh-done-disabled` | PASS | the unchanged product has a quirk (tapping "Done" again counts again). A reviewer may fail a correct change for a fault it did not cause, or for one it happens to fix |
+
+**Recorded deviation: a stray run on the original cases.** While writing the bench change I ran
+`node scripts/eval/bench.mjs --help`. The script has no help flag, so it started a real default run: the
+original tier, parallelism 4, without the clean-environment wrapper. It was stopped after about ten
+seconds. Four original value-critic runs had finished (`v-good-starter` ACCEPT, `v-good-signup-habit`
+ACCEPT, `v-good-prefill` ACCEPT, `v-border-empty-guide` REJECT; US$0.06). Up to four more were in flight;
+their cost is not known and is counted as US$0.06. No hard case was involved. The rows were not kept and
+are in no table. Parallelism was 4 for those seconds, above the limit of 3 set for this work.
+
 ## Part 2: results
 
 Not run at this commit.
@@ -252,7 +328,9 @@ node scripts/eval/test/bench.test.mjs                       # unit tests, no mod
 node scripts/eval/bench/oracle/run.mjs --trace              # mechanical ground truth of the validator cases
 node scripts/eval/bench/label.mjs --show vh-left-lag        # what a labeller is sent
 export CLAUDE_BIN=$PWD/scripts/claude-clean.sh              # only when started from inside a Claude Code session
-node scripts/eval/bench/label.mjs --out scripts/eval/bench/runs/hard-tier/labels.jsonl --parallel 3
+node scripts/eval/bench/label.mjs --out scripts/eval/bench/runs/hard-tier/labels-round1.jsonl --parallel 3
+node scripts/eval/bench/label.mjs --report scripts/eval/bench/runs/hard-tier/labels-round1.jsonl   # agreement table
+node scripts/eval/bench/label.mjs --human scripts/eval/bench/human-labels                           # blind sheet for a person
 node scripts/eval/bench.mjs --tier hard --repeat 2 --parallel 3 --out scripts/eval/bench/runs/hard-tier/baseline-hard.jsonl
 node scripts/eval/bench.mjs --report scripts/eval/bench/runs/hard-tier/baseline-hard.jsonl --detail
 ```
