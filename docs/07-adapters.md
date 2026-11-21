@@ -20,7 +20,7 @@ An adapter provides three things:
 
 Install: `npm i -D playwright` (it uses `channel: 'chrome'`, so no browser download).
 
-## B — iOS (instance: the iOS health app)
+## B — iOS (first instance: the iOS health app, on an earlier version of this script)
 
 | Item | Value |
 |---|---|

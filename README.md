@@ -6,11 +6,11 @@
 
 Each round, a fresh agent looks at the product as it is today, researches one idea, has it judged for value *before* writing any code, writes a PRD, builds it, has it validated against that PRD by a *different* agent, and pushes it to an isolated branch. A deterministic shell driver runs the rounds, reads one result line per step, and decides when the loop has run out of good ideas. Nothing reaches your live branch unless a human merges it.
 
-It started as a single PRP (Product Requirement Prompt) skeleton, broke three times in real overnight runs, and grew into the graph below. The two real runs are in [`examples/`](examples/), with raw logs.
+It started as a single PRP (Product Requirement Prompt) skeleton, broke three times in real overnight runs, and grew into the graph below. Three real runs are in [`examples/`](examples/), with their logs.
 
 ## The problem it solves
 
-**A loop maximizes whatever its gates measure.** The first version had one gate — "does it build and pass tests?" — and on an iOS health app it spent 31 of 35 overnight rounds adding the same kind of metric. Every round was correct; almost none was worth shipping.
+**A loop maximizes whatever its gates measure.** The first version gated only on correctness — "does it build, does it pass?" — and on an iOS health app it spent 32 of 35 rounds of one run doing the same thing, appending more health metrics to one list ([logs](examples/ios-health-35-rounds/)). Every round shipped; almost none was worth shipping.
 
 So this loop judges value *before* building and correctness *after*, and neither judgment is made by the agent that did the work:
 
@@ -182,6 +182,7 @@ Past runs can be replayed from their `loop.log`. See [`docs/10-dashboard.md`](do
 |---|---|---|---|---|
 | [v2, web](examples/web-v2-20-rounds/) | single-file fortune-telling site | 20 overnight (4h10m) | 20 shipped, 17 ideas rejected by the value gate, 7 categories, trajectory 4× CONTINUE, live branch never touched | plateau on rejection rate, the trust gate, the label-promise axis |
 | [v1, iOS](examples/ios-v1-112-iterations/) | asset-tracking app | 112 | high output, self-approved, pushed to main | the contrast: what a loop without a value gate looks like |
+| [v1, iOS](examples/ios-health-35-rounds/) | health app | 35 in 10.5 h | 35 shipped; 32 appended more metrics to one list (30 to 33 by other readings), 3 were distinct features; the builder reports a validator pass or confirmation for 31 of 35 | the value gate before building, the north star, category diversity, the plateau |
 | v3, live (logs not included) | an iOS app and its backend — the first external adopter | five runs over three nights | last night 14 of 14 rounds shipped (backend 8/8, iOS 6/6), each with a validator PASS, no NOOPs; an interrupted round resumed and shipped the next night | seven harness bugs found by live runs, each fixed the same day with a test (lessons 11–17) |
 
 [`docs/06-lessons.md`](docs/06-lessons.md) has the seventeen lessons behind the design, with numbers — including a bash 3.2 bug that meant the v2.1 plateau could never fire (found only by testing the driver with a stub), and the seven the first live adoption taught: a session limit read as a broken adapter, validated ships vetoed by a check that could not see background agents, a redirect that lost its direction.
@@ -297,7 +298,7 @@ What changed and when, with commit ids: [`CHANGELOG.md`](CHANGELOG.md).
 │   └── adapters/             # web-check.mjs · ios-shot.sh
 ├── loop.config.env           # the one file you fill in
 ├── docs/                     # 00–11
-├── examples/                 # two real runs, raw logs included
+├── examples/                 # three real runs, logs included
 └── .github/workflows/        # @claude mentions + PR review (optional)
 ```
 

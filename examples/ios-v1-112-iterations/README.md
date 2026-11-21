@@ -18,7 +18,7 @@ This is the loop before v2: the same PRP skeleton (`/generate-prp` → `/execute
 3. **Self-approval.** The same agent runs the tests in step 6, decides they passed, and marks its own work `[DONE]` in step 9. There is no independent validator.
 4. **Pushes straight to main.** No branch isolation.
 
-In a separate 35-round overnight run on an iOS health app, these gaps became a measurable failure: 31 rounds appended the same kind of metric. v2's four fixes — value gate, north star, category diversity, plateau — came from that; see `docs/06-lessons.md`.
+In a separate 35-round run on an iOS health app ([`../ios-health-35-rounds/`](../ios-health-35-rounds/)), which by then had an independent validator and an isolated branch, the first of these gaps became a measurable failure: 32 rounds appended more metrics to the same list. v2's four fixes — value gate, north star, category diversity, plateau — came from that; see `docs/06-lessons.md`.
 
 ## Worth keeping
 

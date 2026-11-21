@@ -1,13 +1,13 @@
 # Seventeen hard lessons: v1 → v2 → v2.1 → v3 → the first live adoption
 
-None of this was designed up front. It broke three times and was fixed each time — and then seven more times once someone else ran it on their product. Every lesson maps to real run numbers and to an implementation. The web-v2 numbers can be recomputed from the logs in `examples/`; the iOS health app was an external run and its logs are not included.
+None of this was designed up front. It broke three times and was fixed each time — and then seven more times once someone else ran it on their product. Every lesson maps to real run numbers and to an implementation. The web-v2 numbers can be recomputed from the logs in `examples/`; the iOS health app's logs are in `examples/ios-health-35-rounds/`, with the rule its rounds were counted by (the count also uses that app's private commit history).
 
 ## Evolution
 
 | Version | Setting | Ran | Result | What was missing |
 |---|---|---|---|---|
 | v1 | iOS asset-tracking app (`examples/ios-v1-112-iterations/`) | 112 rounds | a maintenance round every 3 rounds; features kept piling up | no value gate; the builder marked its own work COMPLETED; pushed to main |
-| v1 | iOS health app (external run, logs not included) | 35 rounds / 11.5 h overnight | 31 rounds appended the same kind of HealthKit metric; 3 real features | same as above; the independent validator was added later |
+| v1 | iOS health app (`examples/ios-health-35-rounds/`) | 35 rounds / 10.5 h, interrupted during round 36 | 32 rounds appended more HealthKit metrics to the same list; 3 distinct features | no value gate; an independent validator was already in place (added 51 minutes before the start) and judged only what had been built; pushed to `loop`, not main |
 | v2 | fortune-telling website (the v2 test site; `examples/web-v2-20-rounds/`) | 20 rounds / 4h10m | 20 shipped, 17 ideas rejected by the value gate, 7 categories, trajectory 4× CONTINUE | plateau never fired; let fake social proof through; let a CTA whose label did not match its behavior through |
 | v2.1 | same | — | rejection-rate plateau; trust gate | the plateau could never actually fire because of a bash 3.2 array-slicing bug (lesson 10) |
 | v3 | this repo | — | current-state node C; positioning node P with two modes; a PRD every round; the label-promise axis | — |
@@ -15,7 +15,7 @@ None of this was designed up front. It broke three times and was fixed each time
 
 ## Lessons
 
-1. **A loop maximizes what it can measure.** Measure only correctness and it churns out marginal work (31/35). Add a value gate, and put it before building.
+1. **A loop maximizes what it can measure.** Measure only correctness and it churns out marginal work (32/35). Add a value gate, and put it before building.
 2. **Stop on the rejection rate, not on "consecutive fully-rejected rounds".** The latter is too coarse: in-round retries make a fully REJECTED round almost never happen, so 17 rejections produced no signal at all. `rejects=N` is required on every line.
 3. **Independent validation beats self-approval, structurally.** The builder has every incentive to declare success. A second pair of eyes wins through an independent context, no authorship, and no sunk cost.
 4. **Layered defenses each catch one layer.** The value gate catches single off-funnel ideas, category diversity catches surface repetition, the trajectory monitor catches "different categories, same tactic" homogeneity. Remove one and you are back to v1.

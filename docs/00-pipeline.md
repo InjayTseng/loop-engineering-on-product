@@ -11,7 +11,7 @@ current-state audit → product positioning → product research → features �
 
 ## 1. Three rules that come before everything else
 
-1. **A loop maximizes whatever its gates measure.** If the only gate measures correctness, the loop churns out things that work and are worth nothing (v1, on an iOS health app, ran 35 rounds; 31 of them added the same kind of metric — an external run, logs not included here). So value is judged *before* building and correctness *after*, each by an independent agent.
+1. **A loop maximizes whatever its gates measure.** If the only gate measures correctness, the loop churns out things that ship and are worth nothing (v1, on an iOS health app, ran 35 rounds; 32 of them appended more metrics to the same list — logs in `examples/ios-health-35-rounds/`). So value is judged *before* building and correctness *after*, each by an independent agent.
 2. **Judgment (latent) goes to agents; control flow (deterministic) goes to scripts.** The driver only parses the one result line each node prints. It never reasons. That is why it can run overnight, resume, and be audited by a human.
 3. **Discover before you build.** Every round starts from the *current state*, not from the previous round's memory: what the code and the product look like, what is broken, how far it is from the positioning. That is step 0 of every round.
 
@@ -131,7 +131,7 @@ For this graph to run indefinitely without rotting, all nine conditions are requ
 | driver | `scripts/run-loop.sh` + `loop.config.env` | deterministic |
 | (optional) Jev pre-checks | `scripts/jev/jev.mjs`: before F, inside V, R's pick, the driver's early T trigger, a re-validation trigger after V, a retry check in the fix loops, and an early-audit trigger after a NOOP; can only fast-reject, never approve ([09-jev](09-jev.md)) | latent (a typed judgment, not generation), deterministic parse |
 
-Only the adapter (how B builds, observes, and decides "broken") changes per product; every other node, gate, back-edge and the protocol is reused as-is. Both adapters, iOS (a health app, external run, logs not included) and web (the v2 test site, logs in `examples/`), have run for real (N=2). That is the minimum before abstracting this layer.
+Only the adapter (how B builds, observes, and decides "broken") changes per product; every other node, gate, back-edge and the protocol is reused as-is. Both adapters, iOS (a health app, on an earlier build-and-screenshot script of the same shape; logs in `examples/ios-health-35-rounds/`) and web (the v2 test site, logs in `examples/`), have run for real (N=2). That is the minimum before abstracting this layer.
 
 ## 8. The result-line protocol (the only thing the driver reads)
 
@@ -172,4 +172,4 @@ The driver reads only these lines, but with `jq` installed it also records every
 - Optional: fast-reject with Jev in front of the LLM gates: [09-jev](09-jev.md)
 - Measure a change against a baseline: [11-eval](11-eval.md)
 - See what the loop is doing: [10-dashboard](10-dashboard.md) (`events.jsonl` is written by the driver and `scripts/loop-event.sh`; it is not a result line and no gate reads it)
-- Real runs: `examples/web-v2-20-rounds/` (v2) and `examples/ios-v1-112-iterations/` (the v1 contrast)
+- Real runs: `examples/web-v2-20-rounds/` (v2), `examples/ios-v1-112-iterations/` (the v1 contrast) and `examples/ios-health-35-rounds/` (v1 with a validator and still no value gate)

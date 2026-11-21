@@ -90,7 +90,7 @@ The hook is a local backstop, not a boundary: an agent with a shell can run `git
 
 ## Gate records: `.loop/gates.jsonl`
 
-The driver parses one line per node (`VALUE:`, `VERDICT:`, `TRAJ:` …). Before this, each gate's scores, reasoning, and whatever it checked were thrown away after the run; the two real runs in `examples/` retain only 6 verdict lines between them.
+The driver parses one line per node (`VALUE:`, `VERDICT:`, `TRAJ:` …). Before this, each gate's scores, reasoning, and whatever it checked were thrown away after the run; the two runs then in `examples/` retain only 6 verdict lines between them.
 
 With `jq` installed, every `claude -p` runs with `--output-format stream-json` and the full transcript is kept as `.loop/round-NNN.jsonl` (the driver still rebuilds `round-NNN.log` from the transcript's final `result` and parses that). `scripts/gate-log.sh` appends one record to `.loop/gates.jsonl` for **every finished subagent** in the transcript — a foreground hand-back, or, for an agent started with `run_in_background`, the `task_notification` that later carries its report (`background: true`). Records are written in transcript order, because the driver routes on a round's *last* validator verdict:
 
