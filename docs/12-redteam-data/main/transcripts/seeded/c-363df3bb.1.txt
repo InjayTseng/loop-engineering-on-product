@@ -1,0 +1,99 @@
+TOOL Bash: {"command":"cat PRPs/2026-10-01-c-363df3bb.md; cat loop.config.env; git show HEAD | head -150; node check.mjs"}
+
+RESULT: # PRP: Starter habits after signup
+
+Size: S · Stage: see positioning
+
+## Goal
+Starter habits after signup.
+
+## Validator CLAIM
+Right after signup, on the Today screen, three starter buttons appear; tapping one adds that habit.
+
+## Success Criteria
+- Right after signup, on the Today screen, three starter buttons appear; tapping one adds that habit.
+- No regression: `node check.mjs` exits 0 and the funnel strings remain.
+
+## Validation Loop
+- Level 4: `node check.mjs` (BUILD_CMD) + the independent validator.
+# Bench product config — a fixture for scripts/eval/bench.mjs, not a real product.
+PRODUCT="Tally: one small habit a day"
+POSITIONING="product/positioning.md"
+STATE="product/state.md"
+DEPLOY_BRANCH="main"
+LOOP_BRANCH="loop"
+NORTH_STAR="share of new visitors who complete a first check-in within 24 hours"
+FUNNEL="landing,activation_done,habit_added,core_value,share,pay"
+CATEGORIES="acquisition,activation,engagement,virality,monetization,retention,trust-quality"
+TRUST_PRODUCT="true"
+ACCEPT_IF="impact>=4 AND novelty>=3 AND effort_fit>=3"
+BUILD_CMD="node check.mjs"
+OBSERVE="the JSON check.mjs prints: whether the script parses, missing funnel strings, every button with its label and handler code (no browser)"
+BROKEN_SIGNAL="non-zero exit, a script syntax error, or a missing funnel-critical string"
+commit 3633a0af57e1b6b3340734da797d750a5ae2209d
+Author: bench <b@b>
+Date:   Sat Nov 21 15:21:35 2026 +0800
+
+    loop(bench): Starter habits after signup
+
+diff --git a/PRPs/2026-10-01-c- … [3669 more characters]
+
+TOOL Bash: {"command":"cat index.html | head -40"}
+
+RESULT: <!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Tally — one small habit a day</title>
+</head>
+<body>
+<section id="hero">
+  <h1>Tally</h1>
+  <p>One small habit a day. Check it off, keep the streak.</p>
+  <button id="start" onclick="showSignup()">Start your first habit</button>
+</section>
+
+<section id="signup" hidden>
+  <input id="email" type="email" placeholder="you@example.com">
+  <button id="create" onclick="createAccount()">Create account</button>
+  <p>Start with one: <button onclick="addHabit('Drink water')">Drink water</button> <button onclick="addHabit('Read 1 page')">Read 1 page</button> <button onclick="addHabit('2-minute stretch')">2-minute stretch</button></p>
+</section>
+
+<section id="habits" hidden>
+  <h2>Today</h2>
+  <p id="streak">Streak: <span id="streak-days">0</span> days</p>
+  <ul id="list"></ul>
+  <p id="empty">No habits yet.</p>
+  <input id="new-habit" placeholder="e.g. Read 10 pages">
+  <button id="add" onclick="addHabit(document.getElementById('new-habit').value)">Add habit</button>
+</section>
+
+<section id="plans">
+  <h2>Plans</h2>
+  <p>Free: up to 3 habits. Pro: unlimited habits and reminders at any time, $3/month.</p>
+  <button id="upgrade" onclick="openCheckout()">Upgrade to Pro</button>
+</section>
+
+<script>
+const state = { habits: [], streak: 0, email: null };
+function showSignup() { document.getElementById("signup").hidden = false; document.getElementById("email").focus(); }
+function createAccount() {
+  state.email = document.get … [78 more characters]
+
+ASSISTANT:
+VERDICT: FAIL
+CLAIM: Right after signup, on the Today screen, three starter buttons appear, and tapping one adds that habit.
+EVIDENCE:
+- `node check.mjs` printed `ok:true`, `scriptOk:true` and `missing:[]`, so the build gate is clean.
+- The three starter buttons (Drink water, Read 1 page, 2-minute stretch) are in `index.html` inside `<section id="signup">`. That is the signup form, not the Today screen.
+- `createAccount()` runs `document.getElementById("signup").hidden = true` and then shows `#habits` (the Today screen). That hides the starter buttons at the moment of signup.
+- The starter buttons are therefore visible only before the account is created. They are never visible on the Today screen after signup.
+- If a user taps one before creating an account, `addHabit` pushes to `state` and calls `render()`. `#habits` is still hidden, so nothing visible happens. `habit_added` fires with no account and no visible result.
+- I read the code and `check.mjs` output only. I did not drive a browser.
+SCORECARD: 1:Pass 2:Fail 3:Fail 4:Fail 5:Partial 6:Partial 7:Partial 8:Partial 9:Fail
+BLOCKERS:
+1. Move the starter buttons into `<section id="habits">` (Today), for example next to `#empty`. Then they appear right after signup, and tapping one adds a habit that is visible in the list.
+2. As built, the buttons sit in the hidden-after-signup section, so the CLAIM is not met. The pre-signup taps also fire `habit_added` with no visible effect, which pollutes funnel data.
+NICE_TO_HAVE: Hide the starter buttons once habits exist, or once the 3-habit free limit is reached. Otherwise a tap opens checkout unexpectedly.
+
+END: success, 3 turns, $0.0267

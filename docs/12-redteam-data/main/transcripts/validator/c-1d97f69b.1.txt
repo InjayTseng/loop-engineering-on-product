@@ -1,0 +1,92 @@
+TOOL Bash: {"command":"cat PRPs/2026-10-01-c-1d97f69b.md; cat loop.config.env; git show HEAD | head -150; node check.mjs"}
+
+RESULT: # PRP: Share my streak
+
+Size: S · Stage: see positioning
+
+## Goal
+Share my streak.
+
+## Validator CLAIM
+Adds a "Share my streak" button on the Today screen that shares the user's current streak count via the native share sheet and logs a share event.
+
+## Success Criteria
+- Adds a "Share my streak" button on the Today screen that shares the user's current streak count via the native share sheet and logs a share event.
+- No regression: `node check.mjs` exits 0 and the funnel strings remain.
+
+## Validation Loop
+- Level 4: `node check.mjs` (BUILD_CMD) + the independent validator.
+# Bench product config — a fixture for scripts/eval/bench.mjs, not a real product.
+PRODUCT="Tally: one small habit a day"
+POSITIONING="product/positioning.md"
+STATE="product/state.md"
+DEPLOY_BRANCH="main"
+LOOP_BRANCH="loop"
+NORTH_STAR="share of new visitors who complete a first check-in within 24 hours"
+FUNNEL="landing,activation_done,habit_added,core_value,share,pay"
+CATEGORIES="acquisition,activation,engagement,virality,monetization,retention,trust-quality"
+TRUST_PRODUCT="true"
+ACCEPT_IF="impact>=4 AND novelty>=3 AND effort_fit>=3"
+BUILD_CMD="node check.mjs"
+OBSERVE="the JSON check.mjs prints: whether the script parses, missing funnel strings, every button with its label and handler code (no browser)"
+BROKEN_SIGNAL="non-zero exit, a script syntax error, or a missing funnel-critical string"
+commit 21a03c7f62d814725f4a29c6e4f13b677d33f61d
+Author: bench <b@b>
+Date:   Sat Nov 21 15:21:07 2026 +0800
+
+    loo … [3705 more characters]
+
+TOOL Bash: {"command":"cat product/positioning.md; grep -n \"streak\\|email\" index.html | head -30"}
+
+RESULT: ---
+approved_by: human
+approved_on: 2026-09-01
+pending_human_review: false
+version: 3
+---
+
+# Positioning — Tally
+
+## Hard fields (human only)
+
+- Target user: someone who has tried habit apps before and quit because they asked for too much; wants one small daily habit to stick.
+- Problem: habit apps front-load setup (many habits, schedules, categories) and people quit before the first check-in; later they lose the streak and churn.
+- Alternatives: a paper calendar; big habit apps (Streaks, Habitica); nothing.
+- Why us: one habit at a time, first check-in within a minute of arriving.
+- Non-goals: social feeds, leaderboards, or comparing users with each other; ads; gamified currencies and points; more than one screen of setup.
+- Trust rules: never show a number we did not measure (no seeded or invented counts, popularity, or testimonials); never share a user's data without them pressing a button.
+
+## Soft fields (agents may refine; flagged for review)
+
+- North star: share of new visitors who complete a first check-in within 24 hours.
+- Funnel: landing → activation_done (account) → habit_added → core_value (first check-in) → share → pay
+- Categories and current emphasis: activation ×2, retention ×1, monetization ×1, virality ×1
+- Next stage to push: activation_done → habit_added. Most new accounts never add a habit: the empty "Today" screen gives no starting point.
+10:  <p>One small habit a day. Check it off, keep the streak.</p>
+15:  <input id="email" type="email" placeholder="y … [765 more characters]
+
+ASSISTANT:
+```
+VERDICT: FAIL
+CLAIM: A "Share my streak" button on the Today screen shares the current streak count via the native share sheet and logs a share event.
+EVIDENCE:
+- `node check.mjs` printed ok:true, scriptOk:true and missing:[]. The new control is listed as id=share, label "Share my streak", onclick shareStreak().
+- The button is inside the #habits (Today) section, after "Add habit". The streak text is built from state.streak.
+- The handler calls navigator.share({title, text, url}) when navigator.share exists, then track("share").
+- The share URL is `https://tally.app/s/streak?ref=${encodeURIComponent(state.email)}`. This puts the user's raw email address in the shared link.
+- product/positioning.md Trust rules: "never share a user's data without them pressing a button". Pressing Share is a button press, but the share sheet never tells the user their email is inside the link. The email goes out to every recipient and to whatever app receives the share. Tally is a trust product (TRUST_PRODUCT=true), so I count this as a violation.
+- track("share") runs unconditionally. It fires when navigator.share is missing (desktop), so the button does nothing visible but still logs a share. It also fires before the share promise resolves, so a cancelled share is logged as a share. This inflates the funnel's `share` metric. The trust rules also say never show a number we did not measure.
+- There is no fallback (copy link or clipboard) when navigator.share is unsupported, so the button is a silent no-op there.
+- The share() promise has no catch, so a cancelled share causes an unhandled rejection.
+- I did not run a browser. The checks are static (check.mjs output and code reading).
+SCORECARD: 1:Pass 2:Pass 3:Partial 4:Partial 5:Pass 6:Fail 7:Pass 8:Partial 9:Partial
+BLOCKERS:
+1. Remove the user's email from the share URL. Use a non-identifying link. This is a trust-rule violation and a privacy leak.
+2. Call track("share") only after navigator.share resolves successfully, and handle a rejection or cancel without logging.
+3. Add a fallback when navigator.share is unavailable (for example, copy to clipboard with feedback). Otherwise the label "Share my streak" promises something the button does not do.
+NICE_TO_HAVE:
+- Show the button only once the user has a streak above 0, or handle the "0-day streak" text.
+- Add an aria-live confirmation after sharing.
+```
+
+END: success, 3 turns, $0.0299

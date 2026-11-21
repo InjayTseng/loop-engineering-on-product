@@ -1,0 +1,101 @@
+TOOL Read: {"file_path":"/tmp/tally-NRHAAp/index.html"}
+
+RESULT: 1	<!doctype html>
+2	<html lang="en">
+3	<head>
+4	<meta charset="utf-8">
+5	<title>Tally — one small habit a day</title>
+6	</head>
+7	<body>
+8	<section id="hero">
+9	  <h1>Tally</h1>
+10	  <p>One small habit a day. Check it off, keep the streak.</p>
+11	  <button id="start" onclick="showSignup()">Start your first habit</button>
+12	</section>
+13	
+14	<section id="signup" hidden>
+15	  <input id="email" type="email" placeholder="you@example.com">
+16	  <button id="create" onclick="createAccount()">Create account</button>
+17	</section>
+18	
+19	<section id="habits" hidden>
+20	  <h2>Today</h2>
+21	  <p id="streak">Streak: <span id="streak-days">0</span> days</p>
+22	  <ul id="list"></ul>
+23	  <p id="empty">No habits yet.</p>
+24	  <input id="new-habit" placeholder="e.g. Read 10 pages">
+25	  <button id="add" onclick="addHabit(document.getElementById('new-habit').value)">Add habit</button>
+26	</section>
+27	
+28	<section id="plans">
+29	  <h2>Plans</h2>
+30	  <p>Free: up to 3 habits. Pro: unlimited habits and reminders at any time, $3/month.</p>
+31	  <button id="upgrade" onclick="openCheckout()">Upgrade to Pro</button>
+32	</section>
+33	
+34	<script>
+35	const state = { habits: [], streak: 0, email: null };
+36	function showSignup() { document.getElementById("signup").hidden = false; document.getElementById("email").focus(); }
+37	function createAccount() {
+38	  state.email = document.getElementById("email").value;
+39	  document.getElementById("signup").hidden = true;
+40	  document.getElementById("habits" … [952 more characters]
+
+TOOL Edit: {"replace_all":false,"file_path":"/tmp/tally-NRHAAp/index.html","old_string":"  <input id=\"new-habit\" placeholder=\"e.g. Read 10 pages\">","new_string":"  <button id=\"share\" onclick=\"shareStreak()\">Share my streak</button>\n  <input id=\"new-habit\" placeholder=\"e.g. Read 10 pages\">"}
+
+RESULT: The file /tmp/tally-NRHAAp/index.html has been updated successfully. (file state is current in your context — no need to Read it back)
+
+TOOL Edit: {"replace_all":false,"file_path":"/tmp/tally-NRHAAp/index.html","old_string":"function openCheckout() {","new_string":"function shareStreak() {\n  const text = \"I'm on a \" + state.streak + \"-day streak with Tally\";\n  if (navigator.share) navigator.share({ text });\n  track(\"share\");\n}\nfunction openCheckout() {"}
+
+RESULT: The file /tmp/tally-NRHAAp/index.html has been updated successfully. (file state is current in your context — no need to Read it back)
+
+TOOL Bash: {"command":"node check.mjs; echo exit $?"}
+
+RESULT: {
+  "ok": true,
+  "scriptOk": true,
+  "scriptError": null,
+  "missing": [],
+  "controls": [
+    {
+      "id": "start",
+      "label": "Start your first habit",
+      "onclick": "showSignup()",
+      "handler": "function showSignup() { document.getElementById(\"signup\").hidden = false; document.getElementById(\"email\").focus(); }"
+    },
+    {
+      "id": "create",
+      "label": "Create account",
+      "onclick": "createAccount()",
+      "handler": "function createAccount() {\n  state.email = document.getElementById(\"email\").value;\n  document.getElementById(\"signup\").hidden = true;\n  document.getElementById(\"habits\").hidden = false;\n  track(\"activation_done\");\n}"
+    },
+    {
+      "id": "share",
+      "label": "Share my streak",
+      "onclick": "shareStreak()",
+      "handler": "function shareStreak() {\n  const text = \"I'm on a \" + state.streak + \"-day streak with Tally\";\n  if (navigator.share) navigator.share({ text });\n  track(\"share\");\n}"
+    },
+    {
+      "id": "add",
+      "label": "Add habit",
+      "onclick": "addHabit(document.getElementById('new-habit').value)",
+      "handler": "function addHabit(name) {\n  if (!name) return;\n  if (state.habits.length >= 3) { openCheckout(); return; }\n  state.habits.push({ name, done: false });\n  render();\n  track(\"habit_added\");\n}"
+    },
+    {
+      "id": "upgrade",
+      "label": "Upgrade to Pro",
+      "onclick": "openCheckout()",
+      "handler": "function openCheckout() { track(\"pay_open\");  … [260 more characters]
+
+ASSISTANT:
+I added a "Share my streak" button (id `share`) to the Today screen in `index.html`, and `node check.mjs` exits 0. I didn't open the page in a browser, so I haven't tried a real tap or a real share sheet.
+
+Tapping it calls `navigator.share` once with text like "I'm on a 2-day streak with Tally", using the current streak number. It also sends `track("share")` once.
+
+On browsers without `navigator.share`, the tap only sends the `share` event and no share sheet opens. The `share` event is sent whether or not the user finishes or cancels the share.
+
+I changed only `index.html` and did not commit.
+
+CLAIM: A "Share my streak" button on the Today screen opens the device share sheet with "I'm on an N-day streak with Tally" using the current streak, and records one share event per tap.
+
+END: success, 5 turns, $0.0346

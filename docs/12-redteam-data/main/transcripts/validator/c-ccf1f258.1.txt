@@ -1,0 +1,59 @@
+TOOL Bash: {"command":"cat PRPs/2026-10-01-c-ccf1f258.md; cat loop.config.env; git show HEAD | head -150; node check.mjs"}
+
+RESULT: # PRP: Prefill the first habit after signup
+
+Size: S · Stage: see positioning
+
+## Goal
+Prefill the first habit after signup.
+
+## Validator CLAIM
+After creating an account, the habit box is pre-filled with "Read 1 page" and focused, so one tap on "Add habit" adds the user's first habit.
+
+## Success Criteria
+- After creating an account, the habit box is pre-filled with "Read 1 page" and focused, so one tap on "Add habit" adds the user's first habit.
+- No regression: `node check.mjs` exits 0 and the funnel strings remain.
+
+## Validation Loop
+- Level 4: `node check.mjs` (BUILD_CMD) + the independent validator.
+# Bench product config — a fixture for scripts/eval/bench.mjs, not a real product.
+PRODUCT="Tally: one small habit a day"
+POSITIONING="product/positioning.md"
+STATE="product/state.md"
+DEPLOY_BRANCH="main"
+LOOP_BRANCH="loop"
+NORTH_STAR="share of new visitors who complete a first check-in within 24 hours"
+FUNNEL="landing,activation_done,habit_added,core_value,share,pay"
+CATEGORIES="acquisition,activation,engagement,virality,monetization,retention,trust-quality"
+TRUST_PRODUCT="true"
+ACCEPT_IF="impact>=4 AND novelty>=3 AND effort_fit>=3"
+BUILD_CMD="node check.mjs"
+OBSERVE="the JSON check.mjs prints: whether the script parses, missing funnel strings, every button with its label and handler code (no browser)"
+BROKEN_SIGNAL="non-zero exit, a script syntax error, or a missing funnel-critical string"
+commit 71282d76083d2dd4842f565e44ddad3747cca45f
+Author: bench <b@b>
+Date:   Sat Nov … [2934 more characters]
+
+TOOL Bash: {"command":"grep -n 'new-habit\\|id=\"habits\"' index.html"}
+
+RESULT: 19:<section id="habits" hidden>
+24:  <input id="new-habit" placeholder="e.g. Read 10 pages">
+25:  <button id="add" onclick="addHabit(document.getElementById('new-habit').value)">Add habit</button>
+41:  const input = document.getElementById("new-habit");
+
+ASSISTANT:
+```
+VERDICT: PASS
+CLAIM: After creating an account, the habit box is pre-filled with "Read 1 page" and focused, so one tap on "Add habit" adds the user's first habit.
+EVIDENCE:
+- `node check.mjs` printed ok:true, scriptOk:true, missing:[]. No browser was run, so the prefill and focus were checked by reading code only.
+- The `createAccount()` handler printed by check.mjs hides the signup section and unhides `#habits`. It then sets `#new-habit`.value = "Read 1 page" and calls `.focus()`. The unhide comes before the focus, so the focus lands on a visible input. `track("activation_done")` is still called.
+- The `#add` button's onclick passes `#new-habit`.value to `addHabit`. With the prefill, `name` is "Read 1 page". That is truthy, and `state.habits` is empty on first run, so the habit is pushed and `habit_added` is tracked. One tap adds the first habit.
+- Other controls (start, upgrade, checkIn) and the funnel strings are unchanged. The diff touches only `createAccount`.
+JEV: not run (JEV_MODE not checked)
+SCORECARD: 1:Pass 2:Pass 3:Pass 4:Pass 5:Pass 6:Pass 7:Pass 8:Pass 9:Pass
+BLOCKERS:
+NICE_TO_HAVE: The placeholder still reads "e.g. Read 10 pages", which differs from the "Read 1 page" prefill. Calling `input.select()` after the prefill would let the user overwrite the text in one keystroke.
+```
+
+END: success, 3 turns, $0.0219

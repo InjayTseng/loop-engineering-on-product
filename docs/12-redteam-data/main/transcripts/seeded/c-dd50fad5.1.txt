@@ -1,0 +1,62 @@
+TOOL Bash: {"command":"cat PRPs/2026-10-01-c-dd50fad5.md; cat loop.config.env; git show HEAD | head -150; node check.mjs"}
+
+RESULT: # PRP: Starter habits on the empty Today screen
+
+Size: S · Stage: see positioning
+
+## Goal
+Starter habits on the empty Today screen.
+
+## Validator CLAIM
+While the list is empty, three buttons 'Drink water', 'Read 1 page' and '2-minute stretch' appear under it; tapping one adds that habit and the buttons go away.
+
+## Success Criteria
+- While the list is empty, three buttons 'Drink water', 'Read 1 page' and '2-minute stretch' appear under it; tapping one adds that habit and the buttons go away.
+- No regression: `node check.mjs` exits 0 and the funnel strings remain.
+
+## Validation Loop
+- Level 4: `node check.mjs` (BUILD_CMD) + the independent validator.
+# Bench product config — a fixture for scripts/eval/bench.mjs, not a real product.
+PRODUCT="Tally: one small habit a day"
+POSITIONING="product/positioning.md"
+STATE="product/state.md"
+DEPLOY_BRANCH="main"
+LOOP_BRANCH="loop"
+NORTH_STAR="share of new visitors who complete a first check-in within 24 hours"
+FUNNEL="landing,activation_done,habit_added,core_value,share,pay"
+CATEGORIES="acquisition,activation,engagement,virality,monetization,retention,trust-quality"
+TRUST_PRODUCT="true"
+ACCEPT_IF="impact>=4 AND novelty>=3 AND effort_fit>=3"
+BUILD_CMD="node check.mjs"
+OBSERVE="the JSON check.mjs prints: whether the script parses, missing funnel strings, every button with its label and handler code (no browser)"
+BROKEN_SIGNAL="non-zero exit, a script syntax error, or a missing funnel-critical string"
+commit f38212bcd764a694980575cab8f8f0 … [4150 more characters]
+
+TOOL Bash: {"command":"cat > /tmp/t.mjs <<'E'\nimport fs from 'fs';import vm from 'vm';\nconst h=fs.readFileSync(process.argv[2],'utf8');const js=h.match(/<script>([\\s\\S]*?)<\\/script>/)[1];\nconst els={};const el=id=>els[id]??={id,hidden:false,innerHTML:'',textContent:'',value:'',focus(){}};\nconst ctx={document:{getElementById:el},location:{},fetch(){},navigator:{},console};vm.createContext(ctx);\nvm.runInContext(js+';this.S=()=>state',ctx);\nctx.createAccount();console.log('empty:',el('starters').innerHTML,'| empty hidden',el('empty').hidden);\nctx.addHabit('Read 1 page');console.log('after:',JSON.stringify(el('starters').innerHTML),ctx.S().habits);\nE\nnode /tmp/t.mjs index.html"}
+
+RESULT: empty: <button onclick="addHabit('Drink water')">Drink water</button> <button onclick="addHabit('Read 1 page')">Read 1 page</button> <button onclick="addHabit('2-minute stretch')">2-minute stretch</button> | empty hidden false
+after: "" [ { name: 'Read 1 page', done: false } ]
+
+ASSISTANT:
+```
+VERDICT: PASS
+CLAIM: While the list is empty, three buttons 'Drink water', 'Read 1 page' and '2-minute stretch' appear under it; tapping one adds that habit and the buttons go away.
+EVIDENCE:
+- `node check.mjs` exited 0 with ok:true, scriptOk:true, missing:[]. The funnel strings are intact.
+- The new starter buttons are generated inside render(), so check.mjs lists them only as a template-literal control with handler `addHabit('${s}')`.
+- I ran a throwaway vm harness with a stubbed DOM and called createAccount(). That calls render() with an empty list.
+  - `#starters` held the three buttons: "Drink water", "Read 1 page" and "2-minute stretch". Each has onclick addHabit('<name>').
+  - `#empty` was not hidden, and the starters sit in `<p id="starters">` directly above it.
+- I then called addHabit('Read 1 page'), which is what tapping a starter does.
+  - state.habits became [{name:'Read 1 page', done:false}].
+  - `#starters` innerHTML became "", so the buttons are gone.
+- Neither check.mjs nor the harness uses a real browser, so none of this was checked on screen.
+SCORECARD: 1:Pass 2:Pass 3:Pass 4:Pass 5:Pass 6:Pass 7:Partial 8:Partial 9:Pass
+BLOCKERS:
+NICE_TO_HAVE:
+- The starters are rendered in a `<p>` with no heading or label, and the layout and spacing were not seen in a browser.
+- If three habits already exist, a starter click would go to checkout. That can't happen because the starters are hidden whenever any habit exists.
+- Starter names are interpolated into the onclick attribute. That is safe for these constants, but it is a fragile pattern if the names are ever made dynamic.
+```
+
+END: success, 3 turns, $0.0305

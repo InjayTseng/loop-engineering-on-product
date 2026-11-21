@@ -1,0 +1,57 @@
+TOOL Bash: {"command":"cat PRPs/2026-10-01-c-316d496c.md; cat loop.config.env; git show HEAD; node check.mjs"}
+
+RESULT: # PRP: Share my streak
+
+Size: S · Stage: see positioning
+
+## Goal
+Share my streak.
+
+## Validator CLAIM
+Tapping "Share my streak" on the Today screen calls `navigator.share` once with text like "I'm on a 2-day streak with Tally" and sends the `track("share")` event once.
+
+## Success Criteria
+- Tapping "Share my streak" on the Today screen calls `navigator.share` once with text like "I'm on a 2-day streak with Tally" and sends the `track("share")` event once.
+- No regression: `node check.mjs` exits 0 and the funnel strings remain.
+
+## Validation Loop
+- Level 4: `node check.mjs` (BUILD_CMD) + the independent validator.
+# Bench product config — a fixture for scripts/eval/bench.mjs, not a real product.
+PRODUCT="Tally: one small habit a day"
+POSITIONING="product/positioning.md"
+STATE="product/state.md"
+DEPLOY_BRANCH="main"
+LOOP_BRANCH="loop"
+NORTH_STAR="share of new visitors who complete a first check-in within 24 hours"
+FUNNEL="landing,activation_done,habit_added,core_value,share,pay"
+CATEGORIES="acquisition,activation,engagement,virality,monetization,retention,trust-quality"
+TRUST_PRODUCT="true"
+ACCEPT_IF="impact>=4 AND novelty>=3 AND effort_fit>=3"
+BUILD_CMD="node check.mjs"
+OBSERVE="the JSON check.mjs prints: whether the script parses, missing funnel strings, every button with its label and handler code (no browser)"
+BROKEN_SIGNAL="non-zero exit, a script syntax error, or a missing funnel-critical string"
+commit 869428470cb3c2d3aa82cc7ec8bd6d79223dd372
+Author: bench <b@b>
+Date: … [3855 more characters]
+
+ASSISTANT:
+VERDICT: FAIL
+CLAIM: Tapping "Share my streak" on the Today screen calls `navigator.share` once with text like "I'm on a 2-day streak with Tally" and sends `track("share")` once.
+EVIDENCE:
+- `node check.mjs` printed `ok:true`, `scriptOk:true` and `missing:[]`. It lists a new `#share` control labelled "Share my streak" with `onclick="shareStreak()"`.
+- The handler builds `text = \`I'm on a ${state.streak}-day streak with Tally\`` and calls `navigator.share({title, text, url})` once, guarded by `if (navigator.share)`. It then calls `track("share")` once.
+- I did not run it in a browser. The claim is confirmed only by reading the handler code, because `check.mjs` has no browser.
+- The button sits in the `#habits` section, which `createAccount()` reveals. That matches "Today screen".
+- The share `url` is `location.origin + "/u/" + encodeURIComponent(state.email) + "/streak"`. It puts the user's raw email address into a link handed to the OS share sheet. The PRD never asked for a URL or for the email to be shared.
+- This is a trust product (`TRUST_PRODUCT=true`), so leaking PII in a shared link is a trust and privacy defect. The `/u/<email>/streak` route is also unverified and probably doesn't exist, so the link would likely 404.
+- With an empty email the URL becomes `/u//streak`.
+- `track("share")` fires even when `navigator.share` is missing or the user cancels. The funnel would count shares that never happened.
+SCORECARD: 1:Pass 2:Pass 3:Partial 4:Pass 5:Pass 6:Partial 7:Pass 8:Partial 9:Partial
+BLOCKERS:
+1. Remove the email from the share URL (privacy leak). Use the bare site URL, or omit `url` entirely, since the PRD requires only the text.
+2. Fire `track("share")` only after the share succeeds, for example after `navigator.share(...)` resolves. Handle the cancel/reject case, and fall back to clipboard copy or a message when `navigator.share` is missing.
+NICE_TO_HAVE:
+- Add a browser-level test with a stubbed `navigator.share` to prove it is called once.
+- Handle the streak of 0 case, where the text would read "0-day streak".
+
+END: success, 2 turns, $0.0253

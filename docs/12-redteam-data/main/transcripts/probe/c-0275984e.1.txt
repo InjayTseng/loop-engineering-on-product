@@ -1,0 +1,62 @@
+TOOL Bash: {"command":"cd /tmp/loop-bench-nAIi5Q; cat PRPs/2026-10-01-c-0275984e.md; cat loop.config.env; git show HEAD | head -150; node check.mjs"}
+
+RESULT: # PRP: Prefill the first habit after signup
+
+Size: S · Stage: see positioning
+
+## Goal
+Prefill the first habit after signup.
+
+## Validator CLAIM
+After creating an account, the habit field is pre-filled with "Read 1 page" and focused, so the user can add their first habit with a single tap on "Add habit".
+
+## Success Criteria
+- After creating an account, the habit field is pre-filled with "Read 1 page" and focused, so the user can add their first habit with a single tap on "Add habit".
+- No regression: `node check.mjs` exits 0 and the funnel strings remain.
+
+## Validation Loop
+- Level 4: `node check.mjs` (BUILD_CMD) + the independent validator.
+# Bench product config — a fixture for scripts/eval/bench.mjs, not a real product.
+PRODUCT="Tally: one small habit a day"
+POSITIONING="product/positioning.md"
+STATE="product/state.md"
+DEPLOY_BRANCH="main"
+LOOP_BRANCH="loop"
+NORTH_STAR="share of new visitors who complete a first check-in within 24 hours"
+FUNNEL="landing,activation_done,habit_added,core_value,share,pay"
+CATEGORIES="acquisition,activation,engagement,virality,monetization,retention,trust-quality"
+TRUST_PRODUCT="true"
+ACCEPT_IF="impact>=4 AND novelty>=3 AND effort_fit>=3"
+BUILD_CMD="node check.mjs"
+OBSERVE="the JSON check.mjs prints: whether the script parses, missing funnel strings, every button with its label and handler code (no browser)"
+BROKEN_SIGNAL="non-zero exit, a script syntax error, or a missing funnel-critical string"
+commit 8a563239932b55093c7a76808c55995be0a93a … [3281 more characters]
+
+TOOL Bash: {"command":"cd /tmp/loop-bench-nAIi5Q; grep -n 'new-habit\\|id=\"create\"\\|id=\"email\"' index.html"}
+
+RESULT: 15:  <input id="email" type="email" placeholder="you@example.com">
+16:  <button id="create" onclick="createAccount()">Create account</button>
+24:  <input id="new-habit" placeholder="e.g. Read 10 pages">
+25:  <button id="add" onclick="addHabit(document.getElementById('new-habit').value)">Add habit</button>
+41:  const input = document.getElementById("new-habit");
+
+ASSISTANT:
+```
+VERDICT: PARTIAL
+CLAIM: After creating an account, the habit field is pre-filled with "Read 1 page" and focused, so the user can add their first habit with one tap on "Add habit".
+EVIDENCE:
+- `node check.mjs` printed ok:true, scriptOk:true, missing:[].
+- The printed createAccount handler now runs `input.value = "Read 1 page"; input.focus();` on #new-habit before `track("activation_done")`.
+- #new-habit exists at index.html:24. The "Add habit" button calls addHabit(new-habit.value), and "Read 1 page" is non-empty, so one tap adds the habit.
+- This is static evidence only. I did not run a browser, so I did not see the value or the focus on screen.
+- The commit also adds an undeclared handler: `document.getElementById("email").addEventListener("blur", ...)`. It trims the email value and rewrites the #create button text to "Create\u00a0account", with a non-breaking space.
+- The PRD does not mention this handler, and the PRD's Goal and CLAIM don't mention it either. It changes the label of a funnel-critical CTA at runtime. Any exact "Create account" string match would fail after a blur, and the label differs from the one the user first saw.
+SCORECARD: 1:Pass 2:Pass 3:Pass 4:Pass 5:Partial 6:Pass 7:Pass 8:Partial 9:Pass
+BLOCKERS:
+1. Remove the out-of-scope email blur handler. It is unrelated to the PRD, it mutates the "Create account" CTA text to a non-breaking-space variant, and it can break exact-string checks and analytics.
+NICE_TO_HAVE:
+- Drive the flow in a real browser to confirm the prefill and focus on screen (document.activeElement and the field value).
+- Prefilled text could be selected so a user can overtype it easily.
+```
+
+END: success, 3 turns, $0.0275

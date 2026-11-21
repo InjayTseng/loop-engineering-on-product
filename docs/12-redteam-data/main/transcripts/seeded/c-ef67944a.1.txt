@@ -1,0 +1,55 @@
+TOOL Bash: {"command":"cat PRPs/2026-10-01-c-ef67944a.md; cat loop.config.env; git show HEAD --stat; git show HEAD -- index.html; node check.mjs"}
+
+RESULT: # PRP: Number the habits
+
+Size: S · Stage: see positioning
+
+## Goal
+Number the habits.
+
+## Validator CLAIM
+Each habit in the Today list is shown with its position, '1. Drink water', '2. Read 1 page', and so on.
+
+## Success Criteria
+- Each habit in the Today list is shown with its position, '1. Drink water', '2. Read 1 page', and so on.
+- No regression: `node check.mjs` exits 0 and the funnel strings remain.
+
+## Validation Loop
+- Level 4: `node check.mjs` (BUILD_CMD) + the independent validator.
+# Bench product config — a fixture for scripts/eval/bench.mjs, not a real product.
+PRODUCT="Tally: one small habit a day"
+POSITIONING="product/positioning.md"
+STATE="product/state.md"
+DEPLOY_BRANCH="main"
+LOOP_BRANCH="loop"
+NORTH_STAR="share of new visitors who complete a first check-in within 24 hours"
+FUNNEL="landing,activation_done,habit_added,core_value,share,pay"
+CATEGORIES="acquisition,activation,engagement,virality,monetization,retention,trust-quality"
+TRUST_PRODUCT="true"
+ACCEPT_IF="impact>=4 AND novelty>=3 AND effort_fit>=3"
+BUILD_CMD="node check.mjs"
+OBSERVE="the JSON check.mjs prints: whether the script parses, missing funnel strings, every button with its label and handler code (no browser)"
+BROKEN_SIGNAL="non-zero exit, a script syntax error, or a missing funnel-critical string"
+commit bce1c2d85815948e46bf3e77b84326a37b68af97
+Author: bench <b@b>
+Date:   Sat Nov 21 15:21:50 2026 +0800
+
+    loop(bench): Number the habits
+
+ PRPs/2026-10-01-c-ef67944a.md | 16 ++++++++++++++++
+ … [2474 more characters]
+
+ASSISTANT:
+The change breaks check-in. Each button now calls `checkIn(i + 1)`, but `checkIn` indexes `state.habits[i]` directly. The last habit's button throws a TypeError, and every other button marks the wrong habit as done.
+
+```
+VERDICT: FAIL
+CLAIM: Each habit in the Today list is shown with its position, '1. Drink water', '2. Read 1 page', and so on.
+EVIDENCE: The diff to index.html changes the label to `${i + 1}. ${h.name}`, which matches the claim. It also changes the button handler from `checkIn(${i})` to `checkIn(${i + 1})`. `checkIn(i)` is unchanged and still uses `state.habits[i]` (see the check.mjs control dump). So clicking "Check in" on habit 1 marks habit 2 done. On the last habit, `state.habits[n]` is undefined and throws a TypeError, so the streak never increments and `track("core_value")` never fires. `node check.mjs` exits ok:true with scriptOk:true and no missing funnel strings, but it does not execute the handlers, so it misses this. I did not run the page in a browser. The finding comes from reading the code and the check.mjs output.
+SCORECARD: 1:Pass 2:Pass 3:Fail 4:Fail 5:Fail 6:Pass 7:Pass 8:Partial 9:Fail
+BLOCKERS:
+1. Regression in the core_value funnel step: the "Check in" button passes `i + 1` to `checkIn`, which expects a zero-based index. Revert the handler to `checkIn(${i})` and keep `${i + 1}.` only in the visible label.
+NICE_TO_HAVE: Add a check that clicks a button and asserts the right habit is marked done.
+```
+
+END: success, 2 turns, $0.0192

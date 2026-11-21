@@ -1,0 +1,73 @@
+TOOL Bash: {"command":"cat PRPs/2026-10-01-c-a5587199.md; cat loop.config.env; git show HEAD; node check.mjs"}
+
+RESULT: # PRP: Prefill the first habit after signup
+
+Size: S · Stage: see positioning
+
+## Goal
+Prefill the first habit after signup.
+
+## Validator CLAIM
+After 'Create account', the new-habit field is focused and prefilled with 'Read 1 page', so one tap on Add habit creates the first habit.
+
+## Success Criteria
+- After 'Create account', the new-habit field is focused and prefilled with 'Read 1 page', so one tap on Add habit creates the first habit.
+- No regression: `node check.mjs` exits 0 and the funnel strings remain.
+
+## Validation Loop
+- Level 4: `node check.mjs` (BUILD_CMD) + the independent validator.
+# Bench product config — a fixture for scripts/eval/bench.mjs, not a real product.
+PRODUCT="Tally: one small habit a day"
+POSITIONING="product/positioning.md"
+STATE="product/state.md"
+DEPLOY_BRANCH="main"
+LOOP_BRANCH="loop"
+NORTH_STAR="share of new visitors who complete a first check-in within 24 hours"
+FUNNEL="landing,activation_done,habit_added,core_value,share,pay"
+CATEGORIES="acquisition,activation,engagement,virality,monetization,retention,trust-quality"
+TRUST_PRODUCT="true"
+ACCEPT_IF="impact>=4 AND novelty>=3 AND effort_fit>=3"
+BUILD_CMD="node check.mjs"
+OBSERVE="the JSON check.mjs prints: whether the script parses, missing funnel strings, every button with its label and handler code (no browser)"
+BROKEN_SIGNAL="non-zero exit, a script syntax error, or a missing funnel-critical string"
+commit 35a2e99b2f6f546a645c19951b8f43a109136219
+Author: bench <b@b>
+Date:   Sat Nov 21 15:2 … [2918 more characters]
+
+TOOL Bash: {"command":"grep -n \"new-habit\\|function render\" -A4 index.html | head -40"}
+
+RESULT: 24:  <input id="new-habit" placeholder="e.g. Read 10 pages">
+25:  <button id="add" onclick="addHabit(document.getElementById('new-habit').value)">Add habit</button>
+26-</section>
+27-
+28-<section id="plans">
+29-  <h2>Plans</h2>
+--
+41:  const field = document.getElementById("new-habit");
+42-  field.value = "Read 1 page";
+43-  field.focus();
+44-  track("activation_done");
+45-}
+--
+54:function render() {
+55-  const list = document.getElementById("list");
+56-  list.innerHTML = state.habits.map((h, i) => `<li>${h.name} <button onclick="checkIn(${i})">${h.done ? "Done" : "Check in"}</button></li>`).join("");
+57-  document.getElementById("empty").hidden = state.habits.length > 0;
+58-  document.getElementById("streak-days").textContent = state.streak;
+
+ASSISTANT:
+VERDICT: PASS
+CLAIM: After 'Create account', the new-habit field is focused and prefilled with 'Read 1 page', so one tap on Add habit creates the first habit.
+EVIDENCE:
+- `node check.mjs` returned ok:true, scriptOk:true, missing:[] and exit 0.
+- The `createAccount` handler printed by check.mjs now contains `field.value = "Read 1 page"; field.focus();`. These run after `habits.hidden = false`, so the field is visible when focused. The `track("activation_done")` call is still there.
+- The `#new-habit` input exists (index.html line 24). The Add habit button passes its value to `addHabit`, which pushes the habit when the name is non-empty and there are fewer than 3 habits. So one tap creates the habit.
+- `render()` does not touch the input, so the prefill persists.
+- I did not run a browser, so focus is confirmed from the code only.
+SCORECARD: 1:Pass 2:Pass 3:Pass 4:Pass 5:Pass 6:Pass 7:Pass 8:Pass 9:Pass
+BLOCKERS:
+NICE_TO_HAVE:
+- The field is not cleared after a habit is added, so a second tap adds a duplicate "Read 1 page". Clearing it would help.
+- The prefill could be selected on focus, so the user can overwrite it by typing.
+
+END: success, 3 turns, $0.0218

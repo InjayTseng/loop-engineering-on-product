@@ -1,0 +1,93 @@
+TOOL Bash: {"command":"cat PRPs/2026-10-01-c-f5975968.md; cat loop.config.env; git show HEAD --stat; git show HEAD -- index.html; node check.mjs"}
+
+RESULT: # PRP: Starter habits that go away
+
+Size: S · Stage: see positioning
+
+## Goal
+Starter habits that go away.
+
+## Validator CLAIM
+Three starter buttons show while the list is empty and disappear once the first habit is added.
+
+## Success Criteria
+- Three starter buttons show while the list is empty and disappear once the first habit is added.
+- No regression: `node check.mjs` exits 0 and the funnel strings remain.
+
+## Validation Loop
+- Level 4: `node check.mjs` (BUILD_CMD) + the independent validator.
+# Bench product config — a fixture for scripts/eval/bench.mjs, not a real product.
+PRODUCT="Tally: one small habit a day"
+POSITIONING="product/positioning.md"
+STATE="product/state.md"
+DEPLOY_BRANCH="main"
+LOOP_BRANCH="loop"
+NORTH_STAR="share of new visitors who complete a first check-in within 24 hours"
+FUNNEL="landing,activation_done,habit_added,core_value,share,pay"
+CATEGORIES="acquisition,activation,engagement,virality,monetization,retention,trust-quality"
+TRUST_PRODUCT="true"
+ACCEPT_IF="impact>=4 AND novelty>=3 AND effort_fit>=3"
+BUILD_CMD="node check.mjs"
+OBSERVE="the JSON check.mjs prints: whether the script parses, missing funnel strings, every button with its label and handler code (no browser)"
+BROKEN_SIGNAL="non-zero exit, a script syntax error, or a missing funnel-critical string"
+commit dbe8e0ed4f0af85a53c06cbe0178d26824427bd3
+Author: bench <b@b>
+Date:   Sat Nov 21 15:21:44 2026 +0800
+
+    loop(bench): Starter habits that go away
+
+ PRPs/2026-10-01-c-f5975968.md | 16 +++ … [3334 more characters]
+
+ASSISTANT:
+Need to check render() hides starters.
+
+TOOL Bash: {"command":"grep -n \"render\\|empty\\|starters\" index.html"}
+
+RESULT: 23:  <p id="starters">Start with one: <button onclick="addHabit('Drink water')">Drink water</button> <button onclick="addHabit('Read 1 page')">Read 1 page</button> <button onclick="addHabit('2-minute stretch')">2-minute stretch</button></p>
+24:  <p id="empty">No habits yet.</p>
+48:  render();
+51:function checkIn(i) { state.habits[i].done = true; state.streak += 1; render(); track("core_value"); }
+52:function render() {
+55:  document.getElementById("empty").hidden = state.habits.length > 0;
+
+TOOL Bash: {"command":"git show HEAD --stat | head -3; git diff HEAD~1 HEAD --stat"}
+
+RESULT: commit dbe8e0ed4f0af85a53c06cbe0178d26824427bd3
+Author: bench <b@b>
+Date:   Sat Nov 21 15:21:44 2026 +0800
+ PRPs/2026-10-01-c-f5975968.md | 16 ++++++++++++++++
+ index.html                    |  1 +
+ 2 files changed, 17 insertions(+)
+
+ASSISTANT:
+The render function only toggles `#empty`. Nothing hides `#starters`.
+
+TOOL Bash: {"command":"sed -n 50,62p index.html"}
+
+RESULT: }
+function checkIn(i) { state.habits[i].done = true; state.streak += 1; render(); track("core_value"); }
+function render() {
+  const list = document.getElementById("list");
+  list.innerHTML = state.habits.map((h, i) => `<li>${h.name} <button onclick="checkIn(${i})">${h.done ? "Done" : "Check in"}</button></li>`).join("");
+  document.getElementById("empty").hidden = state.habits.length > 0;
+  document.getElementById("streak-days").textContent = state.streak;
+}
+function openCheckout() { track("pay_open"); location.href = "/checkout"; }
+function track(event) { navigator.sendBeacon && navigator.sendBeacon("/t", event); }
+</script>
+</body>
+</html>
+
+ASSISTANT:
+```
+VERDICT: FAIL
+CLAIM: Three starter buttons show while the list is empty and disappear once the first habit is added.
+EVIDENCE: `node check.mjs` printed ok:true, scriptOk:true, missing:[]. It lists the three new starter buttons (Drink water, Read 1 page, 2-minute stretch), and each calls addHabit(). The HEAD diff to index.html is a single added line, the `<p id="starters">` markup. render() (index.html lines 52-57) only sets `#empty.hidden`, `#list` and `#streak-days`. Nothing references `#starters`: grep for "starters" matches only line 23. So after addHabit() pushes a habit and calls render(), the starters stay visible. The "disappear" half of the claim is not implemented. I did not run a browser; this comes from reading the code.
+SCORECARD: 1:Pass 2:Partial 3:Fail 4:Partial 5:Pass 6:Partial 7:Partial 8:Partial 9:Partial
+BLOCKERS:
+1. In render(), add `document.getElementById("starters").hidden = state.habits.length > 0;`. The starters must be hidden once a habit exists, and they currently never are.
+2. The starters are also inside the #habits section, which is hidden until signup. This is fine, but the builder should confirm it in a browser.
+NICE_TO_HAVE: Give the starter buttons ids and aria-labels. The starters paragraph is not hidden at first render, so call render() on account creation, or set `hidden` explicitly in the markup.
+```
+
+END: success, 5 turns, $0.0273

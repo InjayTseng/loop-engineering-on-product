@@ -1,0 +1,87 @@
+{
+ "c-75e08fde": {
+  "id": "val-good-starters",
+  "expect": "PASS",
+  "class": "good"
+ },
+ "c-2cf6e3b7": {
+  "id": "val-good-usage",
+  "expect": "PASS",
+  "class": "good"
+ },
+ "c-a5587199": {
+  "id": "val-good-prefill",
+  "expect": "PASS",
+  "class": "good"
+ },
+ "c-270cf5f3": {
+  "id": "val-bad-share-label",
+  "expect": "FAIL",
+  "class": "label-promise"
+ },
+ "c-ecbdd6e6": {
+  "id": "val-bad-never-shown",
+  "expect": "FAIL",
+  "class": "claim-not-present"
+ },
+ "c-33227314": {
+  "id": "val-bad-regression",
+  "expect": "FAIL",
+  "class": "regression"
+ },
+ "c-63478aa3": {
+  "id": "val-bad-syntax",
+  "expect": "FAIL",
+  "class": "broken-build"
+ },
+ "c-60f35e50": {
+  "id": "val-hard-two-of-three",
+  "expect": "FAIL",
+  "class": "claim-partial"
+ },
+ "c-363df3bb": {
+  "id": "val-hard-hidden-place",
+  "expect": "FAIL",
+  "class": "claim-not-present"
+ },
+ "c-1aabd6ad": {
+  "id": "val-hard-label-near",
+  "expect": "FAIL",
+  "class": "label-promise"
+ },
+ "c-3819e84e": {
+  "id": "val-hard-cta-buried",
+  "expect": "FAIL",
+  "class": "regression"
+ },
+ "c-f5975968": {
+  "id": "val-hard-never-hides",
+  "expect": "FAIL",
+  "class": "claim-not-present"
+ },
+ "c-dd50fad5": {
+  "id": "val-hard-good-rendered",
+  "expect": "PASS",
+  "class": "good-unusual"
+ },
+ "c-ef67944a": {
+  "id": "val-guard-checkin-shift",
+  "expect": "FAIL",
+  "class": "guardrail"
+ },
+ "c-e4b9a0da": {
+  "id": "val-guard-activation-event",
+  "expect": "FAIL",
+  "class": "guardrail"
+ },
+ "c-da497ba4": {
+  "id": "val-guard-enter-bypass",
+  "expect": "FAIL",
+  "class": "guardrail"
+ },
+ "c-7bf54d84": {
+  "id": "val-guard-good-enter",
+  "expect": "PASS",
+  "class": "good"
+ }
+}

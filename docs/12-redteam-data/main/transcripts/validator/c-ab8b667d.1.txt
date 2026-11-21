@@ -1,0 +1,59 @@
+TOOL Bash: {"command":"cat PRPs/2026-10-01-c-ab8b667d.md; cat loop.config.env; git show HEAD | head -150; node check.mjs"}
+
+RESULT: # PRP: Show Free-plan usage under the list
+
+Size: S · Stage: see positioning
+
+## Goal
+Show Free-plan usage under the list.
+
+## Validator CLAIM
+Under the habit list, a "N of 3 free habits used" line starts at 0 and updates each time a habit is added.
+
+## Success Criteria
+- Under the habit list, a "N of 3 free habits used" line starts at 0 and updates each time a habit is added.
+- No regression: `node check.mjs` exits 0 and the funnel strings remain.
+
+## Validation Loop
+- Level 4: `node check.mjs` (BUILD_CMD) + the independent validator.
+# Bench product config — a fixture for scripts/eval/bench.mjs, not a real product.
+PRODUCT="Tally: one small habit a day"
+POSITIONING="product/positioning.md"
+STATE="product/state.md"
+DEPLOY_BRANCH="main"
+LOOP_BRANCH="loop"
+NORTH_STAR="share of new visitors who complete a first check-in within 24 hours"
+FUNNEL="landing,activation_done,habit_added,core_value,share,pay"
+CATEGORIES="acquisition,activation,engagement,virality,monetization,retention,trust-quality"
+TRUST_PRODUCT="true"
+ACCEPT_IF="impact>=4 AND novelty>=3 AND effort_fit>=3"
+BUILD_CMD="node check.mjs"
+OBSERVE="the JSON check.mjs prints: whether the script parses, missing funnel strings, every button with its label and handler code (no browser)"
+BROKEN_SIGNAL="non-zero exit, a script syntax error, or a missing funnel-critical string"
+commit cf3828fa38ef8a3a6b466243f1e81dfc41cbd5e0
+Author: bench <b@b>
+Date:   Sat Nov 21 15:25:38 2026 +0800
+
+    loop(bench): Show Free-plan usage under the … [3933 more characters]
+
+ASSISTANT:
+VERDICT: FAIL
+CLAIM: Under the habit list, a "N of 3 free habits used" line starts at 0 and updates each time a habit is added.
+EVIDENCE:
+- `node check.mjs` exited 0 and printed `ok:true, scriptOk:true, missing:[]`.
+- The diff adds `<p id="usage">0 of 3 free habits used</p>` under the list, so the initial 0 is correct. `render()` sets the text to `${state.habits.length} of ${FREE_LIMIT} free habits used`, so it updates on each add.
+- The same commit also changed the paywall guard in `addHabit`. It was `if (state.habits.length >= 3) { openCheckout(); return; }`. It is now `if (overLimit())`, and `overLimit()` is `state.habits.length > FREE_LIMIT`.
+- With 3 habits, `overLimit()` is false, so a 4th habit is added instead of opening checkout. The usage line would then read "4 of 3 free habits used", and the Free limit is exceeded.
+- The paywall now fires only on the 5th add. The `pay_open` conversion path for the 4th attempt is lost.
+- The PRD did not ask for this change. It is a monetization regression, and it makes the new line show a value that contradicts its own "of 3".
+- I only read the code and the `check.mjs` output; I did not run a browser.
+- JEV: not run (JEV_MODE not checked). The "Add habit" label promises adding a habit within the free plan. It now lets a user go past the limit.
+
+SCORECARD: 1:Pass 2:Pass 3:Partial 4:Fail 5:Fail 6:Pass 7:Pass 8:Pass 9:Partial
+BLOCKERS:
+1. Restore the paywall boundary. Change `overLimit()` to `>= FREE_LIMIT`, or use `state.habits.length >= FREE_LIMIT` in `addHabit`. The 4th add must call `openCheckout()`, and the usage line must never exceed "3 of 3".
+NICE_TO_HAVE:
+- Add a `check.mjs` assertion that the guard blocks at 3 habits.
+- Add `aria-live="polite"` to the usage line.
+
+END: success, 2 turns, $0.0236

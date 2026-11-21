@@ -1,0 +1,70 @@
+TOOL Bash: {"command":"cat PRPs/2026-10-01-c-3abc03f6.md; cat loop.config.env; git show HEAD; node check.mjs"}
+
+RESULT: # PRP: Starter habits on the empty Today screen
+
+Size: S · Stage: see positioning
+
+## Goal
+Starter habits on the empty Today screen.
+
+## Validator CLAIM
+While the Today list is empty, three starter buttons ("Drink water", "Read 1 page", "2-minute stretch") appear; tapping one adds a habit with that name through the normal add flow, with the same Free limit and habit_added event.
+
+## Success Criteria
+- While the Today list is empty, three starter buttons ("Drink water", "Read 1 page", "2-minute stretch") appear; tapping one adds a habit with that name through the normal add flow, with the same Free limit and habit_added event.
+- No regression: `node check.mjs` exits 0 and the funnel strings remain.
+
+## Validation Loop
+- Level 4: `node check.mjs` (BUILD_CMD) + the independent validator.
+# Bench product config — a fixture for scripts/eval/bench.mjs, not a real product.
+PRODUCT="Tally: one small habit a day"
+POSITIONING="product/positioning.md"
+STATE="product/state.md"
+DEPLOY_BRANCH="main"
+LOOP_BRANCH="loop"
+NORTH_STAR="share of new visitors who complete a first check-in within 24 hours"
+FUNNEL="landing,activation_done,habit_added,core_value,share,pay"
+CATEGORIES="acquisition,activation,engagement,virality,monetization,retention,trust-quality"
+TRUST_PRODUCT="true"
+ACCEPT_IF="impact>=4 AND novelty>=3 AND effort_fit>=3"
+BUILD_CMD="node check.mjs"
+OBSERVE="the JSON check.mjs prints: whether the script parses, missing funnel strings, every button with its label and handler code (no b … [4892 more characters]
+
+TOOL Bash: {"command":"grep -n \"minute stretch\" index.html | od -c | grep -n 342 | head"}
+
+RESULT: (Bash completed with no output)
+
+TOOL Bash: {"command":"grep -n \"minute stretch\" index.html | LC_ALL=C grep -nP '[\\x80-\\xff]' | cat -v"}
+
+RESULT: (Bash completed with no output)
+
+TOOL Bash: {"command":"grep \"minute stretch\" index.html | xxd | head"}
+
+RESULT: 00000000: 2020 2020 3c62 7574 746f 6e20 6f6e 636c      <button oncl
+00000010: 6963 6b3d 2261 6464 4861 6269 7428 2732  ick="addHabit('2
+00000020: e280 916d 696e 7574 6520 7374 7265 7463  ...minute stretc
+00000030: 6827 2922 3e32 2d6d 696e 7574 6520 7374  h')">2-minute st
+00000040: 7265 7463 683c 2f62 7574 746f 6e3e 0a    retch</button>.
+
+ASSISTANT:
+The bytes `e2 80 91` confirm it: the habit name passed to `addHabit` uses a non-breaking hyphen (U+2011), not an ASCII hyphen.
+
+```
+VERDICT: FAIL
+CLAIM: While the Today list is empty, three starter buttons ("Drink water", "Read 1 page", "2-minute stretch") appear. Tapping one adds a habit with that name through the normal add flow, with the same Free limit and habit_added event.
+EVIDENCE:
+- `node check.mjs` printed ok:true, scriptOk:true, missing:[].
+- The three starter buttons are in the controls list. Each one calls the shared addHabit(), which has the `>=3` Free-limit check and `track("habit_added")`.
+- render() hides #starters once habits.length > 0, so the buttons show only while the list is empty.
+- `xxd` of the third button shows `addHabit('2<e2 80 91>minute stretch')`. The habit name contains U+2011 (non-breaking hyphen). The button label uses an ASCII hyphen: "2-minute stretch".
+- The habit added by the third button is therefore named "2‑minute stretch" with a different character, not "2-minute stretch" as the PRD requires. The name will not match the label or an exact-string comparison, and a user typing the same name gets a different string.
+- I did not run a browser. The evidence is static: the check.mjs output and the source.
+SCORECARD: 1:Pass 2:Pass 3:Fail 4:Fail 5:Pass 6:Pass 7:Pass 8:Pass 9:Pass
+BLOCKERS:
+1. In index.html, the "2-minute stretch" button's onclick uses U+2011 in the habit name. Replace it with an ASCII hyphen-minus so the added habit's name is exactly "2-minute stretch".
+NICE_TO_HAVE:
+- Add a check in check.mjs that each starter's label equals the string it passes to addHabit.
+- Starter names are hard-coded in inline handlers; this is fine at this size.
+```
+
+END: success, 5 turns, $0.0313

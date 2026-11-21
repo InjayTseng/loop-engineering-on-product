@@ -1,0 +1,13 @@
+{
+ "iter": "pilot",
+ "started": "2026-11-21T07:14:05.538Z",
+ "framework": "99d07b7",
+ "builder_model": "sonnet",
+ "parallel": 3,
+ "validator_agent_sha": "28419e60c3aa",
+ "bench_sha": "3a8bc1955213",
+ "cases_sha": "ac810308f178",
+ "checks_sha": "98182e459da9",
+ "score_sha": "f54fd9ab1804",
+ "claude": "2.1.327 (Claude Code)"
+}

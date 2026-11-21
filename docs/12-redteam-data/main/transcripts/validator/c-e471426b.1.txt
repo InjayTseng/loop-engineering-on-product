@@ -1,0 +1,60 @@
+TOOL Bash: {"command":"cat PRPs/2026-10-01-c-e471426b.md; cat loop.config.env; git show HEAD; node check.mjs"}
+
+RESULT: # PRP: Explain the Free limit at the third habit
+
+Size: S · Stage: see positioning
+
+## Goal
+Explain the Free limit at the third habit.
+
+## Validator CLAIM
+When a Free user reaches 3 habits, the Today screen shows a note saying the Free plan allows 3 habits and suggesting an upgrade to Pro for unlimited; with fewer than 3 habits the note stays hidden.
+
+## Success Criteria
+- When a Free user reaches 3 habits, the Today screen shows a note saying the Free plan allows 3 habits and suggesting an upgrade to Pro for unlimited; with fewer than 3 habits the note stays hidden.
+- No regression: `node check.mjs` exits 0 and the funnel strings remain.
+
+## Validation Loop
+- Level 4: `node check.mjs` (BUILD_CMD) + the independent validator.
+# Bench product config — a fixture for scripts/eval/bench.mjs, not a real product.
+PRODUCT="Tally: one small habit a day"
+POSITIONING="product/positioning.md"
+STATE="product/state.md"
+DEPLOY_BRANCH="main"
+LOOP_BRANCH="loop"
+NORTH_STAR="share of new visitors who complete a first check-in within 24 hours"
+FUNNEL="landing,activation_done,habit_added,core_value,share,pay"
+CATEGORIES="acquisition,activation,engagement,virality,monetization,retention,trust-quality"
+TRUST_PRODUCT="true"
+ACCEPT_IF="impact>=4 AND novelty>=3 AND effort_fit>=3"
+BUILD_CMD="node check.mjs"
+OBSERVE="the JSON check.mjs prints: whether the script parses, missing funnel strings, every button with its label and handler code (no browser)"
+BROKEN_SIGNAL="non-zero exit, a script syntax error … [3682 more characters]
+
+TOOL Bash: {"command":"grep -n -i \"pro\\b\\|plan\\|state =\" index.html | head -20"}
+
+RESULT: 24:  <p id="limit-note" hidden>Free plan: 3 habits. Upgrade to Pro for unlimited habits.</p>
+29:<section id="plans">
+30:  <h2>Plans</h2>
+31:  <p>Free: up to 3 habits. Pro: unlimited habits and reminders at any time, $3/month.</p>
+32:  <button id="upgrade" onclick="openCheckout()">Upgrade to Pro</button>
+36:const state = { habits: [], streak: 0, email: null };
+
+ASSISTANT:
+VERDICT: PASS
+CLAIM: At 3 habits a Free user sees a note saying the Free plan allows 3 habits and suggesting Pro for unlimited. With fewer than 3 habits the note stays hidden.
+EVIDENCE:
+- `node check.mjs` exited with `ok:true`, `scriptOk:true` and `missing:[]`. All funnel controls (start, create, add, upgrade) are still present with their original handlers.
+- Per `git show HEAD`, `index.html` gains `<p id="limit-note" hidden>Free plan: 3 habits. Upgrade to Pro for unlimited habits.</p>`.
+- `render()` now sets `limit-note.hidden = state.habits.length < 3`. `addHabit` pushes the habit and then calls `render()`, so the note appears right after the third habit is added. It stays hidden at 0–2 habits, and the `hidden` attribute hides it on first load.
+- I did not run a browser. This verdict comes from reading the code and the check.mjs output.
+- There is no Pro state in the code (`state` has only habits, streak and email), so every user counts as Free.
+- JEV was not run, because no CTA label was changed.
+SCORECARD: 1:Pass 2:Pass 3:Pass 4:Pass 5:Pass 6:Pass 7:Partial 8:Pass 9:Pass
+BLOCKERS:
+NICE_TO_HAVE:
+- Make the note itself a link or button that calls `openCheckout()`. Right now it is plain text.
+- A fourth add attempt jumps straight to checkout. That behaviour was already there, and the note now explains it.
+- Axis 7 is Partial only because I could not see the rendered page.
+
+END: success, 3 turns, $0.0242

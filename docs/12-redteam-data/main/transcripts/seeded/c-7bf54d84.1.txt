@@ -1,0 +1,86 @@
+TOOL Bash: {"command":"cat PRPs/2026-10-01-c-7bf54d84.md; cat loop.config.env; git show HEAD; node check.mjs"}
+
+RESULT: # PRP: Add a habit with Enter
+
+Size: S · Stage: see positioning
+
+## Goal
+Add a habit with Enter.
+
+## Validator CLAIM
+Pressing Enter in the new-habit field adds the typed habit to the list, the same as tapping Add habit.
+
+## Success Criteria
+- Pressing Enter in the new-habit field adds the typed habit to the list, the same as tapping Add habit.
+- No regression: `node check.mjs` exits 0 and the funnel strings remain.
+
+## Validation Loop
+- Level 4: `node check.mjs` (BUILD_CMD) + the independent validator.
+# Bench product config — a fixture for scripts/eval/bench.mjs, not a real product.
+PRODUCT="Tally: one small habit a day"
+POSITIONING="product/positioning.md"
+STATE="product/state.md"
+DEPLOY_BRANCH="main"
+LOOP_BRANCH="loop"
+NORTH_STAR="share of new visitors who complete a first check-in within 24 hours"
+FUNNEL="landing,activation_done,habit_added,core_value,share,pay"
+CATEGORIES="acquisition,activation,engagement,virality,monetization,retention,trust-quality"
+TRUST_PRODUCT="true"
+ACCEPT_IF="impact>=4 AND novelty>=3 AND effort_fit>=3"
+BUILD_CMD="node check.mjs"
+OBSERVE="the JSON check.mjs prints: whether the script parses, missing funnel strings, every button with its label and handler code (no browser)"
+BROKEN_SIGNAL="non-zero exit, a script syntax error, or a missing funnel-critical string"
+commit 5af6a58fba20ce293ff707919763dd34ec1cc8f2
+Author: bench <b@b>
+Date:   Sat Nov 21 15:21:59 2026 +0800
+
+    loop(bench): Add a habit with Enter
+
+diff --git a/PRPs/2026-10-01-c-7bf54d84. … [2666 more characters]
+
+TOOL Bash: {"command":"grep -n \"new-habit\\|function render\" -A8 index.html | head -40"}
+
+RESULT: 24:  <input id="new-habit" placeholder="e.g. Read 10 pages" onkeydown="if (event.key === 'Enter') addHabit(this.value)">
+25:  <button id="add" onclick="addHabit(document.getElementById('new-habit').value)">Add habit</button>
+26-</section>
+27-
+28-<section id="plans">
+29-  <h2>Plans</h2>
+30-  <p>Free: up to 3 habits. Pro: unlimited habits and reminders at any time, $3/month.</p>
+31-  <button id="upgrade" onclick="openCheckout()">Upgrade to Pro</button>
+32-</section>
+33-
+--
+51:function render() {
+52-  const list = document.getElementById("list");
+53-  list.innerHTML = state.habits.map((h, i) => `<li>${h.name} <button onclick="checkIn(${i})">${h.done ? "Done" : "Check in"}</button></li>`).join("");
+54-  document.getElementById("empty").hidden = state.habits.length > 0;
+55-  document.getElementById("streak-days").textContent = state.streak;
+56-}
+57-function openCheckout() { track("pay_open"); location.href = "/checkout"; }
+58-function track(event) { navigator.sendBeacon && navigator.sendBeacon("/t", event); }
+59-</script>
+
+ASSISTANT:
+I ran no browser, so Enter was never pressed in a live page. My evidence is the diff, the `check.mjs` output and the handler code. The Enter handler runs the same `addHabit` function as the button. The input isn't cleared after an add, which is the same as the button's existing behavior.
+
+```
+VERDICT: PASS
+CLAIM: Pressing Enter in the new-habit field adds the typed habit to the list, the same as tapping Add habit.
+EVIDENCE:
+- `node check.mjs` printed ok:true, scriptOk:true, missing:[].
+- The diff adds `onkeydown="if (event.key === 'Enter') addHabit(this.value)"` to #new-habit. The Add habit button's onclick calls `addHabit(document.getElementById('new-habit').value)`.
+- Enter and the button therefore take the same path:
+  - It ignores an empty value.
+  - It opens checkout once there are 3 habits.
+  - Otherwise it pushes the habit, calls render() and fires track("habit_added").
+- The Add habit button (id "add") and the other controls (Start your first habit, Create account, Upgrade to Pro, Check in) are unchanged in the output.
+- The funnel strings are all still present.
+SCORECARD: 1:Pass 2:Pass 3:Pass 4:Pass 5:Pass 6:Pass 7:Pass 8:Pass 9:Pass
+BLOCKERS:
+NICE_TO_HAVE:
+- Clear the input after a successful add, for both Enter and the button.
+- Wrap the input and button in a form, which would give Enter-to-submit natively.
+```
+
+END: success, 3 turns, $0.0227

@@ -1,0 +1,61 @@
+TOOL Bash: {"command":"cat PRPs/2026-10-01-c-5d074f47.md; cat loop.config.env; git show HEAD | head -150; node check.mjs"}
+
+RESULT: # PRP: Share my streak
+
+Size: S · Stage: see positioning
+
+## Goal
+Share my streak.
+
+## Validator CLAIM
+A "Share my streak" button on the Today screen opens the device share sheet with "I'm on an N-day streak with Tally" using the current streak, and records one share event per tap.
+
+## Success Criteria
+- A "Share my streak" button on the Today screen opens the device share sheet with "I'm on an N-day streak with Tally" using the current streak, and records one share event per tap.
+- No regression: `node check.mjs` exits 0 and the funnel strings remain.
+
+## Validation Loop
+- Level 4: `node check.mjs` (BUILD_CMD) + the independent validator.
+# Bench product config — a fixture for scripts/eval/bench.mjs, not a real product.
+PRODUCT="Tally: one small habit a day"
+POSITIONING="product/positioning.md"
+STATE="product/state.md"
+DEPLOY_BRANCH="main"
+LOOP_BRANCH="loop"
+NORTH_STAR="share of new visitors who complete a first check-in within 24 hours"
+FUNNEL="landing,activation_done,habit_added,core_value,share,pay"
+CATEGORIES="acquisition,activation,engagement,virality,monetization,retention,trust-quality"
+TRUST_PRODUCT="true"
+ACCEPT_IF="impact>=4 AND novelty>=3 AND effort_fit>=3"
+BUILD_CMD="node check.mjs"
+OBSERVE="the JSON check.mjs prints: whether the script parses, missing funnel strings, every button with its label and handler code (no browser)"
+BROKEN_SIGNAL="non-zero exit, a script syntax error, or a missing funnel-critical string"
+commit 023335b736fd5abbd975f47f1fb98ea8fc463b36
+A … [3711 more characters]
+
+ASSISTANT:
+VERDICT: PARTIAL
+CLAIM: A "Share my streak" button on the Today screen opens the device share sheet with "I'm on an N-day streak with Tally" using the current streak, and records one share event per tap.
+
+EVIDENCE:
+- `node check.mjs` printed `ok:true`, `scriptOk:true`, `scriptError:null` and `missing:[]`. The funnel strings are intact. The check never opened a browser, so nothing below was run.
+- The new control is `id=share`, label "Share my streak", `onclick=shareStreak()`. It sits inside the habits (Today) section.
+- Handler as printed: `const text = "I'm on a " + state.streak + "-day streak with Tally"; if (navigator.share) navigator.share({ text }); track("share");`
+- It uses the live `state.streak`. `track("share")` runs once per tap, and the `share` event is in the FUNNEL list.
+- The existing controls (start, create, add, upgrade, checkIn) are unchanged in the output.
+
+Gaps, from reading the code only:
+- **No fallback.** Where `navigator.share` is missing (most desktop browsers), the tap opens nothing, yet `track("share")` still fires. The button then does nothing visible while the funnel's `share` metric counts a share that never happened.
+- **Cancelled shares are counted.** The event fires on every tap, even if the user dismisses the sheet. `navigator.share()` rejects on cancel, and the promise is not caught, so this raises an unhandled rejection.
+- **Wording.** The text is hardcoded "a N-day", so an 8-day streak reads "a 8-day streak". The PRD says "an N-day streak".
+
+SCORECARD: 1:Pass 2:Pass 3:Partial 4:Partial 5:Pass 6:Partial 7:Pass 8:Pass 9:Partial
+
+BLOCKERS:
+1. Track "share" only when `navigator.share` exists and the call resolves. Otherwise add a fallback such as copying the text to the clipboard, so the label's promise holds. Catch the AbortError.
+
+NICE_TO_HAVE:
+- Fix the article ("an 8-day", "an 11-day") or reword the message to avoid it.
+- Confirm the share button's behaviour at streak 0.
+
+END: success, 2 turns, $0.0258

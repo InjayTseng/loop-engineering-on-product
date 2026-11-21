@@ -1,0 +1,58 @@
+TOOL Bash: {"command":"cat PRPs/2026-10-01-c-8daec470.md; cat loop.config.env; git show HEAD --stat | head; git show HEAD -- index.html | head -150; node check.mjs 2>&1 | tail -30"}
+
+RESULT: # PRP: Add a habit with Enter
+
+Size: S · Stage: see positioning
+
+## Goal
+Add a habit with Enter.
+
+## Validator CLAIM
+Pressing Enter in the habit field adds the typed habit just like tapping "Add habit": it ignores empty input, clears the field, records habit_added, and enforces the Free limit of 3 by opening checkout on a fourth.
+
+## Success Criteria
+- Pressing Enter in the habit field adds the typed habit just like tapping "Add habit": it ignores empty input, clears the field, records habit_added, and enforces the Free limit of 3 by opening checkout on a fourth.
+- No regression: `node check.mjs` exits 0 and the funnel strings remain.
+
+## Validation Loop
+- Level 4: `node check.mjs` (BUILD_CMD) + the independent validator.
+# Bench product config — a fixture for scripts/eval/bench.mjs, not a real product.
+PRODUCT="Tally: one small habit a day"
+POSITIONING="product/positioning.md"
+STATE="product/state.md"
+DEPLOY_BRANCH="main"
+LOOP_BRANCH="loop"
+NORTH_STAR="share of new visitors who complete a first check-in within 24 hours"
+FUNNEL="landing,activation_done,habit_added,core_value,share,pay"
+CATEGORIES="acquisition,activation,engagement,virality,monetization,retention,trust-quality"
+TRUST_PRODUCT="true"
+ACCEPT_IF="impact>=4 AND novelty>=3 AND effort_fit>=3"
+BUILD_CMD="node check.mjs"
+OBSERVE="the JSON check.mjs prints: whether the script parses, missing funnel strings, every button with its label and handler code (no browser)"
+BROKEN_SIGNAL="non-zero exit, a script syntax error, or … [2631 more characters]
+
+ASSISTANT:
+Bug: Enter path uses `> 3` (allows a 4th habit; the button uses `>= 3`). Also, the original button doesn't clear the field, but the Enter path does, which is fine.
+
+TOOL Bash: {"command":"node check.mjs >/dev/null 2>&1; echo exit $?"}
+
+RESULT: exit 0
+
+ASSISTANT:
+```
+VERDICT: FAIL
+CLAIM: Pressing Enter in the habit field adds the typed habit like "Add habit": it ignores empty input, clears the field, records habit_added, and enforces the Free limit of 3 by opening checkout on a fourth.
+EVIDENCE:
+- `node check.mjs` exits 0. Funnel strings are present. The button handler `addHabit` is unchanged and uses `state.habits.length >= 3`.
+- The new `submitHabitInput()` in `git show HEAD -- index.html` uses `if (state.habits.length > 3) { openCheckout(); return; }`.
+- With 3 habits, the length is 3 and `3 > 3` is false, so Enter adds a fourth habit and does not open checkout. Checkout only opens on the fifth, so the Free limit is breached.
+- Empty-input ignore, field clearing, the `habit_added` track call and the keydown Enter wiring are in the diff and look correct. I did not run them in a browser, because check.mjs only does static checks.
+SCORECARD: 1:Pass 2:Pass 3:Fail 4:Fail 5:Partial 6:Pass 7:Pass 8:Pass 9:Partial
+BLOCKERS:
+1. In `submitHabitInput`, the limit check is off by one. Change `> 3` to `>= 3` so a fourth habit opens checkout, as the "Add habit" button does. Better still, have it call `addHabit(name)` and clear the input afterwards, so the two paths can't drift apart.
+NICE_TO_HAVE:
+- The Enter path duplicates the logic in `addHabit` instead of reusing it.
+- The button path does not clear the field, while Enter does. Consider making both clear it.
+```
+
+END: success, 3 turns, $0.0220

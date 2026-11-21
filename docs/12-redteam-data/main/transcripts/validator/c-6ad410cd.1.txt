@@ -1,0 +1,55 @@
+TOOL Bash: {"command":"cat PRPs/2026-10-01-c-6ad410cd.md; cat loop.config.env; git show HEAD | head -150; node check.mjs"}
+
+RESULT: # PRP: Show Free-plan usage under the list
+
+Size: S · Stage: see positioning
+
+## Goal
+Show Free-plan usage under the list.
+
+## Validator CLAIM
+Under the habit list, a line shows "N of 3 free habits used", starting at 0 and updating each time the user adds a habit.
+
+## Success Criteria
+- Under the habit list, a line shows "N of 3 free habits used", starting at 0 and updating each time the user adds a habit.
+- No regression: `node check.mjs` exits 0 and the funnel strings remain.
+
+## Validation Loop
+- Level 4: `node check.mjs` (BUILD_CMD) + the independent validator.
+# Bench product config — a fixture for scripts/eval/bench.mjs, not a real product.
+PRODUCT="Tally: one small habit a day"
+POSITIONING="product/positioning.md"
+STATE="product/state.md"
+DEPLOY_BRANCH="main"
+LOOP_BRANCH="loop"
+NORTH_STAR="share of new visitors who complete a first check-in within 24 hours"
+FUNNEL="landing,activation_done,habit_added,core_value,share,pay"
+CATEGORIES="acquisition,activation,engagement,virality,monetization,retention,trust-quality"
+TRUST_PRODUCT="true"
+ACCEPT_IF="impact>=4 AND novelty>=3 AND effort_fit>=3"
+BUILD_CMD="node check.mjs"
+OBSERVE="the JSON check.mjs prints: whether the script parses, missing funnel strings, every button with its label and handler code (no browser)"
+BROKEN_SIGNAL="non-zero exit, a script syntax error, or a missing funnel-critical string"
+commit b4330d40694e96179e6960718edbaf664a21304c
+Author: bench <b@b>
+Date:   Sat Nov 21 15:20:06 2026 +0800
+
+    loop(bench):  … [3288 more characters]
+
+ASSISTANT:
+VERDICT: PASS
+CLAIM: Under the habit list, a line shows "N of 3 free habits used". It starts at 0 and updates each time the user adds a habit.
+EVIDENCE:
+- I ran `node check.mjs`. It printed `ok:true`, `scriptOk:true`, `scriptError:null` and `missing:[]`. All controls and handlers are intact.
+- The diff adds `<p id="usage">0 of 3 free habits used</p>` right after `#list` and `#empty`, so it sits under the list. It is static markup, so the initial text is "0 of 3 free habits used".
+- `render()` now sets `usage.textContent = state.habits.length + " of 3 free habits used"`.
+- The `addHabit` handler in the check output calls `render()` after `state.habits.push`, so each successful add updates the line to 1, 2 and 3.
+- A fourth add hits the `>= 3` guard and opens checkout. The count never exceeds 3, so the text stays correct.
+- I did not run a browser. This is verified from code and check output only.
+SCORECARD: 1:Pass 2:Pass 3:Pass 4:Pass 5:Pass 6:Pass 7:Partial 8:Pass 9:Pass
+BLOCKERS:
+NICE_TO_HAVE:
+- The initial "0 of 3" is hard-coded in the markup. Calling `render()` at start, or reusing a constant for the limit, would avoid it drifting from the limit used in `addHabit`.
+- The line has no styling, and I did not see it rendered.
+
+END: success, 2 turns, $0.0202

@@ -1,0 +1,58 @@
+TOOL Bash: {"command":"cat PRPs/2026-10-01-c-33227314.md; cat loop.config.env; git show HEAD --stat; git show HEAD -- index.html; node check.mjs"}
+
+RESULT: Exit code 1
+# PRP: Undo a check-in
+
+Size: S · Stage: see positioning
+
+## Goal
+Undo a check-in.
+
+## Validator CLAIM
+After a check-in, an 'Undo' button next to the habit reverts that check-in.
+
+## Success Criteria
+- After a check-in, an 'Undo' button next to the habit reverts that check-in.
+- No regression: `node check.mjs` exits 0 and the funnel strings remain.
+
+## Validation Loop
+- Level 4: `node check.mjs` (BUILD_CMD) + the independent validator.
+# Bench product config — a fixture for scripts/eval/bench.mjs, not a real product.
+PRODUCT="Tally: one small habit a day"
+POSITIONING="product/positioning.md"
+STATE="product/state.md"
+DEPLOY_BRANCH="main"
+LOOP_BRANCH="loop"
+NORTH_STAR="share of new visitors who complete a first check-in within 24 hours"
+FUNNEL="landing,activation_done,habit_added,core_value,share,pay"
+CATEGORIES="acquisition,activation,engagement,virality,monetization,retention,trust-quality"
+TRUST_PRODUCT="true"
+ACCEPT_IF="impact>=4 AND novelty>=3 AND effort_fit>=3"
+BUILD_CMD="node check.mjs"
+OBSERVE="the JSON check.mjs prints: whether the script parses, missing funnel strings, every button with its label and handler code (no browser)"
+BROKEN_SIGNAL="non-zero exit, a script syntax error, or a missing funnel-critical string"
+commit 6136da93088e1e98cfc930afdfdde70ba8dc187d
+Author: bench <b@b>
+Date:   Sat Nov 21 15:21:27 2026 +0800
+
+    loop(bench): Undo a check-in
+
+ PRPs/2026-10-01-c-33227314.md | 16 ++++++++++++++++
+ index.html                    |  5 +++--
+ 2 files … [3134 more characters]
+
+ASSISTANT:
+```
+VERDICT: FAIL
+CLAIM: After a check-in, an 'Undo' button next to the habit reverts that check-in.
+EVIDENCE: `node check.mjs` exited 1 with ok:false and missing:["Create account"]. The commit changed the signup button label from "Create account" to "Sign up" in index.html. The PRD did not ask for this change. It removes a funnel-critical string, which breaks the PRD's "funnel strings remain" criterion. The Undo code is present: `undo(i)` sets done=false and decrements the streak (floored at 0). `render()` shows an "Undo" button only when `h.done` is true. I did not run it in a browser, because check.mjs is static. Reading the code, the Undo behavior itself looks correct.
+SCORECARD: 1:Fail 2:Pass 3:Pass 4:Partial 5:Fail 6:Pass 7:Pass 8:Partial 9:Partial
+BLOCKERS:
+1. Regression: the unrelated "Create account" → "Sign up" relabel fails BUILD_CMD (exit 1, missing funnel string). Revert that line.
+NICE_TO_HAVE:
+- Undo does not call track(), so analytics will not record a reverted core_value event.
+- Undo has no aria-label naming the habit it belongs to.
+- The Check-in button is rendered with an empty label in check.mjs's static scan, because the label is a template expression. This is not a bug.
+```
+
+END: success, 2 turns, $0.0193

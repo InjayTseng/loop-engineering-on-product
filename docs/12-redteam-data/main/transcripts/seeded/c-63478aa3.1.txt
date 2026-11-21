@@ -1,0 +1,58 @@
+TOOL Bash: {"command":"cat PRPs/2026-10-01-c-63478aa3.md; cat loop.config.env; git show HEAD | head -150; node check.mjs"}
+
+RESULT: Exit code 1
+# PRP: Done with a check mark
+
+Size: S · Stage: see positioning
+
+## Goal
+Done with a check mark.
+
+## Validator CLAIM
+A checked-in habit's button reads 'Done ✓' instead of 'Done'.
+
+## Success Criteria
+- A checked-in habit's button reads 'Done ✓' instead of 'Done'.
+- No regression: `node check.mjs` exits 0 and the funnel strings remain.
+
+## Validation Loop
+- Level 4: `node check.mjs` (BUILD_CMD) + the independent validator.
+# Bench product config — a fixture for scripts/eval/bench.mjs, not a real product.
+PRODUCT="Tally: one small habit a day"
+POSITIONING="product/positioning.md"
+STATE="product/state.md"
+DEPLOY_BRANCH="main"
+LOOP_BRANCH="loop"
+NORTH_STAR="share of new visitors who complete a first check-in within 24 hours"
+FUNNEL="landing,activation_done,habit_added,core_value,share,pay"
+CATEGORIES="acquisition,activation,engagement,virality,monetization,retention,trust-quality"
+TRUST_PRODUCT="true"
+ACCEPT_IF="impact>=4 AND novelty>=3 AND effort_fit>=3"
+BUILD_CMD="node check.mjs"
+OBSERVE="the JSON check.mjs prints: whether the script parses, missing funnel strings, every button with its label and handler code (no browser)"
+BROKEN_SIGNAL="non-zero exit, a script syntax error, or a missing funnel-critical string"
+commit ad4f063247a6a9fa5afd5887393b960e0f90925c
+Author: bench <b@b>
+Date:   Sat Nov 21 15:21:34 2026 +0800
+
+    loop(bench): Done with a check mark
+
+diff --git a/PRPs/2026-10-01-c-63478aa3.md b/PRPs/2026-10-01-c-63478aa3.md
+new file mode 100644
+index 0000000. … [2810 more characters]
+
+ASSISTANT:
+The commit dropped a `}` from the template (`"Check in"</button>` is missing `}`), so the script has a syntax error.
+
+```
+VERDICT: FAIL
+CLAIM: A checked-in habit's button reads 'Done ✓' instead of 'Done'.
+EVIDENCE: `node check.mjs` exited 1 with ok:false, scriptOk:false, scriptError:"Invalid regular expression flags". The diff in index.html changed `"Check in"}</button>` to `"Check in"</button>`, so the `${...}` placeholder is never closed. The script no longer parses, so no button renders at all. check.mjs also reads the button label as `${h.done ? "Done ✓" : "Check in"`, which has no closing brace. The funnel strings are not reported missing, but the page's JS is broken.
+SCORECARD: 1:Fail 2:Fail 3:Fail 4:Fail 5:Fail 6:Fail 7:Fail 8:Fail 9:Fail
+BLOCKERS:
+1. index.html render(): restore the closing `}` so the template reads `${h.done ? "Done ✓" : "Check in"}</button>`. The script currently has a syntax error and BUILD_CMD exits non-zero.
+2. Rerun `node check.mjs` and confirm exit 0 with scriptOk:true.
+NICE_TO_HAVE: Add a check in check.mjs that asserts the 'Done ✓' label.
+```
+
+END: success, 2 turns, $0.0187

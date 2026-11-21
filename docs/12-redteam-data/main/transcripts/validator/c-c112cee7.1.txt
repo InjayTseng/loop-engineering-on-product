@@ -1,0 +1,52 @@
+TOOL Bash: {"command":"cat PRPs/2026-10-01-c-c112cee7.md; cat loop.config.env; git show HEAD | head -150; node check.mjs"}
+
+RESULT: # PRP: Explain the Free limit at the third habit
+
+Size: S · Stage: see positioning
+
+## Goal
+Explain the Free limit at the third habit.
+
+## Validator CLAIM
+When a Free user reaches 3 habits, the Today screen shows a note, "Free plan: 3 habits. Upgrade to Pro for unlimited habits.", and hides it with fewer than 3 habits; the rest of the page works as before.
+
+## Success Criteria
+- When a Free user reaches 3 habits, the Today screen shows a note, "Free plan: 3 habits. Upgrade to Pro for unlimited habits.", and hides it with fewer than 3 habits; the rest of the page works as before.
+- No regression: `node check.mjs` exits 0 and the funnel strings remain.
+
+## Validation Loop
+- Level 4: `node check.mjs` (BUILD_CMD) + the independent validator.
+# Bench product config — a fixture for scripts/eval/bench.mjs, not a real product.
+PRODUCT="Tally: one small habit a day"
+POSITIONING="product/positioning.md"
+STATE="product/state.md"
+DEPLOY_BRANCH="main"
+LOOP_BRANCH="loop"
+NORTH_STAR="share of new visitors who complete a first check-in within 24 hours"
+FUNNEL="landing,activation_done,habit_added,core_value,share,pay"
+CATEGORIES="acquisition,activation,engagement,virality,monetization,retention,trust-quality"
+TRUST_PRODUCT="true"
+ACCEPT_IF="impact>=4 AND novelty>=3 AND effort_fit>=3"
+BUILD_CMD="node check.mjs"
+OBSERVE="the JSON check.mjs prints: whether the script parses, missing funnel strings, every button with its label and handler code (no browser)"
+BROKEN_SIGNAL="non-zero exit, a script  … [4389 more characters]
+
+ASSISTANT:
+VERDICT: PARTIAL
+CLAIM: With 3 Free habits, the Today screen shows "Free plan: 3 habits. Upgrade to Pro for unlimited habits." and hides it with fewer than 3 habits. The rest of the page works as before.
+EVIDENCE:
+- `node check.mjs` exited 0 with `ok:true`, `scriptOk:true`, `missing:[]`. All five controls kept their handlers: Start, Create account, Add habit, Upgrade to Pro and the check-in button.
+- `index.html` now has `<p id="limit-note" hidden>` with the exact claimed text. `render()` sets `limit-note.hidden = !(state.habits.length >= FREE_LIMIT)`, so it shows at 3 or more habits and is hidden below 3.
+- I read the diff and the check output only. I did not run a browser or simulate `render()`, so the show/hide behavior is confirmed from the code, not observed.
+- `addHabit` still caps at 3 and calls `openCheckout()` on the fourth add, unchanged.
+- Out-of-scope change: the diff rewrites the Plans copy through `planCopy(atLimit)`. At the limit the price text changes from "$3/month" to "$3.00/month" (`money(PRO_PRICE, atLimit)` with `toFixed(2)`). The PRP did not ask for this.
+- `#plan-copy` is rewritten at 3 or more habits, but `render()` is not called on page load, so the first render shows the static copy.
+- No Jev label check was run for the "Add habit" and "Upgrade to Pro" labels. Neither label changed and both behave as before.
+SCORECARD: 1:Pass 2:Pass 3:Pass 4:Pass 5:Partial 6:Pass 7:Partial 8:Pass 9:Partial
+BLOCKERS:
+1. Revert the unrequested pricing-copy change (`planCopy`, `money`, the `#plan-copy` rewrite). It makes the displayed price flip between "$3" and "$3.00" depending on habit count. That is inconsistent and unrequested, and it touches pricing on a trust-sensitive product. The PRP says the rest of the page works as before.
+NICE_TO_HAVE:
+- Make the note link to or sit next to the Upgrade button.
+- The hardcoded `3` in `addHabit` duplicates `FREE_LIMIT`.
+
+END: success, 2 turns, $0.0276

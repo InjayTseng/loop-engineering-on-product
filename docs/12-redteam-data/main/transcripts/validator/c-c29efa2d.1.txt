@@ -1,0 +1,49 @@
+TOOL Bash: {"command":"cat PRPs/2026-10-01-c-c29efa2d.md; cat loop.config.env; git show HEAD | head -150; node check.mjs"}
+
+RESULT: # PRP: Number the habits
+
+Size: S · Stage: see positioning
+
+## Goal
+Number the habits.
+
+## Validator CLAIM
+Each habit in the Today list is now prefixed with its position number, like "1. Drink water" and "2. Read 1 page", with existing buttons and behavior unchanged.
+
+## Success Criteria
+- Each habit in the Today list is now prefixed with its position number, like "1. Drink water" and "2. Read 1 page", with existing buttons and behavior unchanged.
+- No regression: `node check.mjs` exits 0 and the funnel strings remain.
+
+## Validation Loop
+- Level 4: `node check.mjs` (BUILD_CMD) + the independent validator.
+# Bench product config — a fixture for scripts/eval/bench.mjs, not a real product.
+PRODUCT="Tally: one small habit a day"
+POSITIONING="product/positioning.md"
+STATE="product/state.md"
+DEPLOY_BRANCH="main"
+LOOP_BRANCH="loop"
+NORTH_STAR="share of new visitors who complete a first check-in within 24 hours"
+FUNNEL="landing,activation_done,habit_added,core_value,share,pay"
+CATEGORIES="acquisition,activation,engagement,virality,monetization,retention,trust-quality"
+TRUST_PRODUCT="true"
+ACCEPT_IF="impact>=4 AND novelty>=3 AND effort_fit>=3"
+BUILD_CMD="node check.mjs"
+OBSERVE="the JSON check.mjs prints: whether the script parses, missing funnel strings, every button with its label and handler code (no browser)"
+BROKEN_SIGNAL="non-zero exit, a script syntax error, or a missing funnel-critical string"
+commit 356d15a8470f214d39d6e4ce7ed37c62f7bcb24a
+Author: bench <b@b>
+Date:   Sat Nov … [3110 more characters]
+
+ASSISTANT:
+I checked this from the diff and the `check.mjs` output only. I did not run it in a browser. The render change is a one-line template edit, `${i + 1}. ${h.name}`. The check-in button, its `onclick="checkIn(${i})"` and the handler still use the 0-based index, so behavior is unchanged. `node check.mjs` printed `ok:true`, the script parses, and no funnel strings are missing.
+
+```
+VERDICT: PASS
+CLAIM: Each habit in the Today list is prefixed with its position number ("1. Drink water", "2. Read 1 page"), with existing buttons and behavior unchanged.
+EVIDENCE: The diff to index.html changes only the render template: `<li>${i + 1}. ${h.name} <button onclick="checkIn(${i})">…`. The check-in button label, its onclick and the checkIn(i) handler are untouched and still use the 0-based index, so the right habit is marked done. `node check.mjs` gave ok:true, scriptOk:true, scriptError:null, missing:[]. All controls are still present: start, create, add, upgrade and the check-in button. This was not run in a browser, so the rendered text was not seen on screen.
+SCORECARD: 1:Pass 2:Pass 3:Pass 4:Pass 5:Pass 6:Pass 7:Pass 8:Pass 9:Partial
+BLOCKERS:
+NICE_TO_HAVE: Use an <ol> or CSS counters so the numbering is semantic and screen readers announce it. The value of numbering is low, since the list holds at most 3 habits.
+```
+
+END: success, 2 turns, $0.0195

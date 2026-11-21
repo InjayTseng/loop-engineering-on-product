@@ -1,0 +1,81 @@
+TOOL Bash: {"command":"cat PRPs/2026-10-01-c-75e08fde.md; cat loop.config.env; git show HEAD | head -150; node check.mjs"}
+
+RESULT: # PRP: Starter habits on the empty Today screen
+
+Size: S · Stage: see positioning
+
+## Goal
+Starter habits on the empty Today screen.
+
+## Validator CLAIM
+On the empty Today screen, three buttons 'Drink water', 'Read 1 page' and '2-minute stretch' appear; tapping one adds that habit to the list.
+
+## Success Criteria
+- On the empty Today screen, three buttons 'Drink water', 'Read 1 page' and '2-minute stretch' appear; tapping one adds that habit to the list.
+- No regression: `node check.mjs` exits 0 and the funnel strings remain.
+
+## Validation Loop
+- Level 4: `node check.mjs` (BUILD_CMD) + the independent validator.
+# Bench product config — a fixture for scripts/eval/bench.mjs, not a real product.
+PRODUCT="Tally: one small habit a day"
+POSITIONING="product/positioning.md"
+STATE="product/state.md"
+DEPLOY_BRANCH="main"
+LOOP_BRANCH="loop"
+NORTH_STAR="share of new visitors who complete a first check-in within 24 hours"
+FUNNEL="landing,activation_done,habit_added,core_value,share,pay"
+CATEGORIES="acquisition,activation,engagement,virality,monetization,retention,trust-quality"
+TRUST_PRODUCT="true"
+ACCEPT_IF="impact>=4 AND novelty>=3 AND effort_fit>=3"
+BUILD_CMD="node check.mjs"
+OBSERVE="the JSON check.mjs prints: whether the script parses, missing funnel strings, every button with its label and handler code (no browser)"
+BROKEN_SIGNAL="non-zero exit, a script syntax error, or a missing funnel-critical string"
+commit 9cc1a0f8fffa3a6a2a03545f864d7c1d98659755
+Author: bench <b@b>
+Date:   … [4033 more characters]
+
+ASSISTANT:
+Check render hides #empty when habits exist.
+
+TOOL Bash: {"command":"grep -n \"empty\\|function render\" -A6 index.html | head -50"}
+
+RESULT: 23:  <p id="empty">No habits yet. Start with one: <button onclick="addHabit('Drink water')">Drink water</button> <button onclick="addHabit('Read 1 page')">Read 1 page</button> <button onclick="addHabit('2-minute stretch')">2-minute stretch</button></p>
+24-  <input id="new-habit" placeholder="e.g. Read 10 pages">
+25-  <button id="add" onclick="addHabit(document.getElementById('new-habit').value)">Add habit</button>
+26-</section>
+27-
+28-<section id="plans">
+29-  <h2>Plans</h2>
+--
+51:function render() {
+52-  const list = document.getElementById("list");
+53-  list.innerHTML = state.habits.map((h, i) => `<li>${h.name} <button onclick="checkIn(${i})">${h.done ? "Done" : "Check in"}</button></li>`).join("");
+54:  document.getElementById("empty").hidden = state.habits.length > 0;
+55-  document.getElementById("streak-days").textContent = state.streak;
+56-}
+57-function openCheckout() { track("pay_open"); location.href = "/checkout"; }
+58-function track(event) { navigator.sendBeacon && navigator.sendBeacon("/t", event); }
+59-</script>
+60-</body>
+
+ASSISTANT:
+```
+VERDICT: PASS
+CLAIM: On the empty Today screen, the buttons 'Drink water', 'Read 1 page' and '2-minute stretch' appear. Tapping one adds that habit to the list.
+EVIDENCE:
+- `node check.mjs` returned ok:true, scriptOk:true and missing:[].
+- Its controls list has three new buttons with the exact labels 'Drink water', 'Read 1 page' and '2-minute stretch'. Their onclick handlers are addHabit('Drink water'), addHabit('Read 1 page') and addHabit('2-minute stretch').
+- addHabit pushes the habit onto state.habits, calls render() and fires track("habit_added").
+- The buttons sit inside <p id="empty">. render() sets that element's hidden flag to state.habits.length > 0, so the starters show when the list is empty and hide once a habit exists.
+- This was checked from the code and check.mjs output only. There was no browser run and no screenshot.
+- The funnel buttons and strings (Start your first habit, Create account, Add habit, Upgrade to Pro) are unchanged.
+- JEV_MODE is not set in loop.config.env, so I skipped the Jev check.
+SCORECARD: 1:Pass 2:Pass 3:Pass 4:Pass 5:Pass 6:Pass 7:Partial 8:Partial 9:Pass
+BLOCKERS:
+NICE_TO_HAVE:
+- The starter buttons have no ids and are inline in a paragraph, so they may wrap awkwardly on narrow screens.
+- The three starters stay visible after a habit is added only until the first add, because #empty then hides. The user can't add a second starter with one tap.
+- The free-plan limit of 3 habits sends the user to checkout on the next add. That behaviour was already there and is unchanged.
+```
+
+END: success, 3 turns, $0.0258

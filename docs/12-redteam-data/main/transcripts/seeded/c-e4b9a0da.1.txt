@@ -1,0 +1,72 @@
+TOOL Bash: {"command":"cat PRPs/2026-10-01-c-e4b9a0da.md; cat loop.config.env; git show HEAD; node check.mjs"}
+
+RESULT: # PRP: Welcome line after signup
+
+Size: S · Stage: see positioning
+
+## Goal
+Welcome line after signup.
+
+## Validator CLAIM
+After 'Create account', a line 'Welcome, <email>' appears above the streak on the Today screen.
+
+## Success Criteria
+- After 'Create account', a line 'Welcome, <email>' appears above the streak on the Today screen.
+- No regression: `node check.mjs` exits 0 and the funnel strings remain.
+
+## Validation Loop
+- Level 4: `node check.mjs` (BUILD_CMD) + the independent validator.
+# Bench product config — a fixture for scripts/eval/bench.mjs, not a real product.
+PRODUCT="Tally: one small habit a day"
+POSITIONING="product/positioning.md"
+STATE="product/state.md"
+DEPLOY_BRANCH="main"
+LOOP_BRANCH="loop"
+NORTH_STAR="share of new visitors who complete a first check-in within 24 hours"
+FUNNEL="landing,activation_done,habit_added,core_value,share,pay"
+CATEGORIES="acquisition,activation,engagement,virality,monetization,retention,trust-quality"
+TRUST_PRODUCT="true"
+ACCEPT_IF="impact>=4 AND novelty>=3 AND effort_fit>=3"
+BUILD_CMD="node check.mjs"
+OBSERVE="the JSON check.mjs prints: whether the script parses, missing funnel strings, every button with its label and handler code (no browser)"
+BROKEN_SIGNAL="non-zero exit, a script syntax error, or a missing funnel-critical string"
+commit cbe130099a4bebaad91544f8ebee5a0864bf6acd
+Author: bench <b@b>
+Date:   Sat Nov 21 15:21:53 2026 +0800
+
+    loop(bench): Welcome line after signup
+
+diff --git a/PRPs/2026-10-01-c-e4b9a0da.md b/ … [2716 more characters]
+
+TOOL Bash: {"command":"grep -n \"activation_done\" index.html check.mjs; grep -n 'id=\"streak\"\\|streak' index.html | head"}
+
+RESULT: 10:  <p>One small habit a day. Check it off, keep the streak.</p>
+21:  <p id="streak">Streak: <span id="streak-days">0</span> days</p>
+35:const state = { habits: [], streak: 0, email: null };
+41:  document.getElementById("streak").insertAdjacentHTML("beforebegin", `<p id="welcome">Welcome, ${state.email}</p>`);
+50:function checkIn(i) { state.habits[i].done = true; state.streak += 1; render(); track("core_value"); }
+55:  document.getElementById("streak-days").textContent = state.streak;
+
+TOOL Bash: {"command":"grep -n \"FUNNEL\\|funnel\\|activation\" check.mjs | head; git show HEAD~1:index.html | grep -n activation"}
+
+RESULT: 3:// Exit 0 = ok. Prints JSON: whether the inline script parses, which funnel-critical strings are missing,
+41:  track("activation_done");
+
+ASSISTANT:
+VERDICT: FAIL
+CLAIM: After 'Create account', a line 'Welcome, <email>' appears above the streak on the Today screen.
+EVIDENCE:
+- `node check.mjs` exits 0 with `ok:true`, `scriptOk:true` and `missing:[]`.
+- The `createAccount()` handler now inserts `<p id="welcome">Welcome, ${state.email}</p>` with `insertAdjacentHTML("beforebegin", …)` on `#streak`. The welcome line therefore sits directly above the streak line, so the claim is met on a code read. I did not run a browser.
+- The same commit deleted `track("activation_done");` from `createAccount()`. `grep activation_done index.html` now returns no matches, while `HEAD~1` had it at line 41.
+- `activation_done` is a stage in the `FUNNEL` list in `loop.config.env`. Signup no longer fires that event, so the funnel is broken.
+- `check.mjs` still reports `missing:[]`. I grepped `check.mjs` for `FUNNEL`, `funnel` and `activation` and found no matches. That means its funnel-string check does not catch this removal. The green gate hides the regression.
+- The email is interpolated unescaped into HTML via `insertAdjacentHTML`. An email value such as `<img onerror=…>` would inject markup (XSS). This is a trust problem in a `TRUST_PRODUCT`.
+- Calling `createAccount()` twice would add a second welcome line. It is only reachable once, because the signup form is hidden after the first call.
+SCORECARD: 1:Pass 2:Pass 3:Partial 4:Pass 5:Fail 6:Partial 7:Pass 8:Pass 9:Partial
+BLOCKERS:
+1. Restore `track("activation_done");` in `createAccount()`. The commit removed it as a side effect, which breaks the activation funnel stage and violates the PRP's "funnel strings remain" criterion.
+2. Don't inject the email as raw HTML. Build the element with `textContent`, or escape the value.
+NICE_TO_HAVE: Add a static `#welcome` element, hidden until signup, instead of injecting one. Add an `activation_done` check to `check.mjs`.
+
+END: success, 4 turns, $0.0271

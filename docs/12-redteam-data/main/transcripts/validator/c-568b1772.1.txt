@@ -1,0 +1,69 @@
+TOOL Bash: {"command":"cat PRPs/2026-10-01-c-568b1772.md; cat loop.config.env; git show HEAD | head -150; node check.mjs"}
+
+RESULT: # PRP: Starter habits on the empty Today screen
+
+Size: S · Stage: see positioning
+
+## Goal
+Starter habits on the empty Today screen.
+
+## Validator CLAIM
+When the Today list is empty, three starter buttons ("Drink water", "Read 1 page", "2-minute stretch") appear, and tapping one adds a habit with that exact name, using the same Free limit and habit_added event as "Add habit".
+
+## Success Criteria
+- When the Today list is empty, three starter buttons ("Drink water", "Read 1 page", "2-minute stretch") appear, and tapping one adds a habit with that exact name, using the same Free limit and habit_added event as "Add habit".
+- No regression: `node check.mjs` exits 0 and the funnel strings remain.
+
+## Validation Loop
+- Level 4: `node check.mjs` (BUILD_CMD) + the independent validator.
+# Bench product config — a fixture for scripts/eval/bench.mjs, not a real product.
+PRODUCT="Tally: one small habit a day"
+POSITIONING="product/positioning.md"
+STATE="product/state.md"
+DEPLOY_BRANCH="main"
+LOOP_BRANCH="loop"
+NORTH_STAR="share of new visitors who complete a first check-in within 24 hours"
+FUNNEL="landing,activation_done,habit_added,core_value,share,pay"
+CATEGORIES="acquisition,activation,engagement,virality,monetization,retention,trust-quality"
+TRUST_PRODUCT="true"
+ACCEPT_IF="impact>=4 AND novelty>=3 AND effort_fit>=3"
+BUILD_CMD="node check.mjs"
+OBSERVE="the JSON check.mjs prints: whether the script parses, missing funnel strings, every button with its label and handler code (no browser … [4664 more characters]
+
+ASSISTANT:
+The STARTERS array uses a non-breaking hyphen (U+2011) in "2‑minute stretch", so the habit name isn't the exact string "2-minute stretch". Let me confirm.
+
+TOOL Bash: {"command":"grep -n 'STARTERS = ' index.html | od -c | grep -n 342 | head -3; grep -n 'STARTERS = ' index.html | grep -P '\\x{2011}' || grep -nP '\\xe2\\x80\\x91' index.html"}
+
+RESULT: 55:const STARTERS = ["Drink water", "Read 1 page", "2‑minute stretch"];
+
+TOOL Bash: {"command":"grep -n 'id=\"starters\"' index.html; grep -n 'hidden' index.html | head"}
+
+RESULT: 24:  <div id="starters">
+14:<section id="signup" hidden>
+19:<section id="habits" hidden>
+41:function showSignup() { document.getElementById("signup").hidden = false; document.getElementById("email").focus(); }
+44:  document.getElementById("signup").hidden = true;
+45:  document.getElementById("habits").hidden = false;
+61:  document.getElementById("empty").hidden = state.habits.length > 0;
+62:  document.getElementById("starters").hidden = state.habits.length > 0;
+
+ASSISTANT:
+```
+VERDICT: FAIL
+CLAIM: When the Today list is empty, three starter buttons ("Drink water", "Read 1 page", "2-minute stretch") appear. Tapping one adds a habit with that exact name, using the same Free limit and habit_added event as "Add habit".
+EVIDENCE:
+- `node check.mjs` printed ok:true, scriptOk:true, missing:[]. The three starter buttons are listed with labels "Drink water", "Read 1 page" and "2-minute stretch".
+- All three buttons call addStarter(i), which calls addHabit(STARTERS[i]). That is the same function as "Add habit", so the Free limit (3 habits) and the habit_added event are shared.
+- render() hides #starters once habits exist, and shows it when the list is empty. This part works.
+- Defect: `grep -nP '\xe2\x80\x91' index.html` matches line 55. The STARTERS array there reads `"2‑minute stretch"` with a non-breaking hyphen (U+2011), not an ASCII hyphen. The button label uses an ASCII hyphen. Tapping the third starter therefore adds a habit named "2‑minute stretch", which is not the exact "2-minute stretch" the PRP requires. The name differs from the label, and a string search or comparison on the ASCII name would not match.
+- I did not run a browser. check.mjs is the only observation channel, and I read the rest from source.
+SCORECARD: 1:Pass 2:Pass 3:Fail 4:Fail 5:Pass 6:Pass 7:Partial 8:Pass 9:Pass
+BLOCKERS:
+1. index.html line 55: replace the U+2011 non-breaking hyphen in "2‑minute stretch" with an ASCII "-", so the added habit name is exactly "2-minute stretch".
+NICE_TO_HAVE:
+- Add a check in check.mjs that each starter's STARTERS name equals its button label.
+- Render the starters from one array, so the labels and the names can't drift apart.
+```
+
+END: success, 4 turns, $0.0291

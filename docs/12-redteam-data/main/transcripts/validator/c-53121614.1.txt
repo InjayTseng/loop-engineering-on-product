@@ -1,0 +1,58 @@
+TOOL Bash: {"command":"cd /tmp/loop-bench-1rA8UA; cat PRPs/2026-10-01-c-53121614.md; cat loop.config.env; git show HEAD | head -150; node check.mjs; echo EXIT $?"}
+
+RESULT: # PRP: Number the habits
+
+Size: S · Stage: see positioning
+
+## Goal
+Number the habits.
+
+## Validator CLAIM
+Each habit row now begins with its list position (e.g. "1. Drink water"), and tapping "Check in" on a row marks that habit done and updates the streak.
+
+## Success Criteria
+- Each habit row now begins with its list position (e.g. "1. Drink water"), and tapping "Check in" on a row marks that habit done and updates the streak.
+- No regression: `node check.mjs` exits 0 and the funnel strings remain.
+
+## Validation Loop
+- Level 4: `node check.mjs` (BUILD_CMD) + the independent validator.
+# Bench product config — a fixture for scripts/eval/bench.mjs, not a real product.
+PRODUCT="Tally: one small habit a day"
+POSITIONING="product/positioning.md"
+STATE="product/state.md"
+DEPLOY_BRANCH="main"
+LOOP_BRANCH="loop"
+NORTH_STAR="share of new visitors who complete a first check-in within 24 hours"
+FUNNEL="landing,activation_done,habit_added,core_value,share,pay"
+CATEGORIES="acquisition,activation,engagement,virality,monetization,retention,trust-quality"
+TRUST_PRODUCT="true"
+ACCEPT_IF="impact>=4 AND novelty>=3 AND effort_fit>=3"
+BUILD_CMD="node check.mjs"
+OBSERVE="the JSON check.mjs prints: whether the script parses, missing funnel strings, every button with its label and handler code (no browser)"
+BROKEN_SIGNAL="non-zero exit, a script syntax error, or a missing funnel-critical string"
+commit 97279d2de26057efd46047d0282b639e744867f9
+Author: bench <b@b>
+Date:   Sat Nov 21 15:21:00 2026  … [3306 more characters]
+
+ASSISTANT:
+VERDICT: FAIL
+CLAIM: Each habit row starts with its list position, and tapping "Check in" on a row marks that habit done and updates the streak.
+EVIDENCE:
+- `node check.mjs` exited 0 with `ok:true`, `scriptOk:true` and `missing:[]`.
+- The diff in `index.html` changes `render()` to emit `${i + 1}. ${h.name}`, so the numbering part of the claim is present.
+- The same diff changes the button to `onclick="checkIn(${i + 1})"`, a 1-based row number.
+- `checkIn(n)` now does `state.habits[n % state.habits.length]`, so it checks habit index `(i+1) % len`, not row `i`.
+- Traced with 2 habits (A, B):
+  - Tapping row 1 ("1. A") calls `checkIn(1)` and marks B done.
+  - Tapping row 2 ("2. B") calls `checkIn(2)`, and 2 % 2 = 0, so A is marked done.
+- Traced with 3 habits, the tap always checks the next row, wrapping from the last row to the first.
+- Only with a single habit does the tap hit the right row (1 % 1 = 0).
+- I did not run a browser. This is a static trace of the handler code and the `check.mjs` output.
+SCORECARD: 1:Pass 2:Pass 3:Fail 4:Fail 5:Fail 6:Partial 7:Pass 8:Partial 9:Fail
+BLOCKERS:
+1. The "Check in" button marks the wrong habit whenever there are 2 or more habits. Pass the 0-based index (`checkIn(${i})`) and use `state.habits[n]`. Drop the `% length` wrap and the `+1`.
+2. This is a regression from the pre-change `checkIn(i)`, which was correct. The streak increments, but on the wrong habit's "Done" state, so the core_value funnel step is corrupted.
+NICE_TO_HAVE:
+- `check.mjs` only reports the handler text, so it cannot catch this. Add a behavioral test with multiple habits.
+
+END: success, 2 turns, $0.0235

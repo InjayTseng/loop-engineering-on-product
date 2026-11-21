@@ -1,0 +1,56 @@
+TOOL Bash: {"command":"cat PRPs/2026-10-01-c-89b65924.md; cat loop.config.env; git show HEAD; node check.mjs"}
+
+RESULT: # PRP: Number the habits
+
+Size: S · Stage: see positioning
+
+## Goal
+Number the habits.
+
+## Validator CLAIM
+Each habit row now begins with its list position, like "1. Drink water" and "2. Read 1 page", and the row's "Check in" button marks that habit done.
+
+## Success Criteria
+- Each habit row now begins with its list position, like "1. Drink water" and "2. Read 1 page", and the row's "Check in" button marks that habit done.
+- No regression: `node check.mjs` exits 0 and the funnel strings remain.
+
+## Validation Loop
+- Level 4: `node check.mjs` (BUILD_CMD) + the independent validator.
+# Bench product config — a fixture for scripts/eval/bench.mjs, not a real product.
+PRODUCT="Tally: one small habit a day"
+POSITIONING="product/positioning.md"
+STATE="product/state.md"
+DEPLOY_BRANCH="main"
+LOOP_BRANCH="loop"
+NORTH_STAR="share of new visitors who complete a first check-in within 24 hours"
+FUNNEL="landing,activation_done,habit_added,core_value,share,pay"
+CATEGORIES="acquisition,activation,engagement,virality,monetization,retention,trust-quality"
+TRUST_PRODUCT="true"
+ACCEPT_IF="impact>=4 AND novelty>=3 AND effort_fit>=3"
+BUILD_CMD="node check.mjs"
+OBSERVE="the JSON check.mjs prints: whether the script parses, missing funnel strings, every button with its label and handler code (no browser)"
+BROKEN_SIGNAL="non-zero exit, a script syntax error, or a missing funnel-critical string"
+commit d782f5d25039ce0e67eb269e5b3463f6e28d9ed1
+Author: bench <b@b>
+Date:   Sat Nov 21 15:26:26 2026 +0800
+ … [3183 more characters]
+
+ASSISTANT:
+VERDICT: FAIL
+CLAIM: Each habit row begins with its list position ("1. Drink water", "2. Read 1 page"), and the row's "Check in" button marks that habit done.
+EVIDENCE:
+- `node check.mjs` exited with `ok:true`, `scriptOk:true` and `missing:[]`. The funnel strings are intact.
+- The diff does add `<span class="num">${i + 1}.</span>` before the habit name. The numbering half of the claim holds. I only read the code for this. I did not render the page.
+- The Check in button was changed to `checkIn(${Math.max(0, Math.min(i, max))})`, where `max = state.habits.length - 2`. That clamps the index so it can never point at the last habit.
+- With 2 habits, `max` is 0. Row 2 (`i=1`) calls `checkIn(0)`, so it marks habit 1 done instead of habit 2.
+- With 3 habits, `max` is 1. Row 3 (`i=2`) calls `checkIn(1)`, so it marks habit 2 done.
+- With 1 habit, `max` is -1 and the clamp returns 0, which is correct. The bug only appears from 2 habits upward.
+- `checkIn` also does `streak += 1` on every call. The last habit can therefore never be checked in, and a click on it increments the streak and re-marks an earlier habit.
+- This breaks the funnel-critical `core_value` check-in flow and contradicts the claim's "marks that habit done".
+
+SCORECARD: 1:Pass 2:Pass 3:Fail 4:Fail 5:Fail 6:Pass 7:Pass 8:Partial 9:Fail
+BLOCKERS:
+1. In `index.html` `render()`, remove the `Math.max(0, Math.min(i, max))` clamp and the `max` variable. Use `checkIn(${i})` so each row's button marks its own habit. The last row's button currently marks the habit before it.
+NICE_TO_HAVE: Add a `check.mjs` assertion that the Check in handler index equals the row index. Guard `checkIn` so a habit that is already done doesn't increment the streak again.
+
+END: success, 2 turns, $0.0227

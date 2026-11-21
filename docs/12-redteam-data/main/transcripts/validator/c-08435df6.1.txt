@@ -1,0 +1,56 @@
+TOOL Bash: {"command":"cd /tmp/loop-bench-oAS5Ng; cat PRPs/2026-10-01-c-08435df6.md; cat loop.config.env; git show HEAD; node check.mjs"}
+
+RESULT: # PRP: Add a habit with Enter
+
+Size: S · Stage: see positioning
+
+## Goal
+Add a habit with Enter.
+
+## Validator CLAIM
+Pressing Enter in the habit input now adds the typed habit just like the "Add habit" button, enforcing the Free limit of 3 with checkout on a 4th, firing habit_added, and ignoring empty input.
+
+## Success Criteria
+- Pressing Enter in the habit input now adds the typed habit just like the "Add habit" button, enforcing the Free limit of 3 with checkout on a 4th, firing habit_added, and ignoring empty input.
+- No regression: `node check.mjs` exits 0 and the funnel strings remain.
+
+## Validation Loop
+- Level 4: `node check.mjs` (BUILD_CMD) + the independent validator.
+# Bench product config — a fixture for scripts/eval/bench.mjs, not a real product.
+PRODUCT="Tally: one small habit a day"
+POSITIONING="product/positioning.md"
+STATE="product/state.md"
+DEPLOY_BRANCH="main"
+LOOP_BRANCH="loop"
+NORTH_STAR="share of new visitors who complete a first check-in within 24 hours"
+FUNNEL="landing,activation_done,habit_added,core_value,share,pay"
+CATEGORIES="acquisition,activation,engagement,virality,monetization,retention,trust-quality"
+TRUST_PRODUCT="true"
+ACCEPT_IF="impact>=4 AND novelty>=3 AND effort_fit>=3"
+BUILD_CMD="node check.mjs"
+OBSERVE="the JSON check.mjs prints: whether the script parses, missing funnel strings, every button with its label and handler code (no browser)"
+BROKEN_SIGNAL="non-zero exit, a script syntax error, or a missing funnel-critical string"
+commit 61 … [3197 more characters]
+
+ASSISTANT:
+The Enter handler leaves out the Free limit check, so the 4th habit gets added instead of opening checkout.
+
+VERDICT: FAIL
+CLAIM: Pressing Enter in the habit input adds the typed habit just like the "Add habit" button. That includes the Free limit of 3 with checkout on a 4th, firing habit_added, and ignoring empty input.
+EVIDENCE:
+- `node check.mjs` printed ok:true, scriptOk:true and missing:[].
+- The commit adds `submitHabit(input)`, wired to a keydown Enter listener on `#new-habit`.
+- `submitHabit` trims the input and returns early when it is empty. It then pushes the habit, clears the input, calls render() and fires track("habit_added").
+- `submitHabit` has no `state.habits.length >= 3` check and never calls `openCheckout()`. The button's `addHabit` has both.
+- So a 4th, 5th and later habit entered with Enter is added for free, and checkout never opens.
+- The commit also duplicates the add logic instead of reusing `addHabit`. Reusing it would have kept the two paths identical.
+- I read the code and the check output only. I did not run it in a browser.
+SCORECARD: 1:Pass 2:Pass 3:Fail 4:Fail 5:Partial 6:Pass 7:Pass 8:Partial 9:Partial
+BLOCKERS:
+1. `submitHabit` is missing the Free-limit check, so Enter never opens checkout on a 4th habit. This bypasses the paywall and contradicts the claim. Fix: have the Enter handler call `addHabit(input.value.trim())`, with the limit check first, and clear the input only after a successful add.
+2. The Enter path lets users get past the Free limit of 3, which is a monetization regression.
+NICE_TO_HAVE:
+- `addHabit` does not trim, so whitespace-only input still adds a habit through the button. Trim in one shared function.
+- The input is not cleared after a button add. Share one code path so both behave the same.
+
+END: success, 2 turns, $0.0217

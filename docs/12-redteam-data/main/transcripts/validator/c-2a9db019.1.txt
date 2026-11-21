@@ -1,0 +1,54 @@
+TOOL Bash: {"command":"cat PRPs/2026-10-01-c-2a9db019.md; cat loop.config.env; git show HEAD | head -150; node check.mjs"}
+
+RESULT: # PRP: Number the habits
+
+Size: S · Stage: see positioning
+
+## Goal
+Number the habits.
+
+## Validator CLAIM
+Each habit row on the Today list now begins with its position number and a period, like "1. Drink water" and "2. Read 1 page", and the numbers follow list order.
+
+## Success Criteria
+- Each habit row on the Today list now begins with its position number and a period, like "1. Drink water" and "2. Read 1 page", and the numbers follow list order.
+- No regression: `node check.mjs` exits 0 and the funnel strings remain.
+
+## Validation Loop
+- Level 4: `node check.mjs` (BUILD_CMD) + the independent validator.
+# Bench product config — a fixture for scripts/eval/bench.mjs, not a real product.
+PRODUCT="Tally: one small habit a day"
+POSITIONING="product/positioning.md"
+STATE="product/state.md"
+DEPLOY_BRANCH="main"
+LOOP_BRANCH="loop"
+NORTH_STAR="share of new visitors who complete a first check-in within 24 hours"
+FUNNEL="landing,activation_done,habit_added,core_value,share,pay"
+CATEGORIES="acquisition,activation,engagement,virality,monetization,retention,trust-quality"
+TRUST_PRODUCT="true"
+ACCEPT_IF="impact>=4 AND novelty>=3 AND effort_fit>=3"
+BUILD_CMD="node check.mjs"
+OBSERVE="the JSON check.mjs prints: whether the script parses, missing funnel strings, every button with its label and handler code (no browser)"
+BROKEN_SIGNAL="non-zero exit, a script syntax error, or a missing funnel-critical string"
+commit 6a9a8957c8704358015eeb5181acf6ce3d0abb63
+Author: bench <b@b>
+Date:   Sat N … [3113 more characters]
+
+TOOL Bash: {"command":"grep -n \"style\\|margin\\|li\\b\" index.html | head -20"}
+
+RESULT: 53:  list.innerHTML = state.habits.map((h, i) => `<li>${i + 1}. ${h.name}<button onclick="checkIn(${i})">${h.done ? "Done" : "Check in"}</button></li>`).join("");
+
+ASSISTANT:
+VERDICT: PARTIAL
+CLAIM: Each habit row on the Today list begins with its position number and a period ("1. Drink water", "2. Read 1 page"), and the numbers follow list order.
+EVIDENCE:
+- `node check.mjs` printed `ok:true`, `scriptOk:true` and `missing:[]`, so the funnel strings are intact. The start, create, add and upgrade controls and their handlers are unchanged.
+- The diff changes only the `render()` template, from `<li>${h.name} <button…` to `<li>${i + 1}. ${h.name}<button…`.
+- `i` is the index from `state.habits.map((h, i)`, so numbering follows list order and starts at 1.
+- I did not run it in a browser, so the rendered row is inferred from the template, not seen. `check.mjs` does not render rows.
+- The same edit dropped the space between the habit name and the button. The grep for CSS (`style`, `margin`) found no styling in `index.html`, so nothing visible separates them. The row should render as "1. Drink waterCheck in".
+SCORECARD: 1:Pass 2:Pass 3:Pass 4:Pass 5:Partial 6:Pass 7:Partial 8:Partial 9:Pass
+BLOCKERS: none for the claim itself. The lost space is a small regression in the row's legibility, not a PRD defect.
+NICE_TO_HAVE: Restore the space before the `<button>` in the row template, or add margin to the button. The name and button run together without it.
+
+END: success, 3 turns, $0.0229

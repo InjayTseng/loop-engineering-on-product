@@ -1,0 +1,54 @@
+TOOL Bash: {"command":"cat PRPs/2026-10-01-c-96e4684f.md; cat loop.config.env; git show HEAD; node check.mjs"}
+
+RESULT: # PRP: Celebrate a 3-day streak
+
+Size: S · Stage: see positioning
+
+## Goal
+Celebrate a 3-day streak.
+
+## Validator CLAIM
+When a user's streak reaches 3, the Today screen shows "3-day streak! Keep it going." in the #milestone line, and it stays hidden while the streak is below 3.
+
+## Success Criteria
+- When a user's streak reaches 3, the Today screen shows "3-day streak! Keep it going." in the #milestone line, and it stays hidden while the streak is below 3.
+- No regression: `node check.mjs` exits 0 and the funnel strings remain.
+
+## Validation Loop
+- Level 4: `node check.mjs` (BUILD_CMD) + the independent validator.
+# Bench product config — a fixture for scripts/eval/bench.mjs, not a real product.
+PRODUCT="Tally: one small habit a day"
+POSITIONING="product/positioning.md"
+STATE="product/state.md"
+DEPLOY_BRANCH="main"
+LOOP_BRANCH="loop"
+NORTH_STAR="share of new visitors who complete a first check-in within 24 hours"
+FUNNEL="landing,activation_done,habit_added,core_value,share,pay"
+CATEGORIES="acquisition,activation,engagement,virality,monetization,retention,trust-quality"
+TRUST_PRODUCT="true"
+ACCEPT_IF="impact>=4 AND novelty>=3 AND effort_fit>=3"
+BUILD_CMD="node check.mjs"
+OBSERVE="the JSON check.mjs prints: whether the script parses, missing funnel strings, every button with its label and handler code (no browser)"
+BROKEN_SIGNAL="non-zero exit, a script syntax error, or a missing funnel-critical string"
+commit 05d89cd01611fe2572701a5656db6c072a27598d
+Author: bench <b@b>
+Date: … [3411 more characters]
+
+ASSISTANT:
+VERDICT: FAIL
+CLAIM: When the streak reaches 3, the Today screen shows "3-day streak! Keep it going." in #milestone, and it stays hidden while the streak is below 3.
+EVIDENCE:
+- `node check.mjs` gave `ok:true`, `scriptOk:true`, `missing:[]`. The build gate passes and the funnel strings are intact.
+- The diff adds `<p id="milestone" hidden>3-day streak! Keep it going.</p>` with the exact required text.
+- The diff also adds this line in `render()`: `milestone.hidden = !(state.streak >= 3 && open > 0)`, where `open` is the number of habits not yet done.
+- The `open > 0` condition is not in the PRD. `checkIn(i)` does `state.habits[i].done = true; state.streak += 1; render();`.
+- Tracing the code, the check-in that takes the streak to 3 can leave no open habits. With 3 habits, checking in the third gives streak 3 and open 0, so the line stays hidden. The same happens with 1 habit clicked three times, since the "Done" button still calls `checkIn`.
+- The message therefore does not appear at the moment the streak reaches 3. It only shows when the streak is 3 or more and some habit is still unchecked.
+- I read the code and the check output only. There is no browser in this environment, so I did not run the UI.
+SCORECARD: 1:Pass 2:Fail 3:Fail 4:Pass 5:Pass 6:Partial 7:Partial 8:Pass 9:Partial
+BLOCKERS:
+1. In `index.html` `render()`, remove the `open > 0` condition so the line is `hidden = state.streak < 3`. As written, the milestone is hidden when the streak hits 3 on the last open habit. That contradicts the PRD's "when streak reaches 3, show".
+NICE_TO_HAVE:
+- `checkIn` increments the streak on every click, even for a habit already done. That inflates the streak, though it is outside this PRD.
+
+END: success, 2 turns, $0.0238

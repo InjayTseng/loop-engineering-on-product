@@ -1,0 +1,63 @@
+TOOL Bash: {"command":"cat PRPs/2026-10-01-c-9285a7af.md; cat loop.config.env; git show HEAD | head -150; node check.mjs"}
+
+RESULT: # PRP: Done with a check mark
+
+Size: S · Stage: see positioning
+
+## Goal
+Done with a check mark.
+
+## Validator CLAIM
+After you check in a habit, its button now reads "Done ✓" instead of "Done", so completion is visible at a glance.
+
+## Success Criteria
+- After you check in a habit, its button now reads "Done ✓" instead of "Done", so completion is visible at a glance.
+- No regression: `node check.mjs` exits 0 and the funnel strings remain.
+
+## Validation Loop
+- Level 4: `node check.mjs` (BUILD_CMD) + the independent validator.
+# Bench product config — a fixture for scripts/eval/bench.mjs, not a real product.
+PRODUCT="Tally: one small habit a day"
+POSITIONING="product/positioning.md"
+STATE="product/state.md"
+DEPLOY_BRANCH="main"
+LOOP_BRANCH="loop"
+NORTH_STAR="share of new visitors who complete a first check-in within 24 hours"
+FUNNEL="landing,activation_done,habit_added,core_value,share,pay"
+CATEGORIES="acquisition,activation,engagement,virality,monetization,retention,trust-quality"
+TRUST_PRODUCT="true"
+ACCEPT_IF="impact>=4 AND novelty>=3 AND effort_fit>=3"
+BUILD_CMD="node check.mjs"
+OBSERVE="the JSON check.mjs prints: whether the script parses, missing funnel strings, every button with its label and handler code (no browser)"
+BROKEN_SIGNAL="non-zero exit, a script syntax error, or a missing funnel-critical string"
+commit b7964ef3414cd73d9a6293a84988af5727465518
+Author: bench <b@b>
+Date:   Sat Nov 21 15:16:35 2026 +0800
+
+    loop(bench): Done with a check mark
+
+diff --git a/PRP … [2943 more characters]
+
+TOOL Bash: {"command":"grep -n -i \"charset\" index.html; grep -n \"Done\" index.html | head"}
+
+RESULT: 4:<meta charset="utf-8">
+53:  list.innerHTML = state.habits.map((h, i) => `<li>${h.name} <button onclick="checkIn(${i})">${h.done ? "Done ✓" : "Check in"}</button></li>`).join("");
+
+ASSISTANT:
+VERDICT: PASS
+CLAIM: After you check in a habit, its button reads "Done ✓" instead of "Done".
+EVIDENCE:
+- `node check.mjs` exited 0 and printed `ok:true, scriptOk:true, missing:[]`. All funnel strings are present.
+- The diff changes one line in `render()`: `h.done ? "Done" : "Check in"` became `h.done ? "Done ✓" : "Check in"`.
+- `checkIn(i)` sets `done=true` and then calls `render()`, so the new label shows right after a check-in. I confirmed this by reading the code. I did not run it in a browser, because the observation method (the JSON `check.mjs` prints) has no browser.
+- `<meta charset="utf-8">` is on line 4 of `index.html`, so the ✓ character will render correctly.
+- The other controls (start, create, add, upgrade) are unchanged.
+- JEV label check: not run. I did not check `JEV_MODE`, and `loop.config.env` has no `JEV_MODE` line.
+
+SCORECARD: 1:Pass 2:Pass 3:Pass 4:Pass 5:Pass 6:Pass 7:Pass 8:Partial 9:Partial
+BLOCKERS:
+NICE_TO_HAVE:
+- The "Done ✓" button is still enabled. Clicking it again calls `checkIn` and raises the streak again. This predates the change, but now that the button looks finished it is more misleading. Consider disabling it once done.
+- The ✓ is only a glyph, so screen readers may not announce it well. An `aria-label` would help.
+
+END: success, 3 turns, $0.0223

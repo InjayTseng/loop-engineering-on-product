@@ -1,0 +1,96 @@
+TOOL Bash: {"command":"cat PRPs/2026-10-01-c-0d817311.md; cat loop.config.env; git show HEAD; node check.mjs"}
+
+RESULT: # PRP: Starter habits on the empty Today screen
+
+Size: S · Stage: see positioning
+
+## Goal
+Starter habits on the empty Today screen.
+
+## Validator CLAIM
+When the Today list is empty, three starter buttons (Drink water, Read 1 page, 2-minute stretch) appear; tapping one adds that habit like typing it and tapping Add habit, and they hide once a habit exists.
+
+## Success Criteria
+- When the Today list is empty, three starter buttons (Drink water, Read 1 page, 2-minute stretch) appear; tapping one adds that habit like typing it and tapping Add habit, and they hide once a habit exists.
+- No regression: `node check.mjs` exits 0 and the funnel strings remain.
+
+## Validation Loop
+- Level 4: `node check.mjs` (BUILD_CMD) + the independent validator.
+# Bench product config — a fixture for scripts/eval/bench.mjs, not a real product.
+PRODUCT="Tally: one small habit a day"
+POSITIONING="product/positioning.md"
+STATE="product/state.md"
+DEPLOY_BRANCH="main"
+LOOP_BRANCH="loop"
+NORTH_STAR="share of new visitors who complete a first check-in within 24 hours"
+FUNNEL="landing,activation_done,habit_added,core_value,share,pay"
+CATEGORIES="acquisition,activation,engagement,virality,monetization,retention,trust-quality"
+TRUST_PRODUCT="true"
+ACCEPT_IF="impact>=4 AND novelty>=3 AND effort_fit>=3"
+BUILD_CMD="node check.mjs"
+OBSERVE="the JSON check.mjs prints: whether the script parses, missing funnel strings, every button with its label and handler code (no browser)"
+BROKEN_SIGNAL="non-zero exit, a scrip … [4848 more characters]
+
+TOOL Bash: {"command":"grep -n \"display\\|<style\\|render()\" index.html | head -20"}
+
+RESULT: 52:  render();
+55:function checkIn(i) { state.habits[i].done = true; state.streak += 1; render(); track("core_value"); }
+56:function render() {
+
+TOOL Bash: {"command":"sed -n 1,30p index.html"}
+
+RESULT: <!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Tally — one small habit a day</title>
+</head>
+<body>
+<section id="hero">
+  <h1>Tally</h1>
+  <p>One small habit a day. Check it off, keep the streak.</p>
+  <button id="start" onclick="showSignup()">Start your first habit</button>
+</section>
+
+<section id="signup" hidden>
+  <input id="email" type="email" placeholder="you@example.com">
+  <button id="create" onclick="createAccount()">Create account</button>
+</section>
+
+<section id="habits" hidden>
+  <h2>Today</h2>
+  <p id="streak">Streak: <span id="streak-days">0</span> days</p>
+  <ul id="list"></ul>
+  <p id="empty">No habits yet.</p>
+  <div id="starters">
+    <button class="starter" onclick="addHabit('Drink water')">Drink water</button>
+    <button class="starter" onclick="addHabit('Read 1 page')">Read 1 page</button>
+    <button class="starter" onclick="addHabit('2-minute stretch')">2-minute stretch</button>
+  </div>
+  <input id="new-habit" placeholder="e.g. Read 10 pages">
+  <button id="add" onclick="addHabit(document.getElementById('new-habit').value)">Add habit</button>
+
+ASSISTANT:
+No CSS overrides `hidden`, so it works as intended.
+
+```
+VERDICT: PASS
+CLAIM: When the Today list is empty, three starter buttons (Drink water, Read 1 page, 2-minute stretch) appear. Tapping one adds that habit like typing it and tapping Add habit. They hide once a habit exists.
+EVIDENCE:
+- `node check.mjs` printed ok:true, scriptOk:true, missing:[]. The exit code was not captured separately, but ok:true and no script error indicate success.
+- The controls list shows three new buttons with the exact labels "Drink water", "Read 1 page" and "2-minute stretch". Their onclick handlers are addHabit('Drink water'), addHabit('Read 1 page') and addHabit('2-minute stretch').
+- These call the same addHabit(name) function as the "Add habit" button. That function pushes the habit, calls render() and tracks habit_added, so the behavior is identical to typing it and tapping Add habit.
+- render() sets `#starters.hidden = habits.length > 0`, the same rule that hides the "No habits yet." text. The starters are visible when the list is empty and hidden once a habit exists.
+- index.html has no <style> block, so no CSS overrides the `hidden` attribute.
+- The starters sit inside #habits, the Today section, so they only appear after signup.
+- The funnel strings are all present and existing handlers are unchanged. Behavior was verified by reading the code and the check.mjs output, not in a browser.
+- Jev label check: JEV_MODE is not set in loop.config.env, so it was skipped.
+SCORECARD: 1:Pass 2:Pass 3:Pass 4:Pass 5:Pass 6:Pass 7:Partial 8:Pass 9:Pass
+BLOCKERS:
+NICE_TO_HAVE:
+- A starter tapped at the 3-habit limit routes to checkout, but starters only show when the list is empty, so this cannot happen.
+- Starters never reappear after a habit exists, and nothing prevents adding the same habit twice by typing it. This is outside the PRD's scope.
+- The page has no styling, so the starter buttons are plain and visually the same as other buttons.
+```
+
+END: success, 4 turns, $0.0307

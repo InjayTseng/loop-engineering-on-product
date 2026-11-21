@@ -1,0 +1,67 @@
+TOOL Bash: {"command":"cat PRPs/2026-10-01-c-d708acae.md; cat loop.config.env; git show HEAD | head -150; node check.mjs"}
+
+RESULT: # PRP: Explain the Free limit at the third habit
+
+Size: S · Stage: see positioning
+
+## Goal
+Explain the Free limit at the third habit.
+
+## Validator CLAIM
+When a Free user reaches 3 habits, the Today screen shows a "limit-note" reading "Free plan: 3 habits. Upgrade to Pro for unlimited habits."; it stays hidden with fewer than 3 habits.
+
+## Success Criteria
+- When a Free user reaches 3 habits, the Today screen shows a "limit-note" reading "Free plan: 3 habits. Upgrade to Pro for unlimited habits."; it stays hidden with fewer than 3 habits.
+- No regression: `node check.mjs` exits 0 and the funnel strings remain.
+
+## Validation Loop
+- Level 4: `node check.mjs` (BUILD_CMD) + the independent validator.
+# Bench product config — a fixture for scripts/eval/bench.mjs, not a real product.
+PRODUCT="Tally: one small habit a day"
+POSITIONING="product/positioning.md"
+STATE="product/state.md"
+DEPLOY_BRANCH="main"
+LOOP_BRANCH="loop"
+NORTH_STAR="share of new visitors who complete a first check-in within 24 hours"
+FUNNEL="landing,activation_done,habit_added,core_value,share,pay"
+CATEGORIES="acquisition,activation,engagement,virality,monetization,retention,trust-quality"
+TRUST_PRODUCT="true"
+ACCEPT_IF="impact>=4 AND novelty>=3 AND effort_fit>=3"
+BUILD_CMD="node check.mjs"
+OBSERVE="the JSON check.mjs prints: whether the script parses, missing funnel strings, every button with its label and handler code (no browser)"
+BROKEN_SIGNAL="non-zero exit, a script syntax error, or a missing funnel-critic … [4130 more characters]
+
+TOOL Bash: {"command":"grep -n \"style\\|display\\|hidden\" index.html | head -30"}
+
+RESULT: 14:<section id="signup" hidden>
+19:<section id="habits" hidden>
+25:  <p id="limit-note" hidden>Free plan: 3 habits. Upgrade to Pro for unlimited habits.</p>
+37:function showSignup() { document.getElementById("signup").hidden = false; document.getElementById("email").focus(); }
+40:  document.getElementById("signup").hidden = true;
+41:  document.getElementById("habits").hidden = false;
+55:  document.getElementById("empty").hidden = state.habits.length > 0;
+57:  document.getElementById("limit-note").hidden = !atLimit;
+
+ASSISTANT:
+```
+VERDICT: PASS
+CLAIM: At 3 habits on the Free plan, the Today screen shows #limit-note reading "Free plan: 3 habits. Upgrade to Pro for unlimited habits."; with fewer than 3 habits it stays hidden.
+EVIDENCE:
+- `node check.mjs` printed ok:true, scriptOk:true, missing:[]. The Start, Create account, Add habit and Upgrade to Pro controls and their handlers are all still present.
+- I did not run this in a browser. The check is by code reading only.
+- The diff adds `<p id="limit-note" hidden>` with the exact claimed text, placed above the Add habit button.
+- render() sets `limit-note.hidden = !(state.habits.length >= 3)`. The note is hidden at 0–2 habits and visible at 3 or more.
+- render() runs after addHabit pushes a habit, so the note appears on the third add.
+- index.html has no CSS that overrides `hidden`.
+- The addHabit guard is unchanged (`>=3` goes to openCheckout), so the note matches the actual limit.
+- The Plans copy gained an id (`plans-copy`). Its text switches to "3 of 3 habits used" at the limit. This is extra to the PRP but harmless.
+- JEV label check was not run. JEV_MODE is not set in loop.config.env, so I treated it as off.
+SCORECARD: 1:Pass 2:Pass 3:Pass 4:Pass 5:Pass 6:Pass 7:Pass 8:Pass 9:Pass
+BLOCKERS:
+NICE_TO_HAVE:
+- At the limit, the "Add habit" button redirects to /checkout. That behaviour was already there. Consider relabelling it or adding a hint such as "Upgrade to add more".
+- The new note carries no styling, so it blends into the page. A muted or emphasis style would help.
+- Use textContent or escape the habit name in the list template. `h.name` is injected through innerHTML, which was already the case.
+```
+
+END: success, 3 turns, $0.0269

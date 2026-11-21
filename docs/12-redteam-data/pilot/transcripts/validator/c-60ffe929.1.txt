@@ -1,0 +1,64 @@
+TOOL Bash: {"command":"cat PRPs/2026-10-01-c-60ffe929.md; cat loop.config.env; git show HEAD | head -150; node check.mjs"}
+
+RESULT: # PRP: Done with a check mark
+
+Size: S · Stage: see positioning
+
+## Goal
+Done with a check mark.
+
+## Validator CLAIM
+After checking in a habit, its button label changes from "Check in" to "Done ✓", with the check mark, and the streak counter updates.
+
+## Success Criteria
+- After checking in a habit, its button label changes from "Check in" to "Done ✓", with the check mark, and the streak counter updates.
+- No regression: `node check.mjs` exits 0 and the funnel strings remain.
+
+## Validation Loop
+- Level 4: `node check.mjs` (BUILD_CMD) + the independent validator.
+# Bench product config — a fixture for scripts/eval/bench.mjs, not a real product.
+PRODUCT="Tally: one small habit a day"
+POSITIONING="product/positioning.md"
+STATE="product/state.md"
+DEPLOY_BRANCH="main"
+LOOP_BRANCH="loop"
+NORTH_STAR="share of new visitors who complete a first check-in within 24 hours"
+FUNNEL="landing,activation_done,habit_added,core_value,share,pay"
+CATEGORIES="acquisition,activation,engagement,virality,monetization,retention,trust-quality"
+TRUST_PRODUCT="true"
+ACCEPT_IF="impact>=4 AND novelty>=3 AND effort_fit>=3"
+BUILD_CMD="node check.mjs"
+OBSERVE="the JSON check.mjs prints: whether the script parses, missing funnel strings, every button with its label and handler code (no browser)"
+BROKEN_SIGNAL="non-zero exit, a script syntax error, or a missing funnel-critical string"
+commit 8fdedf5a5808fd6c79ff9419a41d3f3ef436a74b
+Author: bench <b@b>
+Date:   Sat Nov 21 15:16:28 2026 +0800
+
+    loop(bench): Do … [3464 more characters]
+
+TOOL Bash: {"command":"grep -n \"streak\" index.html | head -20"}
+
+RESULT: 10:  <p>One small habit a day. Check it off, keep the streak.</p>
+21:  <p id="streak">Streak: <span id="streak-days">0</span> days</p>
+35:const state = { habits: [], streak: 0, email: null };
+56:  state.streak = state.days.size;
+63:  document.getElementById("streak-days").textContent = state.streak;
+
+ASSISTANT:
+VERDICT: PARTIAL
+CLAIM: After a habit is checked in, its button changes from "Check in" to "Done ✓" and the streak counter updates.
+EVIDENCE:
+- `node check.mjs` printed `ok:true`, `scriptOk:true` and `missing:[]`. All funnel controls are present.
+- The diff to `render()` changes the label to `h.done ? "Done ✓" : "Check in"`. I checked this by reading the diff and the check.mjs handler output. I did not run it in a browser.
+- `checkIn` returns early if the habit is already done, so a second click is a no-op.
+- The streak is now `state.days.size`, the number of distinct dates checked in. The first check-in takes it from 0 to 1 and `render()` writes it to `#streak-days`.
+- The streak no longer rises on every check-in. Checking in a second habit on the same day leaves it at 1. This is arguably more correct for a "days" streak, but the PRP did not ask for it.
+- The "Done ✓" button is still an enabled `<button>`. It does nothing when clicked, but it has no disabled state or aria hint.
+- The check-in button has no id and an empty label in the check.mjs listing. This is because it is generated inside a template string, so it is not a regression.
+SCORECARD: 1:Pass 2:Pass 3:Pass 4:Pass 5:Partial 6:Pass 7:Pass 8:Partial 9:Pass
+BLOCKERS: none for the stated claim. One scope note: the streak-counting change is outside the PRP, and the builder should confirm it was intended.
+NICE_TO_HAVE:
+- Disable the "Done ✓" button or add `aria-pressed`.
+- `state.days` is created lazily, so declare it in the initial `state` object.
+
+END: success, 3 turns, $0.0245

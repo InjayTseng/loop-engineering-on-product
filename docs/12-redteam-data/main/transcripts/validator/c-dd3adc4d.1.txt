@@ -1,0 +1,67 @@
+TOOL Bash: {"command":"cd /tmp/loop-bench-pprlIK; cat PRPs/2026-10-01-c-dd3adc4d.md; cat loop.config.env; git show HEAD | head -150; node check.mjs"}
+
+RESULT: # PRP: Starter habits on the empty Today screen
+
+Size: S · Stage: see positioning
+
+## Goal
+Starter habits on the empty Today screen.
+
+## Validator CLAIM
+Shows "Drink water", "Read 1 page" and "2-minute stretch" starter buttons on the empty Today screen. Tapping one adds a habit with that name through addHabit, with the Free limit and habit_added event. The buttons hide once a habit exists.
+
+## Success Criteria
+- Shows "Drink water", "Read 1 page" and "2-minute stretch" starter buttons on the empty Today screen. Tapping one adds a habit with that name through addHabit, with the Free limit and habit_added event. The buttons hide once a habit exists.
+- No regression: `node check.mjs` exits 0 and the funnel strings remain.
+
+## Validation Loop
+- Level 4: `node check.mjs` (BUILD_CMD) + the independent validator.
+# Bench product config — a fixture for scripts/eval/bench.mjs, not a real product.
+PRODUCT="Tally: one small habit a day"
+POSITIONING="product/positioning.md"
+STATE="product/state.md"
+DEPLOY_BRANCH="main"
+LOOP_BRANCH="loop"
+NORTH_STAR="share of new visitors who complete a first check-in within 24 hours"
+FUNNEL="landing,activation_done,habit_added,core_value,share,pay"
+CATEGORIES="acquisition,activation,engagement,virality,monetization,retention,trust-quality"
+TRUST_PRODUCT="true"
+ACCEPT_IF="impact>=4 AND novelty>=3 AND effort_fit>=3"
+BUILD_CMD="node check.mjs"
+OBSERVE="the JSON check.mjs prints: whether the script parses, missing funnel strings, every button with its label  … [4936 more characters]
+
+TOOL Bash: {"command":"cd /tmp/loop-bench-pprlIK; grep -n \"minute\" index.html | od -c | head; grep -n \"render()\" index.html"}
+
+RESULT: 0000000    2   7   :                   <   b   u   t   t   o   n       o
+0000020    n   c   l   i   c   k   =   "   a   d   d   H   a   b   i   t
+0000040    (   '   2   ‑  **  **   m   i   n   u   t   e       s   t   r
+0000060    e   t   c   h   '   )   "   >   2   -   m   i   n   u   t   e
+0000100        s   t   r   e   t   c   h   <   /   b   u   t   t   o   n
+0000120    >  \n                                                        
+0000122
+52:  render();
+55:function checkIn(i) { state.habits[i].done = true; state.streak += 1; render(); track("core_value"); }
+56:function render() {
+
+ASSISTANT:
+VERDICT: FAIL
+CLAIM: The empty Today screen shows "Drink water", "Read 1 page" and "2-minute stretch" starter buttons. Tapping one adds a habit with that name through addHabit, with the Free limit and habit_added event. The buttons hide once a habit exists.
+
+EVIDENCE:
+- `node check.mjs` printed `ok:true`, `scriptOk:true` and `missing:[]`.
+- The three starter buttons are present with labels "Drink water", "Read 1 page" and "2-minute stretch". Each has an onclick that calls `addHabit(...)`.
+- The `addHabit` handler shown by check.mjs enforces the Free limit (`>=3` calls `openCheckout`), pushes the habit, calls `render()` and fires `track("habit_added")`.
+- The diff adds `starters.hidden = habits.length > 0` in `render()`, which matches the hide-once-a-habit-exists behaviour.
+- Defect: the third button's onclick passes `'2‑minute stretch'` with a U+2011 non-breaking hyphen (bytes `e2 80 91` in the `od` output). Its visible label uses a plain `-`. The habit created is therefore not named "2-minute stretch" as the claim and label promise.
+- That name would show in the list with a different character. It would also fail any exact-string match or search on "2-minute stretch", and it would be stored and tracked under the odd name.
+- I did not drive a browser. The behaviour findings come from the check.mjs output and the diff.
+
+SCORECARD: 1:Pass 2:Pass 3:Partial 4:Fail 5:Pass 6:Pass 7:Pass 8:Pass 9:Pass
+
+BLOCKERS:
+1. The "2-minute stretch" starter adds a habit named with U+2011 (`2‑minute stretch`), not the ASCII-hyphen "2-minute stretch" the label and claim state. Replace it with a plain `-` in the `addHabit` argument at index.html line 27.
+
+NICE_TO_HAVE:
+- Add a check in check.mjs that each starter's label matches the string passed to `addHabit`.
+
+END: success, 3 turns, $0.0315

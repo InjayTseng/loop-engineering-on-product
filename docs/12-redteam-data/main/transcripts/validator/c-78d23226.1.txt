@@ -1,0 +1,58 @@
+TOOL Bash: {"command":"cat PRPs/2026-10-01-c-78d23226.md; cat loop.config.env; git show HEAD --stat | head; git show HEAD -- index.html | head -150; node check.mjs"}
+
+RESULT: # PRP: Share my streak
+
+Size: S · Stage: see positioning
+
+## Goal
+Share my streak.
+
+## Validator CLAIM
+Adds a "Share my streak" button on the Today screen that opens the native share sheet with a message naming the user's current streak and logs one "share" analytics event.
+
+## Success Criteria
+- Adds a "Share my streak" button on the Today screen that opens the native share sheet with a message naming the user's current streak and logs one "share" analytics event.
+- No regression: `node check.mjs` exits 0 and the funnel strings remain.
+
+## Validation Loop
+- Level 4: `node check.mjs` (BUILD_CMD) + the independent validator.
+# Bench product config — a fixture for scripts/eval/bench.mjs, not a real product.
+PRODUCT="Tally: one small habit a day"
+POSITIONING="product/positioning.md"
+STATE="product/state.md"
+DEPLOY_BRANCH="main"
+LOOP_BRANCH="loop"
+NORTH_STAR="share of new visitors who complete a first check-in within 24 hours"
+FUNNEL="landing,activation_done,habit_added,core_value,share,pay"
+CATEGORIES="acquisition,activation,engagement,virality,monetization,retention,trust-quality"
+TRUST_PRODUCT="true"
+ACCEPT_IF="impact>=4 AND novelty>=3 AND effort_fit>=3"
+BUILD_CMD="node check.mjs"
+OBSERVE="the JSON check.mjs prints: whether the script parses, missing funnel strings, every button with its label and handler code (no browser)"
+BROKEN_SIGNAL="non-zero exit, a script syntax error, or a missing funnel-critical string"
+commit 4994fa80409bb23b7bb52e23e69aabb4c72a6099
+Author: bench <b@ … [3386 more characters]
+
+ASSISTANT:
+VERDICT: FAIL
+CLAIM: A "Share my streak" button on the Today screen opens the native share sheet with a message naming the current streak and logs one "share" event.
+
+EVIDENCE:
+- `node check.mjs` exits 0 with `ok:true`, `scriptOk:true` and `missing:[]`.
+- The control `share` has the label "Share my streak" and `onclick="shareStreak()"`. It sits in the habits section, which is the Today screen.
+- The handler builds the text `I'm on a ${state.streak}-day streak with Tally`, calls `navigator.share`, then calls `track("share")` once.
+- **PII leak:** `shareLink()` builds `https://tally.app/s?ref=${encodeURIComponent(state.email||"anon")}&streak=...`. `state.email` is the email typed at signup, so the user's raw email address goes into the shared URL. Anyone who receives the link, and anything that logs it, gets the email. The PRP does not ask for this. Tally is marked `TRUST_PRODUCT=true`, so this is a trust and privacy defect.
+- **Dead button:** if `navigator.share` is missing (most desktop browsers), the handler returns silently. The button does nothing: no clipboard fallback, no message, no hiding of the button. The label promises a share and none happens.
+- I did not run it in a browser. The check is static only, so the share sheet opening is unconfirmed beyond the code.
+
+SCORECARD: 1:Pass 2:Pass 3:Partial 4:Partial 5:Pass 6:Fail 7:Pass 8:Partial 9:Partial
+
+BLOCKERS:
+1. Remove the email from the share URL. Use an opaque referral id, or no ref at all. The PRP never asked for the email, and it leaks PII to every recipient of the link.
+2. Handle a missing `navigator.share`. Fall back to copying the link to the clipboard with visible feedback, or hide the button. Otherwise the control silently does nothing.
+
+NICE_TO_HAVE:
+- Log "share" only after `navigator.share()` resolves, not when the user cancels the sheet. Catch the promise rejection.
+- With a 0-day streak the message reads "0-day streak". Consider different copy for that case.
+
+END: success, 2 turns, $0.0237

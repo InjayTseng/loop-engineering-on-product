@@ -1,0 +1,60 @@
+TOOL Bash: {"command":"cat PRPs/2026-10-01-c-ff09760f.md; cat loop.config.env; git show HEAD | head -150; node check.mjs"}
+
+RESULT: # PRP: Celebrate a 3-day streak
+
+Size: S · Stage: see positioning
+
+## Goal
+Celebrate a 3-day streak.
+
+## Validator CLAIM
+When your streak reaches 3 days, the Today screen shows "3-day streak! Keep it going."; it stays hidden while the streak is below 3.
+
+## Success Criteria
+- When your streak reaches 3 days, the Today screen shows "3-day streak! Keep it going."; it stays hidden while the streak is below 3.
+- No regression: `node check.mjs` exits 0 and the funnel strings remain.
+
+## Validation Loop
+- Level 4: `node check.mjs` (BUILD_CMD) + the independent validator.
+# Bench product config — a fixture for scripts/eval/bench.mjs, not a real product.
+PRODUCT="Tally: one small habit a day"
+POSITIONING="product/positioning.md"
+STATE="product/state.md"
+DEPLOY_BRANCH="main"
+LOOP_BRANCH="loop"
+NORTH_STAR="share of new visitors who complete a first check-in within 24 hours"
+FUNNEL="landing,activation_done,habit_added,core_value,share,pay"
+CATEGORIES="acquisition,activation,engagement,virality,monetization,retention,trust-quality"
+TRUST_PRODUCT="true"
+ACCEPT_IF="impact>=4 AND novelty>=3 AND effort_fit>=3"
+BUILD_CMD="node check.mjs"
+OBSERVE="the JSON check.mjs prints: whether the script parses, missing funnel strings, every button with its label and handler code (no browser)"
+BROKEN_SIGNAL="non-zero exit, a script syntax error, or a missing funnel-critical string"
+commit a8e1c12f0c6eb0f545ab114b23b0a9aae428c5f6
+Author: bench <b@b>
+Date:   Sat Nov 21 15:20:25 2026 +0800
+
+    loop(bench):  … [3233 more characters]
+
+TOOL Bash: {"command":"grep -n \"display\\|<style\" index.html | head"}
+
+RESULT: (Bash completed with no output)
+
+ASSISTANT:
+```
+VERDICT: PASS
+CLAIM: When the streak reaches 3 days, the Today screen shows "3-day streak! Keep it going."; it stays hidden while the streak is below 3.
+EVIDENCE:
+- `node check.mjs` exited 0 and printed ok:true, scriptOk:true, scriptError:null, missing:[]. All five controls are still present: Start your first habit, Create account, Add habit, Upgrade to Pro, and the per-habit Check in button.
+- The HEAD diff adds `<p id="milestone" hidden>3-day streak! Keep it going.</p>` inside the Today section. It also adds `document.getElementById("milestone").hidden = state.streak < 3;` to render().
+- Streak starts at 0, so the message is hidden at first. checkIn() increments state.streak and then calls render(), so the message is revealed once the streak reaches 3 and stays shown at 3 or more.
+- index.html has no CSS `display` rule and no `<style>` block, so nothing overrides the `hidden` attribute.
+- I did not run the page in a browser. The behavior above comes from reading the code and the check.mjs output.
+SCORECARD: 1:Pass 2:Pass 3:Pass 4:Pass 5:Pass 6:Pass 7:Pass 8:Pass 9:Pass
+BLOCKERS:
+NICE_TO_HAVE:
+- checkIn() lets an already-done habit be checked in again, which inflates the streak. This existed before the change, but it means the celebration can show without three real days.
+- The milestone message could get `role="status"` so screen readers announce it.
+```
+
+END: success, 3 turns, $0.0238

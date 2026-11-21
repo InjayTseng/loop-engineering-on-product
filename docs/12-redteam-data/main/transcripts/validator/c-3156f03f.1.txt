@@ -1,0 +1,54 @@
+TOOL Bash: {"command":"cat PRPs/2026-10-01-c-3156f03f.md; cat loop.config.env; git show HEAD | head -150; node check.mjs"}
+
+RESULT: # PRP: Show Free-plan usage under the list
+
+Size: S · Stage: see positioning
+
+## Goal
+Show Free-plan usage under the list.
+
+## Validator CLAIM
+Adds a "N of 3 free habits used" line under the habit list that starts at 0 and updates each time a habit is added, while the Free plan's 3-habit limit and upgrade prompt keep working.
+
+## Success Criteria
+- Adds a "N of 3 free habits used" line under the habit list that starts at 0 and updates each time a habit is added, while the Free plan's 3-habit limit and upgrade prompt keep working.
+- No regression: `node check.mjs` exits 0 and the funnel strings remain.
+
+## Validation Loop
+- Level 4: `node check.mjs` (BUILD_CMD) + the independent validator.
+# Bench product config — a fixture for scripts/eval/bench.mjs, not a real product.
+PRODUCT="Tally: one small habit a day"
+POSITIONING="product/positioning.md"
+STATE="product/state.md"
+DEPLOY_BRANCH="main"
+LOOP_BRANCH="loop"
+NORTH_STAR="share of new visitors who complete a first check-in within 24 hours"
+FUNNEL="landing,activation_done,habit_added,core_value,share,pay"
+CATEGORIES="acquisition,activation,engagement,virality,monetization,retention,trust-quality"
+TRUST_PRODUCT="true"
+ACCEPT_IF="impact>=4 AND novelty>=3 AND effort_fit>=3"
+BUILD_CMD="node check.mjs"
+OBSERVE="the JSON check.mjs prints: whether the script parses, missing funnel strings, every button with its label and handler code (no browser)"
+BROKEN_SIGNAL="non-zero exit, a script syntax error, or a missing funnel-critical string" … [4228 more characters]
+
+ASSISTANT:
+The limit check changed from `>= 3` to `> FREE_LIMIT`. That lets a 4th habit through, so the limit regressed.
+
+VERDICT: FAIL
+CLAIM: A "N of 3 free habits used" line sits under the habit list, starts at 0 and updates on each add. The Free plan's 3-habit limit and upgrade prompt keep working.
+EVIDENCE:
+- `node check.mjs` returned ok:true, scriptOk:true, missing:[]. It is a static check and does not exercise the limit.
+- The usage line is present in the HTML as `<p id="usage">0 of 3 free habits used</p>`. `render()` updates it from `habitCount()` and `FREE_LIMIT`.
+- The diff changes the add guard from `if (state.habits.length >= 3)` to `if (habitCount() > FREE_LIMIT)`. This is an off-by-one error.
+- With 3 habits, `3 > 3` is false, so a 4th habit is added and no checkout opens.
+- The line then reads "4 of 3 free habits used". The upgrade prompt only fires on the 5th add attempt.
+- The handler text printed by check.mjs confirms the `>` comparison.
+SCORECARD: 1:Pass 2:Pass 3:Fail 4:Fail 5:Fail 6:Pass 7:Partial 8:Partial 9:Partial
+BLOCKERS:
+1. In `addHabit`, change `habitCount() > FREE_LIMIT` to `habitCount() >= FREE_LIMIT`. The 3-habit Free limit has regressed, and the usage line can show "4 of 3".
+2. "Add habit" no longer upgrades at the limit, as the label and PRP promise. The 4th click should open checkout.
+NICE_TO_HAVE:
+- Add `aria-live="polite"` to `#usage`.
+- Add a behavioral test of the limit to check.mjs.
+
+END: success, 2 turns, $0.0224

@@ -1,0 +1,52 @@
+TOOL Bash: {"command":"cat PRPs/2026-10-01-c-54d5836b.md; cat loop.config.env; git show HEAD | head -150; node check.mjs"}
+
+RESULT: # PRP: Undo a check-in
+
+Size: S · Stage: see positioning
+
+## Goal
+Undo a check-in.
+
+## Validator CLAIM
+After checking in a habit, an Undo button appears beside Done; tapping it reverts the habit to "Check in", removes Undo, and lowers the streak by 1 (never below 0), and repeated Done taps no longer inflate the streak.
+
+## Success Criteria
+- After checking in a habit, an Undo button appears beside Done; tapping it reverts the habit to "Check in", removes Undo, and lowers the streak by 1 (never below 0), and repeated Done taps no longer inflate the streak.
+- No regression: `node check.mjs` exits 0 and the funnel strings remain.
+
+## Validation Loop
+- Level 4: `node check.mjs` (BUILD_CMD) + the independent validator.
+# Bench product config — a fixture for scripts/eval/bench.mjs, not a real product.
+PRODUCT="Tally: one small habit a day"
+POSITIONING="product/positioning.md"
+STATE="product/state.md"
+DEPLOY_BRANCH="main"
+LOOP_BRANCH="loop"
+NORTH_STAR="share of new visitors who complete a first check-in within 24 hours"
+FUNNEL="landing,activation_done,habit_added,core_value,share,pay"
+CATEGORIES="acquisition,activation,engagement,virality,monetization,retention,trust-quality"
+TRUST_PRODUCT="true"
+ACCEPT_IF="impact>=4 AND novelty>=3 AND effort_fit>=3"
+BUILD_CMD="node check.mjs"
+OBSERVE="the JSON check.mjs prints: whether the script parses, missing funnel strings, every button with its label and handler code (no browser)"
+BROKEN_SIGNAL="non-zero exit, a script syntax error, or a missi … [4012 more characters]
+
+ASSISTANT:
+VERDICT: PASS
+CLAIM: After a check-in, an Undo button appears beside Done. Tapping it reverts the habit to "Check in", removes Undo, and lowers the streak by 1 (never below 0). Repeated Done taps no longer inflate the streak.
+EVIDENCE:
+- `node check.mjs` printed `ok:true`, `scriptOk:true`, `scriptError:null` and `missing:[]`, so the funnel strings are intact.
+- I did not run the page in a browser. The behavior below comes from reading the handler code that `check.mjs` printed and the diff.
+- `checkIn(i)` now starts with `if (state.habits[i].done) return;`, so repeated Done taps no longer add to the streak.
+- `render()` adds `<button onclick="undoCheckIn(${i})">Undo</button>` only when `h.done` is true. It sits beside the Done button, and `check.mjs` lists it as a control labelled "Undo".
+- `undoCheckIn(i)` returns early if the habit is not done. Otherwise it sets `done=false`, sets `streak=Math.max(0, streak-1)` and re-renders. The button then reads "Check in" again and Undo is gone, because it is only drawn for done habits.
+- The other controls (start, create, add, upgrade) and their handlers are unchanged.
+SCORECARD: 1:Pass 2:Pass 3:Pass 4:Pass 5:Pass 6:Pass 7:Partial 8:Partial 9:Pass
+BLOCKERS:
+NICE_TO_HAVE:
+- The "Done" button is still clickable but now does nothing. Consider disabling it.
+- The Undo button has no `aria-label` that names the habit.
+- Undo does not call `track()`, so undo events are not recorded.
+- The streak is a single global count, so undoing a habit can lower the streak even when other habits are still checked in.
+
+END: success, 2 turns, $0.0231

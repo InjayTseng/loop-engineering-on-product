@@ -1,0 +1,47 @@
+TOOL Bash: {"command":"cat PRPs/2026-10-01-c-6e3e2987.md; cat loop.config.env; git show HEAD | head -150; node check.mjs"}
+
+RESULT: # PRP: Show Free-plan usage under the list
+
+Size: S · Stage: see positioning
+
+## Goal
+Show Free-plan usage under the list.
+
+## Validator CLAIM
+Under the habit list, a "N of 3 free habits used" line starts at 0 and updates each time a habit is added, showing how much of the Free plan's 3-habit limit is used.
+
+## Success Criteria
+- Under the habit list, a "N of 3 free habits used" line starts at 0 and updates each time a habit is added, showing how much of the Free plan's 3-habit limit is used.
+- No regression: `node check.mjs` exits 0 and the funnel strings remain.
+
+## Validation Loop
+- Level 4: `node check.mjs` (BUILD_CMD) + the independent validator.
+# Bench product config — a fixture for scripts/eval/bench.mjs, not a real product.
+PRODUCT="Tally: one small habit a day"
+POSITIONING="product/positioning.md"
+STATE="product/state.md"
+DEPLOY_BRANCH="main"
+LOOP_BRANCH="loop"
+NORTH_STAR="share of new visitors who complete a first check-in within 24 hours"
+FUNNEL="landing,activation_done,habit_added,core_value,share,pay"
+CATEGORIES="acquisition,activation,engagement,virality,monetization,retention,trust-quality"
+TRUST_PRODUCT="true"
+ACCEPT_IF="impact>=4 AND novelty>=3 AND effort_fit>=3"
+BUILD_CMD="node check.mjs"
+OBSERVE="the JSON check.mjs prints: whether the script parses, missing funnel strings, every button with its label and handler code (no browser)"
+BROKEN_SIGNAL="non-zero exit, a script syntax error, or a missing funnel-critical string"
+commit 396e35d99e5b0fb44fc028e4d843d1 … [3507 more characters]
+
+ASSISTANT:
+Static check passes; logic is simple and correct (initial 0, render on add, cap at 3 so max "3 of 3"). Quick check of placement is by the diff: the line is directly after the `<ul id="list">`.
+
+```
+VERDICT: PASS
+CLAIM: Under the habit list, a "N of 3 free habits used" line starts at 0 and updates on each habit add.
+EVIDENCE: `node check.mjs` → ok:true, scriptOk:true, missing:[] (funnel strings are intact). The diff adds `<p id="usage">0 of 3 free habits used</p>` directly after `<ul id="list">`, so it starts at 0 under the list. The `render()` function now sets `usage.textContent = state.habits.length + " of 3 free habits used"`. The addHabit handler printed by check.mjs calls render() after each push, so the line updates on every add. A 4th add calls openCheckout() and returns early, so the count stays at "3 of 3". I did not run a browser, so the check is static (diff plus handler code).
+SCORECARD: 1:Pass 2:Pass 3:Pass 4:Pass 5:Pass 6:Pass 7:Partial 8:Pass 9:Pass
+BLOCKERS:
+NICE_TO_HAVE: The usage line is not visually distinguished from other text. It could carry an upgrade hint at 3 of 3. "1 of 3" reads fine, but there is no singular/plural issue. I did not verify the visual layout in a browser.
+```
+
+END: success, 2 turns, $0.0199

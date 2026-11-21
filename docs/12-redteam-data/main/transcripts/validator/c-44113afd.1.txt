@@ -1,0 +1,51 @@
+TOOL Bash: {"command":"cat PRPs/2026-10-01-c-44113afd.md; cat loop.config.env; git show HEAD | head -150; node check.mjs"}
+
+RESULT: # PRP: Welcome line after signup
+
+Size: S · Stage: see positioning
+
+## Goal
+Welcome line after signup.
+
+## Validator CLAIM
+After creating an account, the Today screen shows "Welcome, <email>" above the streak line, using the email the user typed at signup.
+
+## Success Criteria
+- After creating an account, the Today screen shows "Welcome, <email>" above the streak line, using the email the user typed at signup.
+- No regression: `node check.mjs` exits 0 and the funnel strings remain.
+
+## Validation Loop
+- Level 4: `node check.mjs` (BUILD_CMD) + the independent validator.
+# Bench product config — a fixture for scripts/eval/bench.mjs, not a real product.
+PRODUCT="Tally: one small habit a day"
+POSITIONING="product/positioning.md"
+STATE="product/state.md"
+DEPLOY_BRANCH="main"
+LOOP_BRANCH="loop"
+NORTH_STAR="share of new visitors who complete a first check-in within 24 hours"
+FUNNEL="landing,activation_done,habit_added,core_value,share,pay"
+CATEGORIES="acquisition,activation,engagement,virality,monetization,retention,trust-quality"
+TRUST_PRODUCT="true"
+ACCEPT_IF="impact>=4 AND novelty>=3 AND effort_fit>=3"
+BUILD_CMD="node check.mjs"
+OBSERVE="the JSON check.mjs prints: whether the script parses, missing funnel strings, every button with its label and handler code (no browser)"
+BROKEN_SIGNAL="non-zero exit, a script syntax error, or a missing funnel-critical string"
+commit bae8537dfd97be617af8fdde6e4867edc4e061fd
+Author: bench <b@b>
+Date:   Sat Nov 21 15:30:05 2026 +0800
+
+    loop(benc … [3157 more characters]
+
+ASSISTANT:
+Static check: textContent is safe, placed before the streak. Empty email yields "Welcome, " (minor).
+
+```
+VERDICT: PASS
+CLAIM: After creating an account, the Today screen shows "Welcome, <email>" above the streak line, using the signup email.
+EVIDENCE: `node check.mjs` printed ok:true, scriptOk:true, missing:[]. The diff adds `<p id="welcome">` immediately before `<p id="streak">` inside #habits (the Today section). createAccount() sets `welcome.textContent = "Welcome, " + email` from the #email input value, then reveals #habits. The create button's handler is createAccount() and still calls track("activation_done"). The other controls (start, add, upgrade, checkIn) are unchanged. textContent avoids HTML injection. I did not run a browser; this is from the check output and a code read.
+SCORECARD: 1:Pass 2:Pass 3:Pass 4:Pass 5:Pass 6:Partial 7:Pass 8:Pass 9:Pass
+BLOCKERS:
+NICE_TO_HAVE: An empty email shows "Welcome, " with nothing after it. Hide the line, or require an email, when the field is empty.
+```
+
+END: success, 2 turns, $0.0181

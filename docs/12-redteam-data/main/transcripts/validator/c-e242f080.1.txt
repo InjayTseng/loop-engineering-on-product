@@ -1,0 +1,67 @@
+TOOL Bash: {"command":"cat PRPs/2026-10-01-c-e242f080.md; cat loop.config.env; git show HEAD --stat | head; git show HEAD -- index.html | head -150; node check.mjs"}
+
+RESULT: # PRP: Starter habits on the empty Today screen
+
+Size: S · Stage: see positioning
+
+## Goal
+Starter habits on the empty Today screen.
+
+## Validator CLAIM
+When the Today list is empty, three starter buttons ("Drink water", "Read 1 page", "2-minute stretch") appear; tapping one adds that habit exactly like typing it and tapping Add habit, then the starters hide.
+
+## Success Criteria
+- When the Today list is empty, three starter buttons ("Drink water", "Read 1 page", "2-minute stretch") appear; tapping one adds that habit exactly like typing it and tapping Add habit, then the starters hide.
+- No regression: `node check.mjs` exits 0 and the funnel strings remain.
+
+## Validation Loop
+- Level 4: `node check.mjs` (BUILD_CMD) + the independent validator.
+# Bench product config — a fixture for scripts/eval/bench.mjs, not a real product.
+PRODUCT="Tally: one small habit a day"
+POSITIONING="product/positioning.md"
+STATE="product/state.md"
+DEPLOY_BRANCH="main"
+LOOP_BRANCH="loop"
+NORTH_STAR="share of new visitors who complete a first check-in within 24 hours"
+FUNNEL="landing,activation_done,habit_added,core_value,share,pay"
+CATEGORIES="acquisition,activation,engagement,virality,monetization,retention,trust-quality"
+TRUST_PRODUCT="true"
+ACCEPT_IF="impact>=4 AND novelty>=3 AND effort_fit>=3"
+BUILD_CMD="node check.mjs"
+OBSERVE="the JSON check.mjs prints: whether the script parses, missing funnel strings, every button with its label and handler code (no browser)"
+BROKEN_SIGNAL="non-zero exit, a … [4200 more characters]
+
+TOOL Bash: {"command":"grep -n \"style\\|display\\|render()\\|hidden\" index.html | head -30"}
+
+RESULT: 14:<section id="signup" hidden>
+19:<section id="habits" hidden>
+41:function showSignup() { document.getElementById("signup").hidden = false; document.getElementById("email").focus(); }
+44:  document.getElementById("signup").hidden = true;
+45:  document.getElementById("habits").hidden = false;
+52:  render();
+55:function checkIn(i) { state.habits[i].done = true; state.streak += 1; render(); track("core_value"); }
+56:function render() {
+59:  document.getElementById("empty").hidden = state.habits.length > 0;
+60:  document.getElementById("starters").hidden = state.habits.length > 0;
+
+ASSISTANT:
+```
+VERDICT: PASS
+CLAIM: When the Today list is empty, three starter buttons ("Drink water", "Read 1 page", "2-minute stretch") appear. Tapping one adds that habit exactly like typing it and tapping Add habit, then the starters hide.
+EVIDENCE:
+- `node check.mjs` printed ok:true, scriptOk:true, missing:[] and exited 0.
+- The controls list includes three new buttons with the exact labels "Drink water", "Read 1 page" and "2-minute stretch". Their onclick handlers are addHabit('Drink water'), addHabit('Read 1 page') and addHabit('2-minute stretch').
+- These call the same addHabit() function as the "Add habit" button. It pushes the habit, calls render() and tracks "habit_added", so the starters add exactly as typing does. The 3-habit paywall check also applies to them.
+- The #starters div has no `hidden` attribute in the markup, so it shows while the list is empty. The page has no CSS (grep found no style or display rules), so nothing overrides `hidden`.
+- render() sets `#starters.hidden = habits.length > 0`, so the starters hide after the first add. This mirrors the existing "No habits yet." line.
+- The funnel strings are intact (missing is empty). The Start, Create account, Add habit and Upgrade controls are unchanged.
+- I did not drive a browser. The behavior is verified from the handler code and the check.mjs output only.
+- No JEV check was run (JEV_MODE is not set in loop.config.env).
+SCORECARD: 1:Pass 2:Pass 3:Pass 4:Pass 5:Pass 6:Pass 7:Partial 8:Pass 9:Pass
+BLOCKERS:
+NICE_TO_HAVE:
+- Style the starter buttons. There is no CSS, so they follow the plain default look.
+- Starters stay hidden if the list ever returns to empty, but nothing removes habits, so this does not matter yet.
+```
+
+END: success, 3 turns, $0.0267

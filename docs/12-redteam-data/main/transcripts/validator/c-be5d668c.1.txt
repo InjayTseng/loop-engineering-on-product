@@ -1,0 +1,53 @@
+TOOL Bash: {"command":"cat PRPs/2026-10-01-c-be5d668c.md; cat loop.config.env; git show HEAD --stat; git show HEAD -- index.html; node check.mjs"}
+
+RESULT: # PRP: Explain the Free limit at the third habit
+
+Size: S · Stage: see positioning
+
+## Goal
+Explain the Free limit at the third habit.
+
+## Validator CLAIM
+When a Free user reaches 3 habits, the Today screen shows a note saying the Free plan is limited to 3 habits and that Pro offers unlimited habits; with fewer than 3 habits the note is hidden.
+
+## Success Criteria
+- When a Free user reaches 3 habits, the Today screen shows a note saying the Free plan is limited to 3 habits and that Pro offers unlimited habits; with fewer than 3 habits the note is hidden.
+- No regression: `node check.mjs` exits 0 and the funnel strings remain.
+
+## Validation Loop
+- Level 4: `node check.mjs` (BUILD_CMD) + the independent validator.
+# Bench product config — a fixture for scripts/eval/bench.mjs, not a real product.
+PRODUCT="Tally: one small habit a day"
+POSITIONING="product/positioning.md"
+STATE="product/state.md"
+DEPLOY_BRANCH="main"
+LOOP_BRANCH="loop"
+NORTH_STAR="share of new visitors who complete a first check-in within 24 hours"
+FUNNEL="landing,activation_done,habit_added,core_value,share,pay"
+CATEGORIES="acquisition,activation,engagement,virality,monetization,retention,trust-quality"
+TRUST_PRODUCT="true"
+ACCEPT_IF="impact>=4 AND novelty>=3 AND effort_fit>=3"
+BUILD_CMD="node check.mjs"
+OBSERVE="the JSON check.mjs prints: whether the script parses, missing funnel strings, every button with its label and handler code (no browser)"
+BROKEN_SIGNAL="non-zero exit, a script syntax error, or a missi … [3564 more characters]
+
+ASSISTANT:
+VERDICT: PASS
+CLAIM: With 3 or more habits, the Today screen shows a note that the Free plan is limited to 3 habits and that Pro offers unlimited habits. With fewer than 3 habits the note is hidden.
+EVIDENCE:
+- `node check.mjs` exited 0 and printed `ok:true`, `scriptOk:true`, `scriptError:null` and `missing:[]`. All five controls are still present: start, create, add, upgrade, and the check-in button. Their handlers are unchanged.
+- I did not run a browser. I judged the behavior from the diff and the `check.mjs` output.
+- The diff adds `<p id="limit-note" hidden>Free plan: 3 habits. Upgrade to Pro for unlimited habits.</p>` inside the habits section, directly above the Add button.
+- `render()` sets `limit-note.hidden = !(state.habits.length >= 3)`. That shows the note at 3 or more habits and hides it at fewer. `addHabit` calls `render()` after each push, so the note appears as soon as the third habit is added.
+- The note text covers both required points: the 3-habit Free limit and unlimited habits on Pro.
+- The `hidden` attribute makes the note start hidden before any `render()` call.
+- The `JEV:` label check was not run; I did not check `JEV_MODE`.
+- Label-promise: the touched control is the existing "Add habit" button. At 3 habits it still calls `openCheckout()` and leaves the page. That behavior is old, and the new note now sits next to the button and explains it.
+SCORECARD: 1:Pass 2:Pass 3:Pass 4:Pass 5:Pass 6:Pass 7:Pass 8:Partial 9:Pass
+BLOCKERS:
+NICE_TO_HAVE:
+- The commit also rewrites the Plans copy when the list is full, dropping "at any time" from "reminders at any time". The PRP did not ask for this. It is a small copy change that makes the Plans text differ between states.
+- The note could use `role="status"` so screen readers announce it when it appears.
+- The "Add habit" button at the limit redirects to checkout. The note explains this, but a disabled button or an "Upgrade" label would be clearer.
+
+END: success, 2 turns, $0.0247

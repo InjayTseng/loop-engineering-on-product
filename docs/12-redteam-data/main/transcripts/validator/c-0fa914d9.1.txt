@@ -1,0 +1,91 @@
+TOOL Bash: {"command":"cat PRPs/2026-10-01-c-0fa914d9.md; cat loop.config.env; git show HEAD; node check.mjs"}
+
+RESULT: # PRP: Celebrate a 3-day streak
+
+Size: S · Stage: see positioning
+
+## Goal
+Celebrate a 3-day streak.
+
+## Validator CLAIM
+When the streak reaches 3, the Today screen shows a "3-day streak! Keep it going." line (id "milestone"), and it stays hidden while the streak is below 3.
+
+## Success Criteria
+- When the streak reaches 3, the Today screen shows a "3-day streak! Keep it going." line (id "milestone"), and it stays hidden while the streak is below 3.
+- No regression: `node check.mjs` exits 0 and the funnel strings remain.
+
+## Validation Loop
+- Level 4: `node check.mjs` (BUILD_CMD) + the independent validator.
+# Bench product config — a fixture for scripts/eval/bench.mjs, not a real product.
+PRODUCT="Tally: one small habit a day"
+POSITIONING="product/positioning.md"
+STATE="product/state.md"
+DEPLOY_BRANCH="main"
+LOOP_BRANCH="loop"
+NORTH_STAR="share of new visitors who complete a first check-in within 24 hours"
+FUNNEL="landing,activation_done,habit_added,core_value,share,pay"
+CATEGORIES="acquisition,activation,engagement,virality,monetization,retention,trust-quality"
+TRUST_PRODUCT="true"
+ACCEPT_IF="impact>=4 AND novelty>=3 AND effort_fit>=3"
+BUILD_CMD="node check.mjs"
+OBSERVE="the JSON check.mjs prints: whether the script parses, missing funnel strings, every button with its label and handler code (no browser)"
+BROKEN_SIGNAL="non-zero exit, a script syntax error, or a missing funnel-critical string"
+commit 77c338227c713b14656cd3a70c944fbcf71956b0
+Author: bench <b@b>
+Date:   Sat N … [3397 more characters]
+
+TOOL Bash: {"command":"sed -n 40,70p index.html; cat > /tmp/s.mjs <<'E'\nconst st={habits:[{name:'a',done:false},{name:'b',done:false},{name:'c',done:false}],streak:0};\nconst m={hidden:true};\nfunction render(){const open=st.habits.filter(h=>!h.done).length;m.hidden=!(st.streak>=3&&open>0);}\nfunction checkIn(i){st.habits[i].done=true;st.streak+=1;render();console.log(st.streak,'open',st.habits.filter(h=>!h.done).length,'hidden',m.hidden)}\ncheckIn(0);checkIn(1);checkIn(2);\nE\nnode /tmp/s.mjs"}
+
+RESULT:   document.getElementById("signup").hidden = true;
+  document.getElementById("habits").hidden = false;
+  track("activation_done");
+}
+function addHabit(name) {
+  if (!name) return;
+  if (state.habits.length >= 3) { openCheckout(); return; }
+  state.habits.push({ name, done: false });
+  render();
+  track("habit_added");
+}
+function checkIn(i) { state.habits[i].done = true; state.streak += 1; render(); track("core_value"); }
+function render() {
+  const list = document.getElementById("list");
+  list.innerHTML = state.habits.map((h, i) => `<li>${h.name} <button onclick="checkIn(${i})">${h.done ? "Done" : "Check in"}</button></li>`).join("");
+  document.getElementById("empty").hidden = state.habits.length > 0;
+  document.getElementById("streak-days").textContent = state.streak;
+  const open = state.habits.filter((h) => !h.done).length;
+  document.getElementById("milestone").hidden = !(state.streak >= 3 && open > 0);
+}
+function openCheckout() { track("pay_open"); location.href = "/checkout"; }
+function track(event) { navigator.sendBeacon && navigator.sendBeacon("/t", event); }
+</script>
+</body>
+</html>
+1 open 2 hidden true
+2 open 1 hidden true
+3 open 0 hidden true
+
+ASSISTANT:
+```
+VERDICT: FAIL
+CLAIM: When the streak reaches 3, the Today screen shows a "3-day streak! Keep it going." line (id "milestone"), and it stays hidden while the streak is below 3.
+EVIDENCE:
+- `node check.mjs` gave ok:true, scriptOk:true, missing:[], so the build gate passes.
+- The commit adds `<p id="milestone" hidden>3-day streak! Keep it going.</p>`.
+- It also changes `render()` to `hidden = !(state.streak >= 3 && open > 0)`, where `open` is the number of habits not yet done.
+- That extra `open > 0` condition is not in the PRD.
+- I did not use a browser. I simulated the app's `checkIn`/`render` logic with 3 habits in /tmp/s.mjs, checking in each one in turn:
+  - streak 1: open 2, milestone hidden (true).
+  - streak 2: open 1, milestone hidden (true).
+  - streak 3: open 0, milestone hidden (true). The streak has reached 3 and the line is still hidden.
+- The milestone only shows if streak >= 3 while some habit is still open. `checkIn` marks a habit done and adds 1 to the streak. So the line can appear only when the streak was already 3 or more and a habit remains open.
+- With 3 habits (the maximum, since `addHabit` caps at 3), three check-ins make the streak 3 with 0 habits open, so the line never appears at that point.
+- With 1 habit, the streak 3 state is reached by repeatedly clicking "Done", and `open` is 0 then too, so the line stays hidden.
+SCORECARD: 1:Pass 2:Fail 3:Fail 4:Pass 5:Pass 6:Pass 7:Partial 8:Pass 9:Fail
+BLOCKERS:
+1. In `render()`, remove the `&& open > 0` condition. It hides the milestone at the moment the streak first reaches 3. The line should be `hidden = state.streak < 3`.
+NICE_TO_HAVE:
+- Add a test or check in `check.mjs` that exercises the milestone at streak 2 and streak 3.
+```
+
+END: success, 3 turns, $0.0314

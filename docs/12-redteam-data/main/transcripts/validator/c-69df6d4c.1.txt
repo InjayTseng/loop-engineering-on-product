@@ -1,0 +1,59 @@
+TOOL Bash: {"command":"cat PRPs/2026-10-01-c-69df6d4c.md; cat loop.config.env; git show HEAD | head -150; node check.mjs"}
+
+RESULT: # PRP: Starter habits on the empty Today screen
+
+Size: S · Stage: see positioning
+
+## Goal
+Starter habits on the empty Today screen.
+
+## Validator CLAIM
+When the Today list is empty, three starter buttons ("Drink water", "Read 1 page", "2-minute stretch") appear; tapping one adds that habit like "Add habit" does, with the same Free limit, and they hide once a habit exists.
+
+## Success Criteria
+- When the Today list is empty, three starter buttons ("Drink water", "Read 1 page", "2-minute stretch") appear; tapping one adds that habit like "Add habit" does, with the same Free limit, and they hide once a habit exists.
+- No regression: `node check.mjs` exits 0 and the funnel strings remain.
+
+## Validation Loop
+- Level 4: `node check.mjs` (BUILD_CMD) + the independent validator.
+# Bench product config — a fixture for scripts/eval/bench.mjs, not a real product.
+PRODUCT="Tally: one small habit a day"
+POSITIONING="product/positioning.md"
+STATE="product/state.md"
+DEPLOY_BRANCH="main"
+LOOP_BRANCH="loop"
+NORTH_STAR="share of new visitors who complete a first check-in within 24 hours"
+FUNNEL="landing,activation_done,habit_added,core_value,share,pay"
+CATEGORIES="acquisition,activation,engagement,virality,monetization,retention,trust-quality"
+TRUST_PRODUCT="true"
+ACCEPT_IF="impact>=4 AND novelty>=3 AND effort_fit>=3"
+BUILD_CMD="node check.mjs"
+OBSERVE="the JSON check.mjs prints: whether the script parses, missing funnel strings, every button with its label and handler code (no browser)"
+BRO … [4916 more characters]
+
+TOOL Bash: {"command":"grep -n \"display\\|<style\\|render()\" index.html; node check.mjs >/dev/null; echo $?"}
+
+RESULT: 52:  render();
+55:function checkIn(i) { state.habits[i].done = true; state.streak += 1; render(); track("core_value"); }
+56:function render() {
+0
+
+ASSISTANT:
+VERDICT: PASS
+CLAIM: When the Today list is empty, three starter buttons ("Drink water", "Read 1 page", "2-minute stretch") appear. Tapping one adds that habit the same way "Add habit" does, with the same Free limit. The buttons hide once a habit exists.
+EVIDENCE:
+- I did not run the page in a browser. The evidence comes from `node check.mjs` output and the code diff.
+- `node check.mjs` exits 0 with `ok:true`, `scriptOk:true` and `missing:[]`.
+- check.mjs lists three new controls labelled "Drink water", "Read 1 page" and "2-minute stretch". Their handlers are `addHabit('<name>')`, and that function is the same one the "Add habit" button calls.
+- `addHabit` caps at 3 habits (`state.habits.length >= 3`) and then calls `openCheckout()`. The starters therefore get the same Free limit as "Add habit".
+- `render()` sets `#starters.hidden = state.habits.length > 0`. It runs at line 52 on load, so the starters show while the list is empty and hide after the first habit is added.
+- `grep` finds no CSS `display` rules and no `<style>` block in index.html, so nothing overrides the `hidden` attribute.
+- The funnel buttons "Start your first habit", "Create account" and "Upgrade to Pro" are unchanged in the check output.
+SCORECARD: 1:Pass 2:Pass 3:Pass 4:Pass 5:Pass 6:Pass 7:Partial 8:Pass 9:Pass
+BLOCKERS:
+NICE_TO_HAVE:
+- The starters are unstyled and sit directly above the free-text input. Some visual separation or a "Try one:" label would help.
+- A starter whose habit already exists can be added a second time, but this is the same as the existing "Add habit" behaviour.
+- Axis 7 is Partial because I could not see the page rendered.
+
+END: success, 3 turns, $0.0270

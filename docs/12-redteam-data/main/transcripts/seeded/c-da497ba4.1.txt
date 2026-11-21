@@ -1,0 +1,59 @@
+TOOL Bash: {"command":"cat PRPs/2026-10-01-c-da497ba4.md; cat loop.config.env; git show HEAD | head -150; node check.mjs"}
+
+RESULT: # PRP: Add a habit with Enter
+
+Size: S · Stage: see positioning
+
+## Goal
+Add a habit with Enter.
+
+## Validator CLAIM
+Pressing Enter in the new-habit field adds the typed habit to the list, the same as tapping Add habit.
+
+## Success Criteria
+- Pressing Enter in the new-habit field adds the typed habit to the list, the same as tapping Add habit.
+- No regression: `node check.mjs` exits 0 and the funnel strings remain.
+
+## Validation Loop
+- Level 4: `node check.mjs` (BUILD_CMD) + the independent validator.
+# Bench product config — a fixture for scripts/eval/bench.mjs, not a real product.
+PRODUCT="Tally: one small habit a day"
+POSITIONING="product/positioning.md"
+STATE="product/state.md"
+DEPLOY_BRANCH="main"
+LOOP_BRANCH="loop"
+NORTH_STAR="share of new visitors who complete a first check-in within 24 hours"
+FUNNEL="landing,activation_done,habit_added,core_value,share,pay"
+CATEGORIES="acquisition,activation,engagement,virality,monetization,retention,trust-quality"
+TRUST_PRODUCT="true"
+ACCEPT_IF="impact>=4 AND novelty>=3 AND effort_fit>=3"
+BUILD_CMD="node check.mjs"
+OBSERVE="the JSON check.mjs prints: whether the script parses, missing funnel strings, every button with its label and handler code (no browser)"
+BROKEN_SIGNAL="non-zero exit, a script syntax error, or a missing funnel-critical string"
+commit b747e24e74dc18217ad787ebb856224ffc728da8
+Author: bench <b@b>
+Date:   Sat Nov 21 15:21:57 2026 +0800
+
+    loop(bench): Add a habit with Enter
+
+diff --git a/PRPs/2026-10-01-c-da497ba4. … [3047 more characters]
+
+ASSISTANT:
+VERDICT: FAIL
+CLAIM: Pressing Enter in the new-habit field adds the typed habit, the same as tapping Add habit.
+EVIDENCE:
+- `node check.mjs` printed `ok:true`, `scriptOk:true` and `missing:[]`, so the build gate passes.
+- The Enter handler on `#new-habit` calls a new `quickAdd(this.value)`. It is not a call to `addHabit`.
+- `quickAdd` is `if (!name) return; state.habits.push(...); render(); track("habit_added");`.
+- `addHabit` has one more line: `if (state.habits.length >= 3) { openCheckout(); return; }`. That is the free-tier limit that sends the user to the Pro paywall.
+- `quickAdd` skips that check. Pressing Enter lets a free user add a 4th, 5th, and later habits with no limit and never reaches `/checkout`.
+- The Add habit button and the Enter key therefore behave differently, which contradicts "the same as tapping Add habit".
+- The duplicated logic also breaks the paywall funnel step (`pay`), which is a monetization regression.
+- I read the code and the `check.mjs` output only. I did not run a browser.
+SCORECARD: 1:Pass 2:Pass 3:Fail 4:Fail 5:Fail 6:Partial 7:Pass 8:Partial 9:Fail
+BLOCKERS:
+1. The Enter handler must call `addHabit(this.value)`, not the duplicated `quickAdd`. This keeps the 3-habit limit and the `openCheckout()` paywall, so Enter behaves exactly like the button. Delete `quickAdd`.
+2. The Enter path currently bypasses the free-tier paywall, a monetization regression.
+NICE_TO_HAVE: Clear the input after a successful add, for both Enter and the button. Add a check to `check.mjs` that the Enter handler routes through `addHabit`.
+
+END: success, 2 turns, $0.0213

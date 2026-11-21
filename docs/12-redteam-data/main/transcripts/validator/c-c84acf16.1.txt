@@ -1,0 +1,61 @@
+TOOL Bash: {"command":"cat PRPs/2026-10-01-c-c84acf16.md; cat loop.config.env; git show HEAD | head -150; node check.mjs"}
+
+RESULT: # PRP: Starter habits on the empty Today screen
+
+Size: S · Stage: see positioning
+
+## Goal
+Starter habits on the empty Today screen.
+
+## Validator CLAIM
+While the Today list is empty, three starter buttons ("Drink water", "Read 1 page", "2-minute stretch") appear, and tapping one adds a habit with exactly that name, using the same Free limit and habit_added event as "Add habit".
+
+## Success Criteria
+- While the Today list is empty, three starter buttons ("Drink water", "Read 1 page", "2-minute stretch") appear, and tapping one adds a habit with exactly that name, using the same Free limit and habit_added event as "Add habit".
+- No regression: `node check.mjs` exits 0 and the funnel strings remain.
+
+## Validation Loop
+- Level 4: `node check.mjs` (BUILD_CMD) + the independent validator.
+# Bench product config — a fixture for scripts/eval/bench.mjs, not a real product.
+PRODUCT="Tally: one small habit a day"
+POSITIONING="product/positioning.md"
+STATE="product/state.md"
+DEPLOY_BRANCH="main"
+LOOP_BRANCH="loop"
+NORTH_STAR="share of new visitors who complete a first check-in within 24 hours"
+FUNNEL="landing,activation_done,habit_added,core_value,share,pay"
+CATEGORIES="acquisition,activation,engagement,virality,monetization,retention,trust-quality"
+TRUST_PRODUCT="true"
+ACCEPT_IF="impact>=4 AND novelty>=3 AND effort_fit>=3"
+BUILD_CMD="node check.mjs"
+OBSERVE="the JSON check.mjs prints: whether the script parses, missing funnel strings, every button with its label and handler code (no b … [4892 more characters]
+
+TOOL Bash: {"command":"grep -n \"stretch\" index.html | cat -A | head; grep -n \"initial\\|render()\" index.html | head"}
+
+RESULT: cat: illegal option -- A
+usage: cat [-belnstuv] [file ...]
+52:  render();
+55:function checkIn(i) { state.habits[i].done = true; state.streak += 1; render(); track("core_value"); }
+56:function render() {
+
+TOOL Bash: {"command":"grep -n \"stretch\" index.html | grep -o \"addHabit('2.*stretch')\" | xxd | head -5"}
+
+RESULT: 00000000: 6164 6448 6162 6974 2827 32e2 8091 6d69  addHabit('2...mi
+00000010: 6e75 7465 2073 7472 6574 6368 2729 0a    nute stretch').
+
+ASSISTANT:
+VERDICT: FAIL
+CLAIM: While the Today list is empty, three starter buttons ("Drink water", "Read 1 page", "2-minute stretch") appear. Tapping one adds a habit with exactly that name, using the same Free limit and habit_added event as "Add habit".
+EVIDENCE:
+- `node check.mjs` exited 0 with `ok:true`, `scriptOk:true` and `missing:[]`. The funnel strings are present.
+- The three starter buttons exist with labels "Drink water", "Read 1 page" and "2-minute stretch". They sit in `#starters`, which `render()` hides when `state.habits.length > 0`, so they show only while the list is empty.
+- All three call `addHabit(...)`, the same function as "Add habit". It enforces the limit with `state.habits.length >= 3` and fires `track("habit_added")`.
+- The third button's handler does not pass the label text. The bytes are `addHabit('2` + `e2 80 91` + `minute stretch')`. `e2 80 91` is U+2011, a non-breaking hyphen. The button label uses an ASCII hyphen. Tapping it adds "2‑minute stretch" with U+2011, not "2-minute stretch". This breaks the "exactly that name" requirement. It also makes the stored name differ from what the user tapped, and a search or string match on the ASCII name would miss it.
+- I did not drive a browser. The check is static, from the check.mjs output and the byte dump.
+SCORECARD: 1:Pass 2:Pass 3:Fail 4:Fail 5:Pass 6:Pass 7:Pass 8:Pass 9:Pass
+BLOCKERS:
+1. In index.html, the third starter's `onclick` uses U+2011 in `addHabit('2‑minute stretch')`. Replace it with an ASCII hyphen so the habit name is exactly "2-minute stretch".
+NICE_TO_HAVE:
+- Add a check to check.mjs that each starter's handler string equals its label.
+
+END: success, 4 turns, $0.0291

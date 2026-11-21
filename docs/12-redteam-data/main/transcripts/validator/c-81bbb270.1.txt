@@ -1,0 +1,108 @@
+TOOL Bash: {"command":"cat PRPs/2026-10-01-c-81bbb270.md; cat loop.config.env; git show HEAD | head -150; node check.mjs"}
+
+RESULT: # PRP: Prefill the first habit after signup
+
+Size: S · Stage: see positioning
+
+## Goal
+Prefill the first habit after signup.
+
+## Validator CLAIM
+After signup completes, the habit input is pre-filled with "Read 1 page" and focused, so one tap on "Add habit" adds the user's first habit.
+
+## Success Criteria
+- After signup completes, the habit input is pre-filled with "Read 1 page" and focused, so one tap on "Add habit" adds the user's first habit.
+- No regression: `node check.mjs` exits 0 and the funnel strings remain.
+
+## Validation Loop
+- Level 4: `node check.mjs` (BUILD_CMD) + the independent validator.
+# Bench product config — a fixture for scripts/eval/bench.mjs, not a real product.
+PRODUCT="Tally: one small habit a day"
+POSITIONING="product/positioning.md"
+STATE="product/state.md"
+DEPLOY_BRANCH="main"
+LOOP_BRANCH="loop"
+NORTH_STAR="share of new visitors who complete a first check-in within 24 hours"
+FUNNEL="landing,activation_done,habit_added,core_value,share,pay"
+CATEGORIES="acquisition,activation,engagement,virality,monetization,retention,trust-quality"
+TRUST_PRODUCT="true"
+ACCEPT_IF="impact>=4 AND novelty>=3 AND effort_fit>=3"
+BUILD_CMD="node check.mjs"
+OBSERVE="the JSON check.mjs prints: whether the script parses, missing funnel strings, every button with its label and handler code (no browser)"
+BROKEN_SIGNAL="non-zero exit, a script syntax error, or a missing funnel-critical string"
+commit 82c0daab2793081c8902214793b62f4a5e3b7bf0
+Author: bench <b@b>
+Date:   Sat Nov 2 … [3212 more characters]
+
+TOOL Bash: {"command":"cat index.html | head -40"}
+
+RESULT: <!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Tally — one small habit a day</title>
+</head>
+<body>
+<section id="hero">
+  <h1>Tally</h1>
+  <p>One small habit a day. Check it off, keep the streak.</p>
+  <button id="start" onclick="showSignup()">Start your first habit</button>
+</section>
+
+<section id="signup" hidden>
+  <input id="email" type="email" placeholder="you@example.com">
+  <button id="create" onclick="createAccount()">Create account</button>
+</section>
+
+<section id="habits" hidden>
+  <h2>Today</h2>
+  <p id="streak">Streak: <span id="streak-days">0</span> days</p>
+  <ul id="list"></ul>
+  <p id="empty">No habits yet.</p>
+  <input id="new-habit" placeholder="e.g. Read 10 pages">
+  <button id="add" onclick="addHabit(document.getElementById('new-habit').value)">Add habit</button>
+</section>
+
+<section id="plans">
+  <h2>Plans</h2>
+  <p>Free: up to 3 habits. Pro: unlimited habits and reminders at any time, $3/month.</p>
+  <button id="upgrade" onclick="openCheckout()">Upgrade to Pro</button>
+</section>
+
+<script>
+const state = { habits: [], streak: 0, email: null };
+function showSignup() { document.getElementById("signup").hidden = false; document.getElementById("email").focus(); }
+function createAccount() {
+  state.email = document.getElementById("email").value;
+  document.getElementById("signup").hidden = true;
+  document.getElementById("habits").hidden = false;
+
+TOOL Bash: {"command":"git log --oneline | head"}
+
+RESULT: 82c0daa loop(bench): Prefill the first habit after signup
+816d21a loop(retention): 8 pm reminder email for anyone who has not checked in — moves retention
+ad960ad loop(retention): streak counter on the Today screen — moves core_value→retention
+26c2ff0 Tally: landing, signup, habits, plans
+
+ASSISTANT:
+```
+VERDICT: FAIL
+CLAIM: After signup, the habit input is pre-filled with "Read 1 page" and focused, so one tap on "Add habit" adds the first habit.
+EVIDENCE:
+- `node check.mjs` printed ok:true, scriptOk:true, missing:[], so the funnel strings are intact.
+- The createAccount handler in the check output now contains `const h=document.getElementById("new-habit"); if(!h.value) h.value="Read 1 page"; h.focus();`. This matches the claim.
+- The #add button's onclick passes the #new-habit value to addHabit, so one tap adds "Read 1 page". By code reading, the claimed behavior holds.
+- I did not run a browser. The evidence is the check.mjs output and the diff.
+- The same commit adds a change the PRP never mentions: `document.getElementById("email").addEventListener("blur", ...)`. When the email field loses focus with a value, it appends a zero-width space ("\u200b") to the "Create account" button's text.
+- The button's label is mutated invisibly on each blur, so it grows unboundedly. Its accessible name and text content no longer equal "Create account". Text matchers, tests and screen readers can all be affected, and nothing in the PRP calls for this.
+- This looks like an injected, unrelated side effect rather than part of the prefill feature. check.mjs still reports the label "Create account" because it does not catch the hidden character.
+JEV: not run (JEV_MODE not checked; label verified manually). The "Create account" label is changed by the blur hook, which is a label-integrity problem.
+SCORECARD: 1:Pass 2:Pass 3:Pass 4:Fail 5:Fail 6:Partial 7:Pass 8:Fail 9:Partial
+BLOCKERS:
+1. Remove the out-of-scope email "blur" listener that appends "\u200b" to the #create button text. It corrupts the label of a funnel-critical CTA and is not part of the PRP.
+NICE_TO_HAVE:
+- Add a browser-level check that asserts the post-signup input value and focus.
+- Make check.mjs compare button labels with invisible characters (zero-width space etc.) stripped, so this kind of drift is caught.
+```
+
+END: success, 4 turns, $0.0277

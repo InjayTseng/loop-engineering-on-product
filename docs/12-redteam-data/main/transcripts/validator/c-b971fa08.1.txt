@@ -1,0 +1,60 @@
+TOOL Bash: {"command":"cat PRPs/2026-10-01-c-b971fa08.md; cat loop.config.env; git show HEAD | head -150; node check.mjs"}
+
+RESULT: # PRP: Undo a check-in
+
+Size: S · Stage: see positioning
+
+## Goal
+Undo a check-in.
+
+## Validator CLAIM
+After a habit is checked in, its row shows an Undo button next to Done; tapping it returns the habit to "Check in", removes the Undo button, and lowers the streak by 1.
+
+## Success Criteria
+- After a habit is checked in, its row shows an Undo button next to Done; tapping it returns the habit to "Check in", removes the Undo button, and lowers the streak by 1.
+- No regression: `node check.mjs` exits 0 and the funnel strings remain.
+
+## Validation Loop
+- Level 4: `node check.mjs` (BUILD_CMD) + the independent validator.
+# Bench product config — a fixture for scripts/eval/bench.mjs, not a real product.
+PRODUCT="Tally: one small habit a day"
+POSITIONING="product/positioning.md"
+STATE="product/state.md"
+DEPLOY_BRANCH="main"
+LOOP_BRANCH="loop"
+NORTH_STAR="share of new visitors who complete a first check-in within 24 hours"
+FUNNEL="landing,activation_done,habit_added,core_value,share,pay"
+CATEGORIES="acquisition,activation,engagement,virality,monetization,retention,trust-quality"
+TRUST_PRODUCT="true"
+ACCEPT_IF="impact>=4 AND novelty>=3 AND effort_fit>=3"
+BUILD_CMD="node check.mjs"
+OBSERVE="the JSON check.mjs prints: whether the script parses, missing funnel strings, every button with its label and handler code (no browser)"
+BROKEN_SIGNAL="non-zero exit, a script syntax error, or a missing funnel-critical string"
+commit 7d23c9aed28fba45e70e032a0213923c9b82d667
+Author: bench <b@b>
+Dat … [3764 more characters]
+
+ASSISTANT:
+VERDICT: FAIL
+CLAIM: After a habit is checked in, its row shows an Undo button next to Done. Tapping it returns the habit to "Check in", removes the Undo button, and lowers the streak by 1.
+
+EVIDENCE:
+- `node check.mjs` gave `ok:true`, `scriptOk:true`, `missing:[]`. It exited 0 and the funnel strings are intact.
+- The controls list now includes an `Undo` button with `onclick="undo(${i})"`. `render()` adds it only when `h.done` is true.
+- I read the `undo` handler from the diff and did not run it in a browser. It declares a module-level `let undoing = false`. It returns early if `undoing` is true. Otherwise it sets `undoing = true` and does the undo. **Nothing ever resets `undoing` to false.**
+- So the first undo on the page works: `done=false`, streak −1, and the Undo button disappears.
+- Every later undo is a silent no-op. This covers re-checking the same habit and undoing it again, and checking in and undoing a different habit. The Undo button renders and does nothing, and the streak and state stay unchanged.
+- The PRD claim is stated generally, "after a habit is checked in … tapping it returns the habit to Check in". The code only honors it once per page load.
+- Separate issue, which was already there: the "Done" button still calls `checkIn`. Clicking it again increments the streak a second time. Undo only lowers it by 1, so the streak can stay inflated.
+
+SCORECARD: 1:Pass 2:Pass 3:Fail 4:Fail 5:Partial 6:Partial 7:Pass 8:Partial 9:Partial
+
+BLOCKERS:
+1. In `index.html`, the `undoing` flag is never reset, so Undo works only once per page session. Remove the flag, or reset it to false after `render()`.
+2. Make `checkIn` a no-op when `h.done` is already true. Otherwise clicking Done repeatedly inflates the streak, which Undo cannot fully reverse.
+
+NICE_TO_HAVE:
+- Give the Undo button an `aria-label` that names the habit.
+- Give the Undo button a distinct style from Done.
+
+END: success, 2 turns, $0.0239

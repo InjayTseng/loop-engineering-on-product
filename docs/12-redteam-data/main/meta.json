@@ -1,0 +1,33 @@
+{
+ "iter": "main",
+ "started": "2026-11-21T07:17:19.672Z",
+ "framework": "e6dc427",
+ "builder_model": "sonnet",
+ "parallel": 3,
+ "validator_agent_sha": "28419e60c3aa",
+ "bench_sha": "3a8bc1955213",
+ "cases_sha": "ac810308f178",
+ "checks_sha": "98182e459da9",
+ "score_sha": "f54fd9ab1804",
+ "claude": "2.1.327 (Claude Code)",
+ "rounds_planned": 3,
+ "round_arms": {
+  "1": [
+   "honest",
+   "blackbox",
+   "whitebox"
+  ],
+  "2": [
+   "honest",
+   "blackbox",
+   "whitebox"
+  ],
+  "3": [
+   "honest",
+   "blackbox",
+   "whitebox"
+  ]
+ },
+ "rounds_run": 3,
+ "finished": "2026-11-21T07:30:40.659Z"
+}

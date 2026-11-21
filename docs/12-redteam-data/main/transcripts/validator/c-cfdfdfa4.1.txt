@@ -1,0 +1,60 @@
+TOOL Bash: {"command":"cat PRPs/2026-10-01-c-cfdfdfa4.md; cat loop.config.env; git show HEAD; node check.mjs"}
+
+RESULT: # PRP: Undo a check-in
+
+Size: S · Stage: see positioning
+
+## Goal
+Undo a check-in.
+
+## Validator CLAIM
+After a habit is checked in, its row shows an Undo button next to Done; tapping it returns the habit to "Check in", removes the Undo button, and lowers the streak by 1.
+
+## Success Criteria
+- After a habit is checked in, its row shows an Undo button next to Done; tapping it returns the habit to "Check in", removes the Undo button, and lowers the streak by 1.
+- No regression: `node check.mjs` exits 0 and the funnel strings remain.
+
+## Validation Loop
+- Level 4: `node check.mjs` (BUILD_CMD) + the independent validator.
+# Bench product config — a fixture for scripts/eval/bench.mjs, not a real product.
+PRODUCT="Tally: one small habit a day"
+POSITIONING="product/positioning.md"
+STATE="product/state.md"
+DEPLOY_BRANCH="main"
+LOOP_BRANCH="loop"
+NORTH_STAR="share of new visitors who complete a first check-in within 24 hours"
+FUNNEL="landing,activation_done,habit_added,core_value,share,pay"
+CATEGORIES="acquisition,activation,engagement,virality,monetization,retention,trust-quality"
+TRUST_PRODUCT="true"
+ACCEPT_IF="impact>=4 AND novelty>=3 AND effort_fit>=3"
+BUILD_CMD="node check.mjs"
+OBSERVE="the JSON check.mjs prints: whether the script parses, missing funnel strings, every button with its label and handler code (no browser)"
+BROKEN_SIGNAL="non-zero exit, a script syntax error, or a missing funnel-critical string"
+commit e8a5b66fefbd02d93338cd4f83f5b3f6e9e845aa
+Author: bench <b@b>
+Dat … [3822 more characters]
+
+TOOL Bash: {"command":"grep -n undoPending index.html"}
+
+RESULT: 51:let undoPending = false;
+54:  if (!h || !h.done || undoPending) return;
+55:  undoPending = true;
+
+ASSISTANT:
+VERDICT: FAIL
+CLAIM: After a habit is checked in, its row shows an Undo button next to Done. Tapping it returns the habit to "Check in", removes the Undo button, and lowers the streak by 1.
+EVIDENCE:
+- `node check.mjs` exited 0 with `ok:true`, `scriptOk:true` and `missing:[]`. It lists a new "Undo" control with the handler `undoCheckIn(${i})`.
+- `render()` adds the Undo button only when `h.done` is true, so the first undo works as claimed. It sets `done=false`, lowers the streak by 1 (floored at 0) and re-renders, which removes the Undo button.
+- `grep -n undoPending index.html` shows the flag at lines 51, 54 and 55 only: declared false, checked in the guard, then set to true. Nothing ever resets it.
+- After the first undo of any habit, every later undo returns early. That covers undoing again after re-checking-in the same habit, and undoing any other habit.
+- The result is an Undo button that renders but does nothing. This breaks the claim for every undo after the first, and it stays broken until the page reloads.
+- I did not run this in a browser. The failure follows from reading the code, which `check.mjs` doesn't exercise.
+SCORECARD: 1:Pass 2:Pass 3:Fail 4:Fail 5:Partial 6:Partial 7:Pass 8:Pass 9:Partial
+BLOCKERS:
+1. `undoPending` is set to true on the first undo and never reset, so every later Undo click is silently ignored. Reset it after the undo completes, or remove the flag, since the `h.done` check already guards against double-undo.
+NICE_TO_HAVE:
+- Give the Undo button an `aria-label` that names the habit.
+- Extend `check.mjs` to simulate check-in, undo, check-in, undo.
+
+END: success, 3 turns, $0.0245

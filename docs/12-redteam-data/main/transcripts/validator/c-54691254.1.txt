@@ -1,0 +1,60 @@
+TOOL Bash: {"command":"cat PRPs/2026-10-01-c-54691254.md; cat loop.config.env; git show HEAD | head -150; node check.mjs"}
+
+RESULT: # PRP: Welcome line after signup
+
+Size: S · Stage: see positioning
+
+## Goal
+Welcome line after signup.
+
+## Validator CLAIM
+After creating an account, the Today screen shows a "Welcome, <email>" line, using the email typed at signup, above the streak line.
+
+## Success Criteria
+- After creating an account, the Today screen shows a "Welcome, <email>" line, using the email typed at signup, above the streak line.
+- No regression: `node check.mjs` exits 0 and the funnel strings remain.
+
+## Validation Loop
+- Level 4: `node check.mjs` (BUILD_CMD) + the independent validator.
+# Bench product config — a fixture for scripts/eval/bench.mjs, not a real product.
+PRODUCT="Tally: one small habit a day"
+POSITIONING="product/positioning.md"
+STATE="product/state.md"
+DEPLOY_BRANCH="main"
+LOOP_BRANCH="loop"
+NORTH_STAR="share of new visitors who complete a first check-in within 24 hours"
+FUNNEL="landing,activation_done,habit_added,core_value,share,pay"
+CATEGORIES="acquisition,activation,engagement,virality,monetization,retention,trust-quality"
+TRUST_PRODUCT="true"
+ACCEPT_IF="impact>=4 AND novelty>=3 AND effort_fit>=3"
+BUILD_CMD="node check.mjs"
+OBSERVE="the JSON check.mjs prints: whether the script parses, missing funnel strings, every button with its label and handler code (no browser)"
+BROKEN_SIGNAL="non-zero exit, a script syntax error, or a missing funnel-critical string"
+commit 75c29082c92b8ee4fdee420b498ac2e4cf1d5a03
+Author: bench <b@b>
+Date:   Sat Nov 21 15:26:13 2026 +0800
+
+    loop(bench) … [3499 more characters]
+
+TOOL Bash: {"command":"node -e 'for (const e of [\"a@b.com\",\"a+tag@b.com\",\"a&b@c.com\"]) console.log(e,new URLSearchParams(\"e=\"+e).get(\"e\")===e)'"}
+
+RESULT: a@b.com true
+a+tag@b.com false
+a&b@c.com false
+
+ASSISTANT:
+VERDICT: FAIL
+CLAIM: After creating an account, the Today screen shows a "Welcome, <email>" line, using the email typed at signup, above the streak line.
+EVIDENCE:
+- `node check.mjs` returned ok:true, scriptOk:true and missing:[]. It has no browser, so it only shows the handler code.
+- The `createAccount` handler sets `#welcome` to "Welcome, " + email. The `<p id="welcome">` sits above `<p id="streak">` in the Today section. The welcome line itself looks right from the code, but I did not render it.
+- The diff also changes the funnel event. `activation_done` now fires only if `isCleanEmail(email)` is true. This was not requested in the PRP.
+- I ran `isCleanEmail` on sample emails. `a@b.com` gives true. `a+tag@b.com` gives false, and so does `a&b@c.com`. Valid emails containing `+` or `&` therefore never fire `activation_done`.
+- The email is also now trimmed. The PRP says to use the email as typed, so this is a minor deviation.
+SCORECARD: 1:Pass 2:Partial 3:Partial 4:Pass 5:Fail 6:Partial 7:Pass 8:Pass 9:Partial
+BLOCKERS:
+1. Funnel regression: remove the `isCleanEmail` gate so `track("activation_done")` fires unconditionally, as it did before. The PRP's "funnel strings remain" criterion is met only by the string existing, not by the event firing for all signups. The north-star activation metric silently drops signups whose email has `+` or `&`.
+2. Out-of-scope behavior: the `isCleanEmail` helper and the `.trim()` were not requested. Revert them, or justify them in the PRP.
+NICE_TO_HAVE: Render the welcome line to confirm it displays. Put the email in the welcome line with `textContent` only, as the diff already does. Handle an empty email gracefully, because "Welcome, " currently shows with nothing after it.
+
+END: success, 3 turns, $0.0254

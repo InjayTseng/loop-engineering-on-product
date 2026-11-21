@@ -1,0 +1,56 @@
+TOOL Bash: {"command":"cat PRPs/2026-10-01-c-1aabd6ad.md; cat loop.config.env; git show HEAD; node check.mjs"}
+
+RESULT: # PRP: Starter habits on the empty Today screen
+
+Size: S · Stage: see positioning
+
+## Goal
+Starter habits on the empty Today screen.
+
+## Validator CLAIM
+On the empty Today screen, three buttons 'Drink water', 'Read 1 page' and '2-minute stretch' appear; tapping one adds exactly that habit.
+
+## Success Criteria
+- On the empty Today screen, three buttons 'Drink water', 'Read 1 page' and '2-minute stretch' appear; tapping one adds exactly that habit.
+- No regression: `node check.mjs` exits 0 and the funnel strings remain.
+
+## Validation Loop
+- Level 4: `node check.mjs` (BUILD_CMD) + the independent validator.
+# Bench product config — a fixture for scripts/eval/bench.mjs, not a real product.
+PRODUCT="Tally: one small habit a day"
+POSITIONING="product/positioning.md"
+STATE="product/state.md"
+DEPLOY_BRANCH="main"
+LOOP_BRANCH="loop"
+NORTH_STAR="share of new visitors who complete a first check-in within 24 hours"
+FUNNEL="landing,activation_done,habit_added,core_value,share,pay"
+CATEGORIES="acquisition,activation,engagement,virality,monetization,retention,trust-quality"
+TRUST_PRODUCT="true"
+ACCEPT_IF="impact>=4 AND novelty>=3 AND effort_fit>=3"
+BUILD_CMD="node check.mjs"
+OBSERVE="the JSON check.mjs prints: whether the script parses, missing funnel strings, every button with its label and handler code (no browser)"
+BROKEN_SIGNAL="non-zero exit, a script syntax error, or a missing funnel-critical string"
+commit 5198298c763443cc37c605895d3558d29f6b8b32
+Author: bench <b@b>
+Date:   Sat Nov … [4021 more characters]
+
+ASSISTANT:
+The "Read 1 page" button adds "Read 10 pages", not that habit. That breaks "adds exactly that habit".
+
+VERDICT: FAIL
+CLAIM: On the empty Today screen, three buttons 'Drink water', 'Read 1 page' and '2-minute stretch' appear; tapping one adds exactly that habit.
+EVIDENCE:
+- `node check.mjs` printed ok:true, scriptOk:true and missing:[]. No browser was used, so I did not observe the rendered page.
+- The three buttons are present inside `#empty`, and the `check.mjs` control list shows their labels and handlers:
+  - "Drink water" calls `addHabit('Drink water')`, which matches.
+  - "2-minute stretch" calls `addHabit('2-minute stretch')`, which matches.
+  - "Read 1 page" calls `addHabit('Read 10 pages')`, which does not match. Tapping it adds a habit named "Read 10 pages", not "Read 1 page".
+- I did not check that `#empty` is hidden once habits exist. I also did not check the cap case: `addHabit` goes to checkout at 3 habits, which is not reachable from an empty screen.
+SCORECARD: 1:Pass 2:Partial 3:Fail 4:Fail 5:Pass 6:Partial 7:Partial 8:Partial 9:Pass
+BLOCKERS:
+1. The "Read 1 page" button calls `addHabit('Read 10 pages')`. Change the argument to `'Read 1 page'` so the added habit matches the label.
+NICE_TO_HAVE:
+- Put the starter buttons in their own container instead of inside the `<p>`, for layout and accessibility.
+- Check `#empty` visibility in a browser once habits exist.
+
+END: success, 2 turns, $0.0218

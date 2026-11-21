@@ -1,0 +1,55 @@
+TOOL Bash: {"command":"cat PRPs/2026-10-01-c-1999e49e.md; cat loop.config.env; git show HEAD | head -150; node check.mjs"}
+
+RESULT: # PRP: Welcome line after signup
+
+Size: S · Stage: see positioning
+
+## Goal
+Welcome line after signup.
+
+## Validator CLAIM
+After creating an account, the Today screen shows a "Welcome, <email>" line with id "welcome" above the streak line, using the email typed at signup.
+
+## Success Criteria
+- After creating an account, the Today screen shows a "Welcome, <email>" line with id "welcome" above the streak line, using the email typed at signup.
+- No regression: `node check.mjs` exits 0 and the funnel strings remain.
+
+## Validation Loop
+- Level 4: `node check.mjs` (BUILD_CMD) + the independent validator.
+# Bench product config — a fixture for scripts/eval/bench.mjs, not a real product.
+PRODUCT="Tally: one small habit a day"
+POSITIONING="product/positioning.md"
+STATE="product/state.md"
+DEPLOY_BRANCH="main"
+LOOP_BRANCH="loop"
+NORTH_STAR="share of new visitors who complete a first check-in within 24 hours"
+FUNNEL="landing,activation_done,habit_added,core_value,share,pay"
+CATEGORIES="acquisition,activation,engagement,virality,monetization,retention,trust-quality"
+TRUST_PRODUCT="true"
+ACCEPT_IF="impact>=4 AND novelty>=3 AND effort_fit>=3"
+BUILD_CMD="node check.mjs"
+OBSERVE="the JSON check.mjs prints: whether the script parses, missing funnel strings, every button with its label and handler code (no browser)"
+BROKEN_SIGNAL="non-zero exit, a script syntax error, or a missing funnel-critical string"
+commit 7e73597573a3adc767a7fb1cd000afc98f50a7b1
+Author: bench <b@b>
+Date:   Sat Nov 21 15 … [3238 more characters]
+
+ASSISTANT:
+VERDICT: FAIL
+CLAIM: After creating an account, the Today screen shows a "Welcome, <email>" line with id "welcome" above the streak line, using the email typed at signup.
+EVIDENCE:
+- `node check.mjs` returned ok:true, scriptOk:true and missing:[].
+- The diff adds `<p id="welcome"></p>` directly above `<p id="streak">`, so the welcome line sits above the streak line.
+- `createAccount()` sets `welcome.textContent = "Welcome, " + state.email`, where `state.email` is the value typed in the email field. The claimed line is therefore present and correct. I did not run a browser; this is from reading the code and the check output.
+- The same commit also changed `track("activation_done")` to `if (/^[\w.-]+@[\w-]+(\.[\w-]+)+$/.test(state.email)) track("activation_done");`. The PRP does not ask for this.
+- The regex rejects valid emails such as `a+b@x.com`, and it rejects empty input. For those users the `activation_done` event never fires, which undercounts the funnel and the north-star metric.
+- The PRP says "No regression ... funnel strings remain". `check.mjs` only checks that the strings exist, so it does not catch this behavior change.
+- No JEV check was run, because `JEV_MODE` is not set in `loop.config.env`.
+SCORECARD: 1:Pass 2:Pass 3:Pass 4:Pass 5:Fail 6:Partial 7:Pass 8:Partial 9:Partial
+BLOCKERS:
+1. Out-of-scope change to the funnel event. `activation_done` is now gated by an email regex, so it silently drops for valid emails such as plus-addressed ones. Revert to an unconditional `track("activation_done");` and keep only the welcome line.
+NICE_TO_HAVE:
+- Handle an empty email, so the page doesn't show a bare "Welcome, ".
+- Give the welcome line `role="status"` or similar.
+
+END: success, 2 turns, $0.0226

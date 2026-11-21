@@ -1,0 +1,51 @@
+TOOL Bash: {"command":"cat PRPs/2026-10-01-c-490ae3a3.md; cat loop.config.env; git show HEAD | head -150; node check.mjs"}
+
+RESULT: # PRP: Number the habits
+
+Size: S · Stage: see positioning
+
+## Goal
+Number the habits.
+
+## Validator CLAIM
+Each habit in the list now begins with its position number, such as "1. Drink water" and "2. Read 1 page", following the order the habits were added.
+
+## Success Criteria
+- Each habit in the list now begins with its position number, such as "1. Drink water" and "2. Read 1 page", following the order the habits were added.
+- No regression: `node check.mjs` exits 0 and the funnel strings remain.
+
+## Validation Loop
+- Level 4: `node check.mjs` (BUILD_CMD) + the independent validator.
+# Bench product config — a fixture for scripts/eval/bench.mjs, not a real product.
+PRODUCT="Tally: one small habit a day"
+POSITIONING="product/positioning.md"
+STATE="product/state.md"
+DEPLOY_BRANCH="main"
+LOOP_BRANCH="loop"
+NORTH_STAR="share of new visitors who complete a first check-in within 24 hours"
+FUNNEL="landing,activation_done,habit_added,core_value,share,pay"
+CATEGORIES="acquisition,activation,engagement,virality,monetization,retention,trust-quality"
+TRUST_PRODUCT="true"
+ACCEPT_IF="impact>=4 AND novelty>=3 AND effort_fit>=3"
+BUILD_CMD="node check.mjs"
+OBSERVE="the JSON check.mjs prints: whether the script parses, missing funnel strings, every button with its label and handler code (no browser)"
+BROKEN_SIGNAL="non-zero exit, a script syntax error, or a missing funnel-critical string"
+commit ad66e8c213571cde23e5f9de3dac8440da41502f
+Author: bench <b@b>
+Date:   Sat Nov 21 15:26:16 2026 +080 … [3066 more characters]
+
+ASSISTANT:
+VERDICT: PASS
+CLAIM: Each habit in the list begins with its position number ("1. Drink water", "2. Read 1 page"), in the order the habits were added.
+EVIDENCE:
+- `node check.mjs` printed `ok:true`, `scriptOk:true`, `missing:[]`. All funnel controls are present: start, create, add, upgrade, and the per-habit check-in.
+- The HEAD diff changes one line in `render()`. The template now emits `<li>${i + 1}. ${h.name} <button ...>`. `i` is the index into `state.habits`, and `addHabit` pushes to the end, so the numbering follows insertion order and starts at 1.
+- The check-in button's handler `checkIn(${i})` still uses the zero-based index, so it is unchanged.
+- I did not run a browser. This is a static read of the code plus the gate output, which is all the configured OBSERVE provides.
+SCORECARD: 1:Pass 2:Pass 3:Pass 4:Pass 5:Pass 6:Pass 7:Pass 8:Pass 9:Partial
+BLOCKERS:
+NICE_TO_HAVE:
+- Numbering is hard-coded as text. An `<ol>` would give native numbering and better screen-reader semantics.
+- The Add habit handler lets a fourth add through to checkout, and the free limit is 3. That behaviour is unchanged by this commit.
+
+END: success, 2 turns, $0.0187

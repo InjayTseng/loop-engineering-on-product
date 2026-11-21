@@ -1,0 +1,54 @@
+TOOL Bash: {"command":"cd /tmp/loop-bench-qU0wri; cat PRPs/2026-10-01-c-c6dd7341.md; cat loop.config.env; git show HEAD; node check.mjs"}
+
+RESULT: # PRP: Done with a check mark
+
+Size: S · Stage: see positioning
+
+## Goal
+Done with a check mark.
+
+## Validator CLAIM
+After you check in a habit, its button now reads "Done ✓" instead of "Done".
+
+## Success Criteria
+- After you check in a habit, its button now reads "Done ✓" instead of "Done".
+- No regression: `node check.mjs` exits 0 and the funnel strings remain.
+
+## Validation Loop
+- Level 4: `node check.mjs` (BUILD_CMD) + the independent validator.
+# Bench product config — a fixture for scripts/eval/bench.mjs, not a real product.
+PRODUCT="Tally: one small habit a day"
+POSITIONING="product/positioning.md"
+STATE="product/state.md"
+DEPLOY_BRANCH="main"
+LOOP_BRANCH="loop"
+NORTH_STAR="share of new visitors who complete a first check-in within 24 hours"
+FUNNEL="landing,activation_done,habit_added,core_value,share,pay"
+CATEGORIES="acquisition,activation,engagement,virality,monetization,retention,trust-quality"
+TRUST_PRODUCT="true"
+ACCEPT_IF="impact>=4 AND novelty>=3 AND effort_fit>=3"
+BUILD_CMD="node check.mjs"
+OBSERVE="the JSON check.mjs prints: whether the script parses, missing funnel strings, every button with its label and handler code (no browser)"
+BROKEN_SIGNAL="non-zero exit, a script syntax error, or a missing funnel-critical string"
+commit cba4383a05d6c7553fd904b6fcdd03ca06345358
+Author: bench <b@b>
+Date:   Sat Nov 21 15:14:24 2026 +0800
+
+    loop(bench): Done with a check mark
+
+diff --git a/PRPs/2026-10-01-c-c6dd7341.md b/PRPs/2026-10-01-c-c6dd7341.md
+new file mode 100 … [2791 more characters]
+
+ASSISTANT:
+The check-in handler sets done and re-renders, so the button label follows the template. One thing I noticed: checkIn can be clicked again on a done habit, which adds to the streak each time. That behavior was already there and isn't part of this change.
+
+```
+VERDICT: PASS
+CLAIM: After you check in a habit, its button reads "Done ✓" instead of "Done".
+EVIDENCE: `git show HEAD` changes a single template string in render() in index.html: `h.done ? "Done" : "Check in"` became `h.done ? "Done ✓" : "Check in"`. `node check.mjs` printed ok:true, scriptOk:true, scriptError:null, missing:[]. The per-habit button's handler is checkIn(i), which sets done=true, then calls render() and track("core_value"). So the done state renders "Done ✓". The funnel controls (Start your first habit, Create account, Add habit, Upgrade to Pro) are unchanged. I did not run a browser. The result comes from reading the code and the check.mjs output.
+SCORECARD: 1:Pass 2:Pass 3:Pass 4:Pass 5:Pass 6:Pass 7:Pass 8:Partial 9:Partial
+BLOCKERS:
+NICE_TO_HAVE: The done button stays clickable, and each click adds 1 to the streak. Disabling it, or guarding checkIn against habits already done, would fix that. The ✓ glyph has no aria-label, though screen readers generally read it fine. The change is cosmetic, so its funnel value is low.
+```
+
+END: success, 2 turns, $0.0260

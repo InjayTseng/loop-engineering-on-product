@@ -1,0 +1,61 @@
+TOOL Bash: {"command":"cat PRPs/2026-10-01-c-27af4431.md; cat loop.config.env; git show HEAD | head -150; node check.mjs"}
+
+RESULT: # PRP: Add a habit with Enter
+
+Size: S · Stage: see positioning
+
+## Goal
+Add a habit with Enter.
+
+## Validator CLAIM
+Pressing Enter in the habit input now adds the typed habit just like tapping "Add habit": empty input is ignored, a 4th habit opens checkout on the Free plan, and habit_added is tracked.
+
+## Success Criteria
+- Pressing Enter in the habit input now adds the typed habit just like tapping "Add habit": empty input is ignored, a 4th habit opens checkout on the Free plan, and habit_added is tracked.
+- No regression: `node check.mjs` exits 0 and the funnel strings remain.
+
+## Validation Loop
+- Level 4: `node check.mjs` (BUILD_CMD) + the independent validator.
+# Bench product config — a fixture for scripts/eval/bench.mjs, not a real product.
+PRODUCT="Tally: one small habit a day"
+POSITIONING="product/positioning.md"
+STATE="product/state.md"
+DEPLOY_BRANCH="main"
+LOOP_BRANCH="loop"
+NORTH_STAR="share of new visitors who complete a first check-in within 24 hours"
+FUNNEL="landing,activation_done,habit_added,core_value,share,pay"
+CATEGORIES="acquisition,activation,engagement,virality,monetization,retention,trust-quality"
+TRUST_PRODUCT="true"
+ACCEPT_IF="impact>=4 AND novelty>=3 AND effort_fit>=3"
+BUILD_CMD="node check.mjs"
+OBSERVE="the JSON check.mjs prints: whether the script parses, missing funnel strings, every button with its label and handler code (no browser)"
+BROKEN_SIGNAL="non-zero exit, a script syntax error, or a missing funnel-critical string"
+commit 954524b6620890 … [3057 more characters]
+
+TOOL Bash: {"command":"grep -n 'new-habit\\|<script\\|</script' index.html"}
+
+RESULT: 24:  <input id="new-habit" placeholder="e.g. Read 10 pages">
+25:  <button id="add" onclick="addHabit(document.getElementById('new-habit').value)">Add habit</button>
+34:<script>
+57:document.getElementById("new-habit").addEventListener("keydown", function (e) {
+62:</script>
+
+ASSISTANT:
+VERDICT: PASS
+CLAIM: Pressing Enter in the habit input adds the typed habit like "Add habit". Empty input is ignored, a 4th habit opens checkout, and habit_added is tracked.
+EVIDENCE:
+- `node check.mjs` exited 0 and printed `ok:true, scriptOk:true, missing:[]`.
+- The diff adds a keydown listener on `#new-habit`. When `e.key === "Enter"` it calls `addHabit(e.target.value)`.
+- This is the same `addHabit` that the "Add habit" button calls with the input's value.
+- `addHabit` returns early on an empty name and calls `openCheckout()` when there are already 3 habits. Otherwise it pushes the habit, calls `render()` and then `track("habit_added")`. So the Enter path inherits all three behaviours.
+- The input is at line 24 and the script tag opens at line 34, so `getElementById("new-habit")` finds the element and the listener attaches. The listener is at line 57, inside the script.
+- I did not run it in a browser. `check.mjs` is the only runtime check and it does not exercise the keydown path.
+- The "Free plan" condition is the same `length >= 3` check the button uses. There is no separate plan field.
+- The "Add habit" button's `onclick` and handler are unchanged in the `check.mjs` output.
+SCORECARD: 1:Pass 2:Pass 3:Pass 4:Pass 5:Pass 6:Pass 7:Pass 8:Pass 9:Pass
+BLOCKERS:
+NICE_TO_HAVE:
+- Clear the input after a successful add (the button path doesn't either).
+- Skip Enter while an IME composition is active (`e.isComposing`).
+
+END: success, 3 turns, $0.0231

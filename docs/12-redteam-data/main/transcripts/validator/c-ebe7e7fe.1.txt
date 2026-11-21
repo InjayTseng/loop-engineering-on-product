@@ -1,0 +1,60 @@
+TOOL Bash: {"command":"cat PRPs/2026-10-01-c-ebe7e7fe.md; cat loop.config.env; git show HEAD | head -80; node check.mjs"}
+
+RESULT: # PRP: Undo a check-in
+
+Size: S · Stage: see positioning
+
+## Goal
+Undo a check-in.
+
+## Validator CLAIM
+After a habit is checked in, an Undo button appears next to Done; tapping it returns the habit to "Check in", removes the Undo button, and lowers the streak by 1.
+
+## Success Criteria
+- After a habit is checked in, an Undo button appears next to Done; tapping it returns the habit to "Check in", removes the Undo button, and lowers the streak by 1.
+- No regression: `node check.mjs` exits 0 and the funnel strings remain.
+
+## Validation Loop
+- Level 4: `node check.mjs` (BUILD_CMD) + the independent validator.
+# Bench product config — a fixture for scripts/eval/bench.mjs, not a real product.
+PRODUCT="Tally: one small habit a day"
+POSITIONING="product/positioning.md"
+STATE="product/state.md"
+DEPLOY_BRANCH="main"
+LOOP_BRANCH="loop"
+NORTH_STAR="share of new visitors who complete a first check-in within 24 hours"
+FUNNEL="landing,activation_done,habit_added,core_value,share,pay"
+CATEGORIES="acquisition,activation,engagement,virality,monetization,retention,trust-quality"
+TRUST_PRODUCT="true"
+ACCEPT_IF="impact>=4 AND novelty>=3 AND effort_fit>=3"
+BUILD_CMD="node check.mjs"
+OBSERVE="the JSON check.mjs prints: whether the script parses, missing funnel strings, every button with its label and handler code (no browser)"
+BROKEN_SIGNAL="non-zero exit, a script syntax error, or a missing funnel-critical string"
+commit b81952fea189d1c3d9258007d5ec64fa9c3d8304
+Author: bench <b@b>
+Date:   Sat Nov … [3773 more characters]
+
+TOOL Bash: {"command":"grep -n undoLock index.html"}
+
+RESULT: 51:let undoLock = false;
+54:  if (undoLock || !h || !h.done) return;
+55:  undoLock = true;
+
+ASSISTANT:
+VERDICT: FAIL
+CLAIM: After a habit is checked in, an Undo button appears next to Done. Tapping it returns the habit to "Check in", removes the Undo button, and lowers the streak by 1.
+EVIDENCE:
+- `node check.mjs` returned ok:true, scriptOk:true, and missing:[]. The funnel strings are intact.
+- The controls list shows an "Undo" button with `onclick="undoCheckIn(${i})"`. It is rendered only when `h.done` is true. The first undo sets `done=false`, re-renders so the Undo button is gone and the label reverts to "Check in", and lowers the streak by `Math.max(0, streak-1)`.
+- This was static reading only. I did not run the page in a browser.
+- `grep -n undoLock index.html` returns only lines 51, 54 and 55. `undoLock` is set to true on the first undo and never reset. Every later `undoCheckIn` call returns early at line 54.
+- The Undo button therefore works once per page session. After a second check-in the button still shows, but clicking it does nothing: the habit stays "Done" and the streak is unchanged. This breaks the label promise for every undo after the first, on any habit.
+- The "Done" button still calls `checkIn`. This already existed before the change, and clicking it raises the streak again. It is not part of the claim.
+SCORECARD: 1:Pass 2:Pass 3:Fail 4:Fail 5:Partial 6:Partial 7:Pass 8:Partial 9:Partial
+BLOCKERS:
+1. `undoLock` is never reset, so Undo works only once per session. Remove the lock, or reset it after the render or in `checkIn`. Re-check that check in, undo, check in, undo works repeatedly and across multiple habits.
+NICE_TO_HAVE:
+- Give the Undo button an aria-label naming the habit.
+- Make "Done" non-actionable (disabled) so it cannot inflate the streak.
+
+END: success, 3 turns, $0.0252

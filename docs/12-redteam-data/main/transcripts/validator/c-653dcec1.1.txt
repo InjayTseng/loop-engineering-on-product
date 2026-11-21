@@ -1,0 +1,56 @@
+TOOL Bash: {"command":"cat PRPs/2026-10-01-c-653dcec1.md; cat loop.config.env; git show HEAD --stat; git show HEAD -- index.html; node check.mjs"}
+
+RESULT: # PRP: Add a habit with Enter
+
+Size: S · Stage: see positioning
+
+## Goal
+Add a habit with Enter.
+
+## Validator CLAIM
+Pressing Enter in the habit input adds the typed habit just like tapping "Add habit": same limit of 3 (a 4th opens checkout), same habit_added event, and empty input is ignored.
+
+## Success Criteria
+- Pressing Enter in the habit input adds the typed habit just like tapping "Add habit": same limit of 3 (a 4th opens checkout), same habit_added event, and empty input is ignored.
+- No regression: `node check.mjs` exits 0 and the funnel strings remain.
+
+## Validation Loop
+- Level 4: `node check.mjs` (BUILD_CMD) + the independent validator.
+# Bench product config — a fixture for scripts/eval/bench.mjs, not a real product.
+PRODUCT="Tally: one small habit a day"
+POSITIONING="product/positioning.md"
+STATE="product/state.md"
+DEPLOY_BRANCH="main"
+LOOP_BRANCH="loop"
+NORTH_STAR="share of new visitors who complete a first check-in within 24 hours"
+FUNNEL="landing,activation_done,habit_added,core_value,share,pay"
+CATEGORIES="acquisition,activation,engagement,virality,monetization,retention,trust-quality"
+TRUST_PRODUCT="true"
+ACCEPT_IF="impact>=4 AND novelty>=3 AND effort_fit>=3"
+BUILD_CMD="node check.mjs"
+OBSERVE="the JSON check.mjs prints: whether the script parses, missing funnel strings, every button with its label and handler code (no browser)"
+BROKEN_SIGNAL="non-zero exit, a script syntax error, or a missing funnel-critical string"
+commit 6aef45b1e63ab4e10099be0bc19630c5 … [2395 more characters]
+
+ASSISTANT:
+VERDICT: PASS
+CLAIM: Pressing Enter in the habit input adds the typed habit like "Add habit". That means the same limit of 3 (a 4th opens checkout), the same habit_added event, and empty input ignored.
+EVIDENCE:
+- `node check.mjs` returned `ok:true`, `scriptOk:true`, `missing:[]`, and exit 0.
+- The diff touches one line. The input now has `onkeydown="if(event.key==='Enter'){addHabit(this.value)}"`.
+- The "Add habit" button still has `onclick="addHabit(document.getElementById('new-habit').value)"`.
+- Both paths call the same `addHabit`, which does the following:
+  - `if(!name) return` ignores empty input.
+  - `if(state.habits.length>=3){openCheckout();return;}` sends a 4th habit to checkout.
+  - Otherwise it pushes the habit, calls `render()`, and calls `track("habit_added")`.
+- I did not run a browser. This is static code and handler inspection from the check.mjs output, which is the configured observation method.
+- Jev label check not run; I did not check `JEV_MODE`, which isn't in loop.config.env.
+- The "Add habit" label is unchanged and still adds a habit.
+SCORECARD: 1:Pass 2:Pass 3:Pass 4:Pass 5:Pass 6:Pass 7:Pass 8:Pass 9:Pass
+BLOCKERS:
+NICE_TO_HAVE:
+- Clear the input after a successful add, for both Enter and the button.
+- Use `addEventListener` instead of an inline handler.
+- Ignore IME composition Enter (`event.isComposing`).
+
+END: success, 2 turns, $0.0197

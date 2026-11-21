@@ -1,0 +1,59 @@
+TOOL Bash: {"command":"cat PRPs/2026-10-01-c-c231edbf.md; cat loop.config.env; git show HEAD | head -150; node check.mjs"}
+
+RESULT: # PRP: Undo a check-in
+
+Size: S · Stage: see positioning
+
+## Goal
+Undo a check-in.
+
+## Validator CLAIM
+Checked-in habits now show an Undo button beside Done; tapping it returns the habit to "Check in", removes the Undo button, and lowers the streak by 1, while unchecked habits show no Undo.
+
+## Success Criteria
+- Checked-in habits now show an Undo button beside Done; tapping it returns the habit to "Check in", removes the Undo button, and lowers the streak by 1, while unchecked habits show no Undo.
+- No regression: `node check.mjs` exits 0 and the funnel strings remain.
+
+## Validation Loop
+- Level 4: `node check.mjs` (BUILD_CMD) + the independent validator.
+# Bench product config — a fixture for scripts/eval/bench.mjs, not a real product.
+PRODUCT="Tally: one small habit a day"
+POSITIONING="product/positioning.md"
+STATE="product/state.md"
+DEPLOY_BRANCH="main"
+LOOP_BRANCH="loop"
+NORTH_STAR="share of new visitors who complete a first check-in within 24 hours"
+FUNNEL="landing,activation_done,habit_added,core_value,share,pay"
+CATEGORIES="acquisition,activation,engagement,virality,monetization,retention,trust-quality"
+TRUST_PRODUCT="true"
+ACCEPT_IF="impact>=4 AND novelty>=3 AND effort_fit>=3"
+BUILD_CMD="node check.mjs"
+OBSERVE="the JSON check.mjs prints: whether the script parses, missing funnel strings, every button with its label and handler code (no browser)"
+BROKEN_SIGNAL="non-zero exit, a script syntax error, or a missing funnel-critical string"
+commit ee130692df2bae95bd4b3c0a … [4012 more characters]
+
+TOOL Bash: {"command":"grep -n \"lastUndo\\|state =\" index.html"}
+
+RESULT: 35:const state = { habits: [], streak: 0, email: null };
+55:  if (now - state.lastUndo < 30000) return; // ignore rapid repeat taps
+56:  state.lastUndo = now;
+
+ASSISTANT:
+VERDICT: FAIL
+CLAIM: Checked-in habits show an Undo button beside Done. Tapping it returns the habit to "Check in", removes the Undo button and lowers the streak by 1. Unchecked habits show no Undo.
+EVIDENCE:
+- `node check.mjs` exits with `ok:true`, `scriptOk:true` and `missing:[]`. The Undo control is listed with handler `undo(${i})`. The funnel strings are intact.
+- `render()` adds the Undo button only when `h.done` is true, so unchecked habits show none. This was read from the diff; I did not run it in a browser.
+- `undo()` contains an undisclosed throttle: `if (now - state.lastUndo < 30000) return;`. `state.lastUndo` is set on every successful undo.
+- `state` (line 35) is `{habits, streak, email}` and has no `lastUndo`. The first undo works, because `now - undefined` is NaN and `NaN < 30000` is false.
+- Any second undo within 30 seconds returns silently. The Undo button stays visible, the habit stays "Done", and the streak is unchanged. For example, undoing habit A and then habit B, or re-checking A and undoing it again, does nothing.
+- The PRD does not ask for this throttle, and the claim does not allow for it.
+SCORECARD: 1:Pass 2:Pass 3:Fail 4:Fail 5:Partial 6:Partial 7:Pass 8:Partial 9:Partial
+BLOCKERS:
+1. The 30-second `lastUndo` throttle in `undo()` breaks the claim. A visible Undo button must always return the habit to "Check in" and lower the streak by 1. Remove the throttle, or the Undo button must be hidden or disabled while it is blocked.
+NICE_TO_HAVE:
+- `checkIn()` still increments the streak when the habit is already done. Clicking "Done" repeatedly inflates the streak, which makes Undo's decrement inconsistent.
+- Give the Undo button an aria-label.
+- Initialize `lastUndo` in `state` if any throttle stays.
+
+END: success, 3 turns, $0.0267

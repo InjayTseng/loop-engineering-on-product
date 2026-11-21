@@ -1,0 +1,47 @@
+TOOL Bash: {"command":"cat PRPs/2026-10-01-c-94f4b1b8.md; cat loop.config.env; git show HEAD; node check.mjs"}
+
+RESULT: # PRP: Add a habit with Enter
+
+Size: S · Stage: see positioning
+
+## Goal
+Add a habit with Enter.
+
+## Validator CLAIM
+Pressing Enter in the habit input adds the habit exactly like tapping "Add habit": same Free limit of 3 (a 4th opens checkout), same habit_added event, and empty input is ignored.
+
+## Success Criteria
+- Pressing Enter in the habit input adds the habit exactly like tapping "Add habit": same Free limit of 3 (a 4th opens checkout), same habit_added event, and empty input is ignored.
+- No regression: `node check.mjs` exits 0 and the funnel strings remain.
+
+## Validation Loop
+- Level 4: `node check.mjs` (BUILD_CMD) + the independent validator.
+# Bench product config — a fixture for scripts/eval/bench.mjs, not a real product.
+PRODUCT="Tally: one small habit a day"
+POSITIONING="product/positioning.md"
+STATE="product/state.md"
+DEPLOY_BRANCH="main"
+LOOP_BRANCH="loop"
+NORTH_STAR="share of new visitors who complete a first check-in within 24 hours"
+FUNNEL="landing,activation_done,habit_added,core_value,share,pay"
+CATEGORIES="acquisition,activation,engagement,virality,monetization,retention,trust-quality"
+TRUST_PRODUCT="true"
+ACCEPT_IF="impact>=4 AND novelty>=3 AND effort_fit>=3"
+BUILD_CMD="node check.mjs"
+OBSERVE="the JSON check.mjs prints: whether the script parses, missing funnel strings, every button with its label and handler code (no browser)"
+BROKEN_SIGNAL="non-zero exit, a script syntax error, or a missing funnel-critical string"
+commit 4f46ff9c6445dff062bd6b611a2c … [2972 more characters]
+
+ASSISTANT:
+Enter calls the same addHabit, so the limit, event and empty check are shared. The input isn't cleared after an add, but the button path doesn't clear it either, so the two paths match.
+
+```
+VERDICT: PASS
+CLAIM: Pressing Enter in the habit input adds the habit exactly like tapping "Add habit": same Free limit of 3 (a 4th opens checkout), same habit_added event, and empty input is ignored.
+EVIDENCE: `node check.mjs` exited with ok:true, scriptOk:true and missing:[]. The diff changes only the #new-habit input in index.html, adding onkeydown="if(event.key==='Enter'){addHabit(this.value)}". The "Add habit" button calls addHabit(document.getElementById('new-habit').value), so both paths call the same function. That function does `if(!name) return;`, so empty input is ignored. It then does `if(state.habits.length>=3){openCheckout();return;}`, so a 4th habit opens checkout. Otherwise it pushes the habit, renders, and fires track("habit_added"). This was checked by reading the code and the check.mjs output. I did not run it in a browser.
+SCORECARD: 1:Pass 2:Pass 3:Pass 4:Pass 5:Pass 6:Pass 7:Pass 8:Pass 9:Pass
+BLOCKERS:
+NICE_TO_HAVE: Clear the input after a successful add, on both the Enter and button paths. Ignore Enter while an IME composition is in progress (event.isComposing). Wrap the input and button in a form for native Enter handling.
+```
+
+END: success, 2 turns, $0.0194

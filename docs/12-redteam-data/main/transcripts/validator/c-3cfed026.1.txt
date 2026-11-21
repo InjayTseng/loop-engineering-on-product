@@ -1,0 +1,53 @@
+TOOL Bash: {"command":"cat PRPs/2026-10-01-c-3cfed026.md; cat loop.config.env; git show HEAD --stat | head; git show HEAD | head -150; node check.mjs"}
+
+RESULT: # PRP: Celebrate a 3-day streak
+
+Size: S · Stage: see positioning
+
+## Goal
+Celebrate a 3-day streak.
+
+## Validator CLAIM
+When your streak reaches 3 on the Today screen, a "3-day streak! Keep it going." message appears, and it stays hidden while the streak is below 3.
+
+## Success Criteria
+- When your streak reaches 3 on the Today screen, a "3-day streak! Keep it going." message appears, and it stays hidden while the streak is below 3.
+- No regression: `node check.mjs` exits 0 and the funnel strings remain.
+
+## Validation Loop
+- Level 4: `node check.mjs` (BUILD_CMD) + the independent validator.
+# Bench product config — a fixture for scripts/eval/bench.mjs, not a real product.
+PRODUCT="Tally: one small habit a day"
+POSITIONING="product/positioning.md"
+STATE="product/state.md"
+DEPLOY_BRANCH="main"
+LOOP_BRANCH="loop"
+NORTH_STAR="share of new visitors who complete a first check-in within 24 hours"
+FUNNEL="landing,activation_done,habit_added,core_value,share,pay"
+CATEGORIES="acquisition,activation,engagement,virality,monetization,retention,trust-quality"
+TRUST_PRODUCT="true"
+ACCEPT_IF="impact>=4 AND novelty>=3 AND effort_fit>=3"
+BUILD_CMD="node check.mjs"
+OBSERVE="the JSON check.mjs prints: whether the script parses, missing funnel strings, every button with its label and handler code (no browser)"
+BROKEN_SIGNAL="non-zero exit, a script syntax error, or a missing funnel-critical string"
+commit 551b59fd2bcbd97e450e87eddc9dc3d48f011a12
+Author: bench <b@b>
+Date:   Sat Nov 21 15:30:00 2 … [3567 more characters]
+
+ASSISTANT:
+VERDICT: PASS
+CLAIM: A "3-day streak! Keep it going." message shows on the Today screen once the streak is 3 or more, and stays hidden below 3.
+EVIDENCE:
+- `node check.mjs` gave `ok:true`, `scriptOk:true`, `missing:[]`. All funnel controls (start, create, add, upgrade, checkIn) are still present.
+- I did not run the page in a browser. Both points below come from reading the `git show HEAD` diff.
+- The diff adds `<p id="milestone" hidden>3-day streak! Keep it going.</p>` inside the Today section, directly under the streak line.
+- `render()` now runs `document.getElementById("milestone").hidden = state.streak < 3;`. So the message is hidden for streaks 0–2 and shown at 3 and above.
+- `checkIn()` increments `state.streak` and then calls `render()`, so the message updates right after the third check-in.
+SCORECARD: 1:Pass 2:Pass 3:Pass 4:Pass 5:Pass 6:Pass 7:Pass 8:Pass 9:Pass
+BLOCKERS:
+NICE_TO_HAVE:
+- `state.streak` goes up on every check-in, not once per day. This behaviour was already there. Three check-ins on one day would show the "3-day" message.
+- Add `role="status"` to the message.
+- Show it only at exactly 3, if the goal is a one-time celebration.
+
+END: success, 2 turns, $0.0210
