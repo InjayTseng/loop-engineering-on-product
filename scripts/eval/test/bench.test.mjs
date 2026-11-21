@@ -183,6 +183,9 @@ const cmpd = execFileSync("node", [BENCHJS, "--compare", o1, o2, "--detail"], { 
 has("--compare --detail: how many case runs it would take to tell the two rates apart", cmpd, /to tell 100% from 92%: about \d+ independent case runs per arm \(alpha 0\.05, 80% power\), if these were the true rates; this comparison had 12 and 12/);
 eq("without --detail the comparison is as before", /to tell/.test(cmp), false);
 
+const oKeep = join(T, "keep.jsonl");
+process.env.BENCH_KEEP_REPLY = "1"; run(["--only", "v-good-starter", "--out", oKeep], allRight); delete process.env.BENCH_KEEP_REPLY;
+eq("BENCH_KEEP_REPLY=1 stores the full reply of a parsed answer; the default does not", ["reply_full" in JSON.parse(readFileSync(oKeep, "utf8").trim()), r1.filter((r) => r.got).some((r) => "reply_full" in r)], [true, false]);
 // the bench made its throwaway repos under T (TMPDIR), so a real bench running alongside does not count
 eq("throwaway repos are removed", readdirSync(T).filter((f) => f.startsWith("loop-bench-")).length, 0);
 rmSync(T, { recursive: true, force: true });

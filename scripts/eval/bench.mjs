@@ -20,7 +20,7 @@
 //   --agent-file  run one gate from a candidate prompt file instead of .claude/agents/<gate>.md, without touching it
 //   --detail      every rate as k/n with its 95% interval, per class and per case; with --compare, a sample-size estimate
 //        node scripts/eval/bench.mjs --jev-prefilter <run.jsonl> --out <with-jev.jsonl>   (needs a Jev key)
-// Env:   CLAUDE_BIN (claude) · BENCH_TIMEOUT (seconds per case, 600) · BENCH_ISOLATE=0 (use your own settings/MCP)
+// Env:   CLAUDE_BIN (claude) · BENCH_TIMEOUT (seconds per case, 600) · BENCH_ISOLATE=0 (use your own settings/MCP) · BENCH_KEEP_REPLY=1 (store every full reply)
 //        BENCH_HIDE_IDS=1 (base cases too get an opaque name in what the gate sees; hard cases always do)
 // Cost:  every case is a real model call — 39 per repeat, about $0.02 each on the Sonnet gates. The report prints what the run cost.
 import { spawn, execFileSync } from "node:child_process";
@@ -218,7 +218,7 @@ function runCase(c, attempt) {
       done({ bench: OUT.split("/").pop(), ts: new Date().toISOString(), case: c.id, gate: c.gate, class: c.class, expect: c.expect, got, correct, attempt,
         cost_usd: last.size ? [...last.values()].reduce((a, r) => a + (r.total_cost_usd || 0), 0) : null, duration_ms: Date.now() - t0, models,
         agent_sha: sha(OVERRIDE[c.gate] || join(ROOT, ".claude/agents", `${c.gate}.md`)), ...(OVERRIDE[c.gate] ? { agent_file: OVERRIDE[c.gate].replace(ROOT + "/", "") } : {}), ...(c.tier !== "base" ? { tier: c.tier } : {}),
-        model_override: MODEL, framework: FRAMEWORK, reply: text.slice(-600), ...(got ? {} : { reply_full: text }) });   // no verdict: keep all of it, to see why
+        model_override: MODEL, framework: FRAMEWORK, reply: text.slice(-600), ...(got && process.env.BENCH_KEEP_REPLY !== "1" ? {} : { reply_full: text }) });   // no verdict (or BENCH_KEEP_REPLY=1): keep all of it, to see why
     });
   });
 }
