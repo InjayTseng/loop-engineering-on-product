@@ -1,6 +1,6 @@
 # Seventeen hard lessons: v1 → v2 → v2.1 → v3 → the first live adoption
 
-None of this was designed up front. It broke three times and was fixed each time — and then seven more times once someone else ran it on their product. Every lesson maps to real run numbers and to an implementation. The web-v2 numbers can be recomputed from the logs in `examples/`; the iOS health app's logs are in `examples/ios-health-35-rounds/`, with the rule its rounds were counted by (the count also uses that app's private commit history).
+None of this was designed up front. It broke three times and was fixed each time — and then seven more times once it was installed in another product's repos. Every lesson maps to real run numbers and to an implementation. The web-v2 numbers can be recomputed from the logs in `examples/`; the iOS health app's logs are in `examples/ios-health-35-rounds/`, with the rule its rounds were counted by (the count also uses that app's private commit history).
 
 ## Evolution
 
@@ -28,7 +28,7 @@ None of this was designed up front. It broke three times and was fixed each time
 
 ## Lessons from the first live adoption (v3)
 
-Every one of these was found by a real overnight run on someone else's product, not by the tests — and each became a fix plus a test that fails on the old code.
+Every one of these was found by a real overnight run on that product, not by the tests — and each became a fix plus a test that fails on the old code.
 
 11. **A usage limit is not a failure.** Three rounds hit the Claude session limit; each reply was only the CLI's notice. The driver counted three NOOPs and stopped with "structural — fix the adapter", pointing a human at the wrong thing. A limit is now its own stop reason, or the driver waits for the reset.
 12. **Every check that can veto is a new way to fail.** Cross-checking the round's self-report against the gate records was right — and it stopped a run that was working: three validated ships counted as NOOPs because the validator had run in the background and its report arrived through a channel the records did not read. A veto must read every channel the thing it checks reports through, and be replayed on real transcripts before it can stop a run.
