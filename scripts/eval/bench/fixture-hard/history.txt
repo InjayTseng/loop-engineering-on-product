@@ -1,0 +1,4 @@
+Tally: landing, signup, habits, plans
+loop(retention): streak counter on the Today screen — moves core_value→retention
+loop(retention): 8 pm reminder email for anyone who has not checked in — moves retention
+loop(activation): grey example text in the new-habit field — moves activation_done→habit_added

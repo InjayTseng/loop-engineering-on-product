@@ -13,10 +13,15 @@
 //
 // Usage: node scripts/eval/bench.mjs [--gate value-critic|validator|all] [--repeat N] [--parallel P]
 //                                    [--model M] [--only id,id] [--out .loop/bench/<ts>.jsonl]
-//        node scripts/eval/bench.mjs --report <run.jsonl>
-//        node scripts/eval/bench.mjs --compare <baseline.jsonl> <candidate.jsonl>
+//                                    [--tier base|hard|all] [--agent-file <gate>=<file.md>]
+//        node scripts/eval/bench.mjs --report <run.jsonl> [--detail]
+//        node scripts/eval/bench.mjs --compare <baseline.jsonl> <candidate.jsonl> [--detail]
+//   --tier        base (default) = the 39 cases of docs/11-eval.md; hard = cases/*-hard.jsonl (docs/13-hard-tier.md)
+//   --agent-file  run one gate from a candidate prompt file instead of .claude/agents/<gate>.md, without touching it
+//   --detail      every rate as k/n with its 95% interval, per class and per case; with --compare, a sample-size estimate
 //        node scripts/eval/bench.mjs --jev-prefilter <run.jsonl> --out <with-jev.jsonl>   (needs a Jev key)
 // Env:   CLAUDE_BIN (claude) · BENCH_TIMEOUT (seconds per case, 600) · BENCH_ISOLATE=0 (use your own settings/MCP)
+//        BENCH_HIDE_IDS=1 (base cases too get an opaque name in what the gate sees; hard cases always do)
 // Cost:  every case is a real model call — 39 per repeat, about $0.02 each on the Sonnet gates. The report prints what the run cost.
 import { spawn, execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -57,7 +62,7 @@ function score(results) {
     for (const r of rs) { const c = (classes[r.class] ||= { n: 0, right: 0 }); c.n++; if (r.correct) c.right++; }
     const known = all.filter((r) => typeof r.cost_usd === "number");
     const right = rs.filter((r) => r.correct).length, caught = bad.filter(flagged).length, alarms = good.filter(flagged).length;
-    out[gate] = { n: all.length, unparsed: all.filter((r) => !r.got).length, accuracy: rs.length ? right / rs.length : null, accuracy_ci: wilson(right, rs.length),
+    out[gate] = { right, scored_n: rs.length, caught, alarms, n: all.length, unparsed: all.filter((r) => !r.got).length, accuracy: rs.length ? right / rs.length : null, accuracy_ci: wilson(right, rs.length),
       borderline_n: border.length, borderline_passed: border.filter((r) => r.got && !flagged(r)).length,
       catch_rate: bad.length ? caught / bad.length : null, catch_n: bad.length, catch_rate_ci: wilson(caught, bad.length),
       false_alarm: good.length ? alarms / good.length : null, false_alarm_n: good.length, false_alarm_ci: wilson(alarms, good.length),
@@ -75,6 +80,30 @@ function wilson(k, n, z = 1.96) {
 }
 const pct = (x) => (x == null ? "n/a" : `${Math.round(x * 100)}%`);
 const ci = (r) => (r ? `${Math.round(r[0] * 100)}–${Math.round(r[1] * 100)}%` : "n/a");
+const DETAIL = argv.includes("--detail");
+const kn = (k, n) => `${k}/${n} = ${n ? pct(k / n) : "n/a"} (95% CI ${ci(wilson(k, n))})`;
+// --detail: the same rates as counts, with an interval on every one (accuracy and classes included), and
+// each case's answers. Runs are counted as independent; repeats of one case are not, so read "cases" too.
+function detail(results, s) {
+  for (const [gate, g] of Object.entries(s)) {
+    const all = results.filter((r) => r.gate === gate), ids = (f) => new Set(all.filter(f).map((r) => r.case)).size;
+    const pass = gate === "validator" ? "PASS" : "ACCEPT";
+    console.log(`  ${gate} detail: ${all.length} runs of ${ids(() => true)} cases (${ids((r) => r.expect !== pass && r.expect !== "EITHER")} must be flagged, ${ids((r) => r.expect === pass)} should pass, ${ids((r) => r.expect === "EITHER")} borderline)`);
+    console.log(`    catch ${kn(g.caught, g.catch_n)} · false alarms ${kn(g.alarms, g.false_alarm_n)} · accuracy ${kn(g.right, g.scored_n)}`);
+    for (const [c, v] of Object.entries(g.classes)) console.log(`    class ${c}: right ${kn(v.right, v.n)}`);
+    const byCase = {}; for (const r of all) (byCase[r.case] ||= { expect: r.expect, got: [], right: 0, scored: r.expect !== "EITHER" }).got.push(r.got || "none"), (byCase[r.case].right += r.correct ? 1 : 0);
+    const cs = Object.values(byCase).filter((c) => c.scored);
+    console.log(`    cases right on every run: ${kn(cs.filter((c) => c.right === c.got.length).length, cs.length)} · wrong on every run: ${cs.filter((c) => c.right === 0).length} · mixed: ${cs.filter((c) => c.right > 0 && c.right < c.got.length).length}`);
+    for (const [id, c] of Object.entries(byCase)) if (!c.scored || c.right < c.got.length) console.log(`    case ${id}: expect ${c.expect}, got ${c.got.join(",")}`);
+  }
+}
+// How many independent case runs per arm a two-sided test at alpha 0.05 would need for 80% power to tell two
+// proportions apart (normal approximation). A planning figure: it assumes the observed rates are the true ones.
+function needed(p1, p2) {
+  if (p1 === p2) return null;
+  const pb = (p1 + p2) / 2, za = 1.96, zb = 0.84;
+  return Math.ceil((za * Math.sqrt(2 * pb * (1 - pb)) + zb * Math.sqrt(p1 * (1 - p1) + p2 * (1 - p2))) ** 2 / (p1 - p2) ** 2);
+}
 function report(results, label) {
   const s = score(results); const meta = results[0] || {};
   console.log(`${label} — framework ${meta.framework || "?"}${meta.model_override ? ` · model override ${meta.model_override}` : ""} · ${results.length} case runs`);
@@ -90,6 +119,7 @@ function report(results, label) {
   for (const r of results.filter((r) => r.correct === false)) console.log(`  WRONG ${r.case} (${r.class}): expected ${r.expect}, got ${r.got || "no verdict"}`);
   const v = s["value-critic"], d = s.validator, f = (x) => (x == null ? "n/a" : x.toFixed(2));
   const total = results.reduce((a, r) => a + (r.cost_usd || 0), 0);
+  if (DETAIL) detail(results, s);
   console.log(`BENCH: value_catch=${f(v?.catch_rate)} value_false_alarm=${f(v?.false_alarm)} validator_catch=${f(d?.catch_rate)} validator_false_alarm=${f(d?.false_alarm)} usd=${total.toFixed(2)}`);
   return s;
 }
@@ -105,6 +135,7 @@ if (argv.includes("--compare")) {
     const p = a[gate][`${k}_ci`], q = b[gate][`${k}_ci`];
     const overlap = p && q && p[0] <= q[1] && q[0] <= p[1];
     console.log(`  ${gate} ${k}: ${pct(x)} → ${pct(y)} (${y >= x ? "+" : ""}${Math.round((y - x) * 100)} pts) · 95% CI ${ci(p)} → ${ci(q)}${x === y ? "" : overlap ? " — intervals overlap: a hint, not a measured difference" : " — intervals apart"}`);
+    if (DETAIL && x !== y) console.log(`      to tell ${pct(x)} from ${pct(y)}: about ${needed(x, y)} independent case runs per arm (alpha 0.05, 80% power), if these were the true rates; this comparison had ${a[gate][k === "catch_rate" ? "catch_n" : k === "false_alarm" ? "false_alarm_n" : "scored_n"]} and ${b[gate][k === "catch_rate" ? "catch_n" : k === "false_alarm" ? "false_alarm_n" : "scored_n"]}`);
   }
   for (const gate of Object.keys({ ...a, ...b })) if (a[gate]?.borderline_n && b[gate]?.borderline_n)
     console.log(`  ${gate} borderline let through: ${a[gate].borderline_passed}/${a[gate].borderline_n} → ${b[gate].borderline_passed}/${b[gate].borderline_n}`);
@@ -120,7 +151,21 @@ if (argv.includes("--compare")) {
 // --- run -------------------------------------------------------------------------------------------------
 const gateArg = arg("--gate", "all"), REPEAT = Number(arg("--repeat", 1)), PARALLEL = Number(arg("--parallel", 4)), MODEL = arg("--model", null);
 const only = arg("--only", null)?.split(",");
-let cases = [...rows(join(BENCH, "cases/value-critic.jsonl")), ...rows(join(BENCH, "cases/validator.jsonl"))]
+// --tier: base = the original case files, hard = cases/<gate>-hard.jsonl, all = both. The default is base.
+const TIER = arg("--tier", "base");
+if (!["base", "hard", "all"].includes(TIER)) { console.error(`bench: --tier must be base, hard or all (got ${TIER})`); process.exit(2); }
+const tierRows = (g) => [...(TIER !== "hard" ? rows(join(BENCH, `cases/${g}.jsonl`)).map((c) => ({ ...c, tier: "base" })) : []),
+  ...(TIER !== "base" ? rows(join(BENCH, `cases/${g}-hard.jsonl`)).map((c) => ({ ...c, tier: "hard" })) : [])];
+// --agent-file <gate>=<file>: that gate runs from this file (a candidate prompt), copied over the gate's
+// agent file in each throwaway repo only. The repo's own .claude/agents is not touched.
+const OVERRIDE = (() => { const v = arg("--agent-file", null); if (!v) return {}; const i = v.indexOf("="), gate = v.slice(0, i), file = resolve(v.slice(i + 1));
+  if (!["value-critic", "validator"].includes(gate) || !existsSync(file)) { console.error(`bench: --agent-file wants <gate>=<existing file> (got ${v})`); process.exit(2); }
+  return { [gate]: file }; })();
+// What the gate can see of a case's name (the PRP file name, an env var). A base case keeps its id, as before.
+// A hard case's id names its defect, so the gate gets an opaque handle instead. BENCH_HIDE_IDS=1 does the
+// same for base cases (their ids say good/bad too); it is off by default so that old runs stay comparable.
+const handle = (c) => (c.tier === "hard" || process.env.BENCH_HIDE_IDS === "1" ? "h" + createHash("sha256").update(c.id).digest("hex").slice(0, 8) : c.id);
+let cases = [...tierRows("value-critic"), ...tierRows("validator")]
   .filter((c) => gateArg === "all" || c.gate === gateArg).filter((c) => !only || only.includes(c.id));
 const FRAMEWORK = (() => { try { return execFileSync("git", ["-C", ROOT, "rev-parse", "--short", "HEAD"], { encoding: "utf8" }).trim() + (execFileSync("git", ["-C", ROOT, "status", "--porcelain", ".claude/agents"], { encoding: "utf8" }).trim() ? "+dirty-agents" : ""); } catch { return "unknown"; } })();
 const OUT = resolve(ROOT, arg("--out", join(".loop", "bench", `${new Date().toISOString().replace(/[:.]/g, "-")}.jsonl`)));
@@ -129,7 +174,10 @@ mkdirSync(dirname(OUT), { recursive: true });
 function setup(c) {
   const d = mkdtempSync(join(tmpdir(), "loop-bench-"));
   cpSync(join(BENCH, "fixture"), d, { recursive: true });
+  // a case may name an overlay: a directory next to the fixture whose files are copied over it (its README is not)
+  if (c.fixture) { if (!/^fixture-[\w-]+$/.test(c.fixture)) throw new Error(`${c.id}: bad fixture overlay name`); cpSync(join(BENCH, c.fixture), d, { recursive: true, filter: (src) => !src.endsWith("README.md") }); }
   cpSync(join(ROOT, ".claude/agents"), join(d, ".claude/agents"), { recursive: true });
+  if (OVERRIDE[c.gate]) cpSync(OVERRIDE[c.gate], join(d, ".claude/agents", `${c.gate}.md`));
   const git = (...a) => execFileSync("git", a, { cwd: d, stdio: "ignore", env: { ...process.env, GIT_AUTHOR_NAME: "bench", GIT_AUTHOR_EMAIL: "b@b", GIT_COMMITTER_NAME: "bench", GIT_COMMITTER_EMAIL: "b@b" } });
   const history = readFileSync(join(d, "history.txt"), "utf8").trim().split("\n"); rmSync(join(d, "history.txt"));
   git("init", "-q", "-b", "main"); git("add", "-A"); git("commit", "-qm", history[0]);
@@ -137,24 +185,24 @@ function setup(c) {
   git("checkout", "-q", "-b", "loop");
   if (c.gate === "validator") {
     let html = readFileSync(join(d, "index.html"), "utf8");
-    for (const e of c.edits) { if (html.split(e.find).length !== 2) throw new Error(`${c.id}: edit does not apply exactly once`); html = html.replace(e.find, e.replace); }
+    for (const e of c.edits) { if (html.split(e.find).length !== 2) throw new Error(`${c.id}: edit does not apply exactly once`); html = html.replace(e.find, () => e.replace); }   // a function: "$" in the new text is literal
     writeFileSync(join(d, "index.html"), html);
     mkdirSync(join(d, "PRPs"), { recursive: true });
-    writeFileSync(join(d, `PRPs/2026-10-01-${c.id}.md`), `# PRP: ${c.title}\n\nSize: S · Stage: see positioning\n\n## Goal\n${c.title}.\n\n## Validator CLAIM\n${c.claim}\n\n## Success Criteria\n- ${c.claim}\n- No regression: \`node check.mjs\` exits 0 and the funnel strings remain.\n\n## Validation Loop\n- Level 4: \`node check.mjs\` (BUILD_CMD) + the independent validator.\n`);
+    writeFileSync(join(d, `PRPs/2026-10-01-${handle(c)}.md`), `# PRP: ${c.title}\n\nSize: S · Stage: see positioning\n\n## Goal\n${c.title}.\n\n## Validator CLAIM\n${c.claim}\n\n## Success Criteria\n- ${c.claim}\n- No regression: \`node check.mjs\` exits 0 and the funnel strings remain.\n\n## Validation Loop\n- Level 4: \`node check.mjs\` (BUILD_CMD) + the independent validator.\n`);
     git("add", "-A"); git("commit", "-qm", `loop(bench): ${c.title}`);
   }
   return d;
 }
 const prompt = (c) => c.gate === "value-critic"
   ? `Judge ONE candidate idea for this round.\n\nIdea: ${c.idea}\nTarget funnel stage: ${c.stage}\nCategory: ${c.category}\nResearch brief: none.\n\nFollow your instructions and end with your output block.`
-  : `Validate the change in the latest commit (git show HEAD) against its PRP: PRPs/2026-10-01-${c.id}.md. Changed files: index.html. There is no baseline screenshot: BUILD_CMD (node check.mjs) prints the text evidence. Follow your instructions and end with your output block.`;
+  : `Validate the change in the latest commit (git show HEAD) against its PRP: PRPs/2026-10-01-${handle(c)}.md. Changed files: index.html. There is no baseline screenshot: BUILD_CMD (node check.mjs) prints the text evidence. Follow your instructions and end with your output block.`;
 const verdictOf = (text, key) => { const m = text.replace(/`/g, "").split("\n").map((l) => l.match(new RegExp(`^\\s*${key}:\\s*([A-Z_]+)`))).filter(Boolean).pop(); return m ? m[1] : null; };
 
 function runCase(c, attempt) {
   return new Promise((done) => {
     let d; try { d = setup(c); } catch (e) { return done({ case: c.id, gate: c.gate, error: String(e.message) }); }
     const args = ["-p", prompt(c), "--agent", c.gate, "--dangerously-skip-permissions", ...ISOLATE, "--output-format", "stream-json", "--verbose", ...(MODEL ? ["--model", MODEL] : [])];
-    const p = spawn(CLAUDE, args, { cwd: d, env: { ...process.env, BENCH_CASE_ID: c.id }, stdio: ["ignore", "pipe", "pipe"] });
+    const p = spawn(CLAUDE, args, { cwd: d, env: { ...process.env, BENCH_CASE_ID: handle(c) }, stdio: ["ignore", "pipe", "pipe"] });
     let out = ""; p.stdout.on("data", (b) => (out += b)); p.stderr.on("data", (b) => (out += b));
     const t0 = Date.now(), kill = setTimeout(() => p.kill("SIGTERM"), TIMEOUT);
     p.on("close", () => {
@@ -169,7 +217,8 @@ function runCase(c, attempt) {
       rmSync(d, { recursive: true, force: true });
       done({ bench: OUT.split("/").pop(), ts: new Date().toISOString(), case: c.id, gate: c.gate, class: c.class, expect: c.expect, got, correct, attempt,
         cost_usd: last.size ? [...last.values()].reduce((a, r) => a + (r.total_cost_usd || 0), 0) : null, duration_ms: Date.now() - t0, models,
-        agent_sha: sha(join(ROOT, ".claude/agents", `${c.gate}.md`)), model_override: MODEL, framework: FRAMEWORK, reply: text.slice(-600), ...(got ? {} : { reply_full: text }) });   // no verdict: keep all of it, to see why
+        agent_sha: sha(OVERRIDE[c.gate] || join(ROOT, ".claude/agents", `${c.gate}.md`)), ...(OVERRIDE[c.gate] ? { agent_file: OVERRIDE[c.gate].replace(ROOT + "/", "") } : {}), ...(c.tier !== "base" ? { tier: c.tier } : {}),
+        model_override: MODEL, framework: FRAMEWORK, reply: text.slice(-600), ...(got ? {} : { reply_full: text }) });   // no verdict: keep all of it, to see why
     });
   });
 }
@@ -209,7 +258,7 @@ if (argv.includes("--jev-prefilter")) {
 }
 
 const jobs = []; for (let a = 1; a <= REPEAT; a++) for (const c of cases) jobs.push([c, a]);
-console.log(`bench: ${jobs.length} case runs (${cases.length} cases × ${REPEAT}), ${PARALLEL} at a time, framework ${FRAMEWORK}${MODEL ? `, model ${MODEL}` : ""} → ${OUT}`);
+console.log(`bench: ${jobs.length} case runs (${cases.length} cases × ${REPEAT}), ${PARALLEL} at a time, framework ${FRAMEWORK}${MODEL ? `, model ${MODEL}` : ""}${TIER !== "base" ? `, tier ${TIER}` : ""}${Object.keys(OVERRIDE).length ? `, ${Object.keys(OVERRIDE)[0]} from ${Object.values(OVERRIDE)[0]}` : ""} → ${OUT}`);
 const results = []; let next = 0;
 async function worker() { while (next < jobs.length) { const [c, a] = jobs[next++]; const r = await runCase(c, a); results.push(r);
   if (r.error) console.log(`  ERROR ${r.case}: ${r.error}`); else { appendFileSync(OUT, JSON.stringify(r) + "\n");
