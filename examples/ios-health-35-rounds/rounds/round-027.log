@@ -1,0 +1,6 @@
+Pushed successfully. This iteration shipped **Electrodermal Activity (EDA) & Peripheral Perfusion Index (PPI)** as two new [comparable] metrics:
+
+- **EDA** (`electrodermalActivity`, μS) — Apple Watch's galvanic skin response sensor, the only neurological stress biomarker in HealthKit, recorded during Mindfulness sessions. Category: Body, isHigherBetter: false.
+- **PPI** (`peripheralPerfusionIndex`, %) — blood circulation quality ratio from the SpO2 sensor. Category: Heart, isHigherBetter: true.
+
+Both pass through all 7 computed properties in `HealthMetric.swift`, have realistic mock values, and are handled in `Nutrition[Comparison]Engine`'s exhaustive switch. UX Validator: PASS 9/9.

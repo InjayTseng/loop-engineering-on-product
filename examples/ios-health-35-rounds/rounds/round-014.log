@@ -1,0 +1,6 @@
+Done. This iteration added **Cycling FTP & Physical Effort Pack** to the `loop` branch:
+
+- **`cyclingFunctionalThresholdPower`** ("Cycling FTP", W, iOS 17+) — the single most important training metric for cyclists, enabling [comparison] with HRV, sleep, and VO₂ Max to track fitness progression
+- **`physicalEffort`** ("Physical Effort", %, iOS 17+) — Apple Watch's MET-based relative effort score, enabling [comparison] with next-day recovery metrics
+
+Both are now available in the [compare-tab], Deep Dive, and Discover feed. UX Validator returned PASS (9/9 axes, no blockers). Committed as `992aa7b` and pushed to `origin loop`.

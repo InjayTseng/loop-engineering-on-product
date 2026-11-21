@@ -1,0 +1,1 @@
+Done. This iteration shipped **Mindful Minutes** — `HKCategoryType(.mindfulSession)` summed into daily minutes and exposed as a fully [comparable] metric. Independent UX validation: PASS 9/9, no blockers. Pushed to `loop` branch only.

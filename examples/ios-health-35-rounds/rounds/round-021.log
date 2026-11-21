@@ -1,0 +1,1 @@
+Done. Committed and pushed `c5c899c` to `loop`. This iteration added 5 new HealthKit nutrition metrics — monounsaturated fat, polyunsaturated fat, Vitamin B6, Folate, and Niacin — completing the dietary fat quality breakdown (MUFA/PUFA alongside the already-present total and saturated fat) and the key energy/cardiovascular B-vitamins, all verified by the independent UX validator.

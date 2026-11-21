@@ -1,0 +1,3 @@
+Shipped. Two new HealthKit metrics — **Cycling Power** (W) and **Cycling Cadence** (rpm) — are now in the ________ app's `HealthMetric` enum, letting cyclists cross-[compare] their wattage and cadence with HRV, sleep quality, recovery, and any other tracked metric. This ties directly to WWDC 2026 opening the cycling power zones API to third-party apps. UX validator confirmed PASS (9/9 axes), no blockers.
+
+**Changes**: 4 files, 43 insertions — `HealthMetric.swift`, `MockHealthDataProvider.swift`, `Nutrition[Comparison]Engine.swift`, and the product backlog. Pushed to `origin/loop` (commit `fafc8d3`).

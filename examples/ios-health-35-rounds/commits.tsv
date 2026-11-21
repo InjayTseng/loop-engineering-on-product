@@ -1,0 +1,37 @@
+round	logged_sha	current_sha	author_time_+0800	files	insertions	deletions	metric_enum_cases_added	new_source_files	other_source_files_modified	test_files	subject
+1	b784b13	d5e6f10	03:48:27	5	185	0	0	1	2	0	feat(auto-agent): Siri App Intents integration — WWDC 2026 SiriKit deprecation
+2	762ea95	171cc88	04:11:02	11	658	3	1	4	2	0	feat(auto-agent): Sleeping Wrist Temperature — baseline deviation & early illness signal
+3	6bbf230	26fe974	04:46:27	4	26	2	1	0	0	0	feat(auto-agent): VO₂ Max universal metric integration — [compare-tab] & Deep Dive
+4	b5bbec7	635bc80	04:54:53	4	27	5	1	0	0	0	feat(auto-agent): Heart Rate Recovery metric — [compare-tab] & Deep Dive unlock
+5	fafc8d3	00b41da	05:03:05	4	43	3	2	0	0	0	feat(auto-agent): Cycling Power & Cadence metrics — WWDC 2026 power zones integration
+6	51d6893	c4aa332	05:23:48	5	92	8	4	0	0	1	feat(auto-agent): Running Dynamics Pack — iOS 16+ running efficiency metrics
+7	9467f44	be650ea	05:38:15	3	18	0	2	0	0	0	feat(auto-agent): Noise Exposure Pack — Environmental & Headphone Audio Exposure metrics
+8	57c2a3b	96a0c71	06:12:33	4	81	3	6	0	0	0	feat(auto-agent): Mobility Metrics Pack — Gait & Stair Speed as [Comparable] Metrics
+9	50b9a48	cb410b4	07:11:09	6	99	24	2	0	2	0	feat(auto-agent): Sunlight & Resting Energy Pack — Time in Daylight & Basal Energy as [Comparable] Metrics
+10	4e150c3	cfd7b25	07:26:47	4	36	3	2	0	0	0	feat(auto-agent): Swimming Metrics Pack — Distance & Stroke Count as [Comparable] Metrics
+11	2c0fd0f	c0e6893	07:32:21	4	37	4	2	0	0	0	feat(auto-agent): Metabolic Health Metrics Pack — Blood Glucose & Waist Circumference as [Comparable] Metrics
+11	c0cd4a8	bfdf095	07:32:33	1	1	1	0	0	0	0	chore: mark Metabolic Health Metrics Pack as COMPLETED in backlog
+12	ba2607c	bd1a5b7	07:44:24	4	45	6	2	0	0	0	feat(auto-agent): AFib Burden & Walking Steadiness Pack — Cardiac Rhythm & Gait Stability as [Comparable] Metrics
+13	131897f	fa598c3	07:56:37	4	39	6	2	0	0	0	feat(auto-agent): Cycling Distance & Running Speed Pack — Triathlon Metrics Completeness
+14	992aa7b	c2ed145	08:01:48	4	42	6	2	0	0	0	feat(auto-agent): Cycling FTP & Physical Effort Pack — Training Zone & Effort Calibration Metrics
+15	306431d	e71b64a	08:37:15	3	34	5	2	0	0	0	feat(auto-agent): 6-Min Walk Distance & Alcoholic Beverages Pack — Clinical Endurance & Alcohol Tracking Metrics
+16	61c5488	95f8534	08:56:53	4	47	6	2	0	0	0	feat(auto-agent): Dietary Fat & Fiber Pack — Macronutrient Completeness & Gut Health Metrics
+17	0541ea9	dbbeb30	09:12:23	4	35	7	2	0	0	0	feat(auto-agent): Dietary Sodium & Potassium Pack — Cardiovascular Nutrition & Electrolyte Metrics
+18	36b9a27	2f8cf1d	09:22:56	4	41	5	3	0	0	0	feat(auto-agent): Dietary Micronutrients Pack — Magnesium, Vitamin D & Iron as [Comparable] Metrics
+19	7932c2c	12945f6	09:29:00	3	32	7	4	0	0	0	feat(auto-agent): Dietary Vitamins & Minerals Pack — Vitamin C, B12, Calcium & Zinc as [Comparable] Metrics
+20	00a4ffb	88525ac	09:36:22	4	49	8	2	0	0	0	feat(auto-agent): Dietary Fat Quality & Cholesterol Pack — Saturated Fat & Dietary Cholesterol as [Comparable] Metrics
+21	c5c899c	dfddb17	09:41:59	4	62	10	5	0	0	0	feat(auto-agent): Dietary Healthy Fats & B-Vitamins Pack — Monounsaturated/Polyunsaturated Fats, Vitamin B6, Folate & Niacin as [Comparable] Metrics
+22	4c45410	683d550	09:56:42	4	56	10	3	0	0	0	feat(auto-agent): Activity Rings Completeness & Environmental Metrics Pack — Apple Move Time, UV Exposure & Blood Alcohol as [Comparable] Metrics
+23	c362ac3	0b5fcad	10:16:50	4	49	6	5	0	0	0	feat(auto-agent): Fat-Soluble Vitamins & Core B-Vitamins Pack — Vitamin A, E, K, Thiamin & Riboflavin as [Comparable] Metrics
+24	2a673ac	23dcd5b	11:01:56	4	43	3	3	0	0	0	feat(auto-agent): Lung Function Metrics Pack — FVC, FEV1 & Peak Expiratory Flow Rate as [Comparable] Metrics
+25	d184fcb	b1fae94	11:17:33	3	22	5	2	0	0	0	feat(auto-agent): Body Temperature & Basal Body Temperature Pack — Clinical & Reproductive Health as [Comparable] Metrics
+26	aa48ee8	bdee375	11:56:20	4	77	11	5	0	0	0	feat(auto-agent): Walking Heart Rate Average & Remaining Micronutrients Pack — Cardiovascular Fitness Signal & Complete Micronutrient Coverage
+27	aad279f	08a8540	12:07:43	4	41	6	2	0	0	0	feat(auto-agent): Electrodermal Activity & Peripheral Perfusion Index Pack — Stress Biomarker & Circulation Quality as [Comparable] Metrics
+28	2e9c109	f5e5b1b	12:26:28	4	51	6	5	0	0	0	feat(auto-agent): Essential Trace Minerals Pack — Iodine, Chromium, Copper, Manganese & Molybdenum as [Comparable] Metrics
+29	30f2072	28e6259	12:45:34	7	75	6	1	0	3	0	feat(auto-agent): Mindful Minutes — Meditation & Mindfulness Session Duration as [Comparable] Metric
+30	558b470	da029bb	12:52:13	4	42	6	2	0	0	0	feat(auto-agent): Falls Detection & Cycling Speed Pack — numberOfTimesFallen & cyclingSpeed as [Comparable] Metrics
+31	2ea9b35	6bb80db	13:08:21	4	55	5	3	0	0	0	feat(auto-agent): Breathing Disturbances & Aquatic Sports Pack — sleepingBreathingDisturbances, underwaterDepth & waterTemperature as [Comparable] Metrics
+32	801d35d	77c9269	13:23:28	4	54	4	3	0	0	0	feat(auto-agent): Paddle Sports, Rowing & Inhaler Usage Pack — distancePaddleSports, distanceRowing & inhalerUsage as [Comparable] Metrics
+33	7ed87cc	16b2757	13:36:09	4	60	6	3	0	0	0	feat(auto-agent): Winter Sports & Workout Effort Score Pack — distanceCrossCountrySkiing, distanceSkatingSports & workoutEffortScore as [Comparable] Metrics
+34	9029e39	78f6e84	13:51:53	4	64	6	4	0	0	0	feat(auto-agent): Sport Performance Speed & Downhill Snow Sports Pack — distanceDownhillSnowSports, crossCountrySkiingSpeed, paddleSportsSpeed & rowingSpeed as [Comparable] Metrics
+35	393ff9f	f3cdc97	14:05:41	6	47	8	0	0	5	0	feat(auto-agent): Lag-Aware Top Discoveries — best time-offset auto-detection & extended lag picker

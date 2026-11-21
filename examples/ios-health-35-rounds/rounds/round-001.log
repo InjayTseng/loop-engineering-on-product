@@ -1,0 +1,12 @@
+Pushed to `loop`. Here's what this iteration shipped:
+
+**Siri App Intents Integration** (`b784b13`)
+
+WWDC 2026 deprecated SiriKit and made App Intents the only framework for Siri/Spotlight. Competing health apps haven't migrated yet.
+
+- **`GetHealthScoreIntent`** — answers "What's my health score in ________?" via Siri without opening the app (reads from the shared App Group UserDefaults that widgets already write to)
+- **`OpenFeatureIntent`** — "Open [compare-tab] in ________" navigates to the right tab
+- **`________AppShortcuts`** provider — phrases auto-register in Siri, Spotlight, and the Shortcuts app at launch
+- **DataSourcesView** — new "Siri Shortcuts" section surfaces example phrases so users discover the feature
+
+UX validator: **PASS 9/9** axes, no blockers. The validator's one note (hardcoded display phrases could drift from actual intent phrases) is nice-to-have, not a blocker.

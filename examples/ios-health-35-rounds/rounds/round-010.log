@@ -1,0 +1,1 @@
+Done. Shipped `feat(auto-agent): Swimming Metrics Pack` — added `.distanceSwimming` ("Swimming Distance", m) and `.swimmingStrokeCount` ("Swim Stroke Count", strokes) to the HealthMetric enum, completing triathlon sport coverage alongside the existing cycling and running packs. Independent UX validator returned PASS with no blockers. Pushed to `loop` branch only.

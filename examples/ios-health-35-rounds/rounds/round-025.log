@@ -1,0 +1,1 @@
+Done. This iteration added `bodyTemperature` and `basalBodyTemperature` — the only two body temperature HKQuantityTypes that were missing from the HealthMetric enum. Both appear in the Deep Dive and [compare-tab] metric pickers under the Body category with °C units, build is clean, and the independent UX validator returned PASS on all 9 axes with no blockers.

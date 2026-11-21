@@ -1,0 +1,6 @@
+Done. This iteration shipped the **Six-Minute Walk Distance & Alcoholic Beverages Pack**:
+
+- **`sixMinuteWalkTestDistance`** ("6-Min Walk Distance") — the clinical cardiopulmonary endurance test (iOS 14+), now [comparable] with HRV, VO₂ Max, training load
+- **`numberOfAlcoholicBeverages`** ("Alcoholic Beverages") — daily alcohol count (iOS 15+), now [comparable] with sleep quality, HRV, resting heart rate
+
+UX validator confirmed both metrics appear in the correct categories with correct units. Pushed to `loop` branch (commit `306431d`).

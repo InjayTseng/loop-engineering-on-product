@@ -1,0 +1,1 @@
+Done. This iteration shipped **Cycling Distance & Running Speed Pack** — `distanceCycling` (km, iOS 8+) and `runningSpeed` (m/s, iOS 16+) added to the HealthMetric enum, completing the cycling and running metric suites. Both now appear in the [compare-tab] picker, enabling cross-[comparison] with recovery metrics. UX validator confirmed PASS. Pushed to `loop`.

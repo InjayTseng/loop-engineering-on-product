@@ -1,0 +1,7 @@
+Done. This iteration shipped the **Dietary Micronutrients Pack — Magnesium, Vitamin D & Iron** (Size S, 3 files, BUILD SUCCEEDED, UX Validator PASS 9/9):
+
+- `dietaryMagnesium` (mg) — magnesium directly regulates HRV and sleep quality; ~65% of Americans are deficient
+- `dietaryVitaminD` (mcg) — modulates mood, immune function, and cardiovascular risk; average intake is well below RDA
+- `dietaryIron` (mg) — underpins oxygen transport and VO₂ Max; critical for endurance athletes
+
+All three are now visible in the [compare-tab] picker and Deep Dive list under the Nutrition category, enabling users to cross-[compare] their micronutrient intake against HRV, sleep, heart rate, and fitness metrics — a capability no competitor health [comparison] app currently offers.

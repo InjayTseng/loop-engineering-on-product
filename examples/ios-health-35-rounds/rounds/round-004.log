@@ -1,0 +1,3 @@
+Loop iteration complete. Pushed commit `b5bbec7` to `origin/loop`.
+
+**What shipped:** `.cardioRecovery` ("Cardio Recovery") added to `HealthMetric` as the 9th Heart metric — backed by `HKQuantityTypeIdentifierHeartRateRecoveryOneMinute` (iOS 16+). Users can now [compare] post-workout heart rate recovery speed against HRV, sleep, VO₂ Max, and any other metric across [compare-tab], Deep Dive, Heatmap, and Favorites. No competitor health [comparison] app exposes this as a cross-[comparable] metric. UX Validator returned PASS (5/5 axes, 0 blockers).

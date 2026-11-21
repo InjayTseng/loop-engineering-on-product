@@ -1,0 +1,6 @@
+Done. This iteration added two meaningful HealthKit metrics to the ________ enum:
+
+- **`cyclingSpeed`** ("Cycling Speed", km/h) — completes the cycling analytics suite alongside existing power, cadence, FTP, and distance; recorded by Apple Watch during bike workouts
+- **`numberOfTimesFallen`** ("Falls Detected", falls) — Apple Watch fall detection; no competitor health [comparison] app surfaces fall frequency as a cross-[comparable] metric despite it being a flagship Watch safety feature since Series 4
+
+Both are now available across [compare-tab], Deep Dive, Heatmap, and Favorites. UX validator gave a clean PASS on all 9 axes. Committed and pushed to `loop`.

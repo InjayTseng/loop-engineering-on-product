@@ -1,0 +1,7 @@
+Pushed to `loop`. This iteration shipped two things:
+
+1. **Sunlight & Resting Energy Pack** — `timeInDaylight` (min, iOS 17+) and `basalEnergyBurned` (kcal) added to `HealthMetric`, enabling users to [compare] daily sunlight and resting metabolism with any other health metric in the [compare-tab], Deep Dive, and Heatmap.
+
+2. **MetricPicker scalability fix** — Replaced the `Menu`-based picker (which UIKit silently truncated at ~12 Activity items) with a sheet+`List`+searchable picker. This unblocked all 22 Activity metrics — including the ones added in prior loop iterations — from being selectable in the [compare-tab].
+
+UX validator: **PASS 9/9 axes, zero blockers.**

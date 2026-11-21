@@ -1,0 +1,9 @@
+say -r 180 "報告長官！Apple Move Time、UV 曝光和血液酒精含量三個指標已新增完成，9/9 通過驗證"
+
+Done. This iteration added **Apple Move Time, UV Exposure & Blood Alcohol Content** as [comparable] metrics in 3 files (Size S):
+
+- **Apple Move Time** (iOS 14+): The Apple Activity Move Ring in minutes — now [comparable] with HRV, sleep, nutrition. The only remaining untracked Activity Ring metric.
+- **UV Exposure** (iOS 9+): Passively tracked by iPhone/Apple Watch. Enables [comparisons] with mood, sleep timing, and vitamin D proxy — no competitor surfaces this.
+- **Blood Alcohol Content** (iOS 8+): Written by drinking-tracker apps to Apple Health. Enables high-value next-day HRV/sleep [comparison] — uniquely differentiating.
+
+UX Validator returned PASS (9/9 axes). Pushed to `loop` branch.

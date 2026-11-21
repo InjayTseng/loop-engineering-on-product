@@ -1,0 +1,1 @@
+Pushed to `loop`. This iteration shipped the **Mobility Metrics [compare-tab] Pack** — 6 iOS 14+ gait metrics (walking speed, step length, gait asymmetry, double support time, stair ascent/descent speed) added to the HealthMetric enum across 3 files. The UX validator confirmed all 6 appear in the [compare-tab] and Deep Dive with correct units and no regressions.

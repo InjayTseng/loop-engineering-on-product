@@ -1,0 +1,7 @@
+Done. This iteration shipped the **Winter Sports & Workout Effort Score Pack** — 3 new HealthKit metrics added to ________:
+
+- **`distanceCrossCountrySkiing`** — iOS 18+, m, cumulative. XC skiing has the highest VO₂ Max demand of any sport; [compares] with cardiovascular fitness, HRV recovery, and carbohydrate intake.
+- **`distanceSkatingSports`** — iOS 18+, m, cumulative. Ice/inline skating distance for cardiovascular training load [comparison].
+- **`workoutEffortScore`** — iOS 17+, RPE 1–10 scale, discreteAverage. User-assigned perceived exertion from the Workout app — [compares] inversely with next-day HRV; adequate carbs lower RPE, iron deficiency raises it, caffeine drops it 10–15%.
+
+UX Validator returned **PASS (9/9 axes, no blockers)**. All 3 metrics are visible in the [compare-tab] metric picker under the Activity category. Pushed to `loop` branch.

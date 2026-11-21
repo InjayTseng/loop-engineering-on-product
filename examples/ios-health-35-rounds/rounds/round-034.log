@@ -1,0 +1,8 @@
+Done. This iteration shipped 4 new [Comparable] Metrics confirmed PASS by the independent ux-validator:
+
+- **`distanceDownhillSnowSports`** — downhill skiing/snowboarding distance (iOS 11.2+), the missing half of the snow sports coverage
+- **`crossCountrySkiingSpeed`** — speed during XC skiing (iOS 18+), complements the existing XC distance metric
+- **`paddleSportsSpeed`** — speed during SUP/kayaking (iOS 18+), complements existing paddle distance
+- **`rowingSpeed`** — speed during rowing (iOS 18+), complements existing rowing distance
+
+All metrics visible in Deep Dive and [compare-tab] pickers; pushed to `loop` branch only.

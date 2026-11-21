@@ -1,0 +1,1 @@
+Done. This iteration added `.vo2Max` to the `HealthMetric` enum (3 files, 26 lines), unlocking "Cardio Fitness (VO₂ Max)" as a selectable metric in the [compare-tab], Deep Dive, Heatmap, and every other metric-driven surface — timely given iOS 26's VO₂ Max algorithm change that's been confusing users. Committed and pushed to `loop`.

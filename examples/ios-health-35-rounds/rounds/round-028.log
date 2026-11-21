@@ -1,0 +1,1 @@
+Done. Added the **Essential Trace Minerals Pack** — 5 new HealthKit metrics (Dietary Iodine, Chromium, Copper, Manganese, Molybdenum) to the HealthMetric enum. All pass UX validation (9/9 axes). Committed and pushed to `loop`.

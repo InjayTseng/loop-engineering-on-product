@@ -1,0 +1,7 @@
+Iteration complete. Added 3 new HealthKit metrics to the ________ app:
+
+- **Breathing Disturbances** (`appleSleepingBreathingDisturbances`, iOS 18+) — Apple Watch's FDA-approved sleep apnea screening metric. Surfaces in the Sleep category in the [compare-tab], enabling users to [compare] breathing disturbance frequency with BMI, alcohol, HRV, and sleep stages. No competitor exposes this.
+- **Underwater Depth** (`underwaterDepth`, iOS 16+) — Apple Watch Ultra diving depth in the Activity category, [comparable] with lung function and cardiovascular metrics.
+- **Water Temperature** (`waterTemperature`, iOS 16+) — Open-water swimming environmental metric in the Activity category, [comparable] with HRV and heart rate response to cold immersion.
+
+UX validator: PASS (9/9 axes, no blockers). Pushed to `loop`.
