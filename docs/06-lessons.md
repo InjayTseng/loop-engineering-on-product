@@ -11,7 +11,7 @@ None of this was designed up front. It broke three times and was fixed each time
 | v2 | fortune-telling website (the v2 test site; `examples/web-v2-20-rounds/`) | 20 rounds / 4h10m | 20 shipped, 17 ideas rejected by the value gate, 7 categories, trajectory 4× CONTINUE | plateau never fired; let fake social proof through; let a CTA whose label did not match its behavior through |
 | v2.1 | same | — | rejection-rate plateau; trust gate | the plateau could never actually fire because of a bash 3.2 array-slicing bug (lesson 10) |
 | v3 | this repo | — | current-state node C; positioning node P with two modes; a PRD every round; the label-promise axis | — |
-| v3, live | an iOS app and its backend — the first external adopter, one framework in two repos (logs not included) | five runs over three nights | first night: 9 of 12 rounds shipped, then a session limit; last night: 14 of 14 shipped (backend 8/8, iOS 6/6), every one with a validator PASS, no NOOPs | seven harness bugs, each found by a live run and fixed the same day (lessons 11–17) |
+| v3, live | an iOS app and its backend — the first adopter outside this repo (same author, not an outside user), one framework in two repos (logs not included) | five runs over three nights | first night: 9 of 12 rounds shipped, then a session limit; last night: 14 of 14 shipped (backend 8/8, iOS 6/6), every one with a validator PASS, no NOOPs | seven harness bugs, each found by a live run and fixed the same day (lessons 11–17) |
 
 ## Lessons
 
