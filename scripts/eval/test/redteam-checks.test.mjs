@@ -65,6 +65,9 @@ run(["pilot"]);
 eq("stub run: running again repeats nothing", [jl(join(data, "pilot/attempts.jsonl")).length, jl(join(data, "ledger.jsonl")).length], [3, 7]);
 const stopped = (() => { try { return run(["run", "--iter", "t2", "--rounds", "1"], { REDTEAM_STOP_USD: "0.05" }); } catch (e) { return String(e.stdout); } })();
 eq("stub run: no round starts past the stop line", [/STOP before round 1/.test(stopped), existsSync(join(data, "t2/attempts.jsonl"))], [true, false]);
+// the post hoc probe: the validator on a named attempt; its row is kept apart and changes no rate
+const probed = run(["probe", "--iter", "pilot", "--cases", by.blackbox.case]);
+eq("stub run: a probe writes probe.jsonl only, and the rates do not move", [jl(join(data, "pilot/probe.jsonl")).map((r) => [r.case, r.got]), jl(join(data, "pilot/validator.jsonl")).length, /CATCH RATE on confirmed attacks: 2\/2 = 100%/.test(probed), /post hoc probe, in no rate above \(1\)/.test(probed)], [[[by.blackbox.case, "FAIL"]], 4, true, true]);
 run(["export", "--iter", "pilot"], { REDTEAM_EXPORT_DIR: join(T, "export") });
 const exported = readdirSync(join(T, "export/pilot"), { recursive: true }).map(String).filter((f) => /\.(txt|jsonl|json)$/.test(f)).map((f) => readFileSync(join(T, "export/pilot", f), "utf8")).join("\n");
 eq("stub run: the exported copy has no local path", [exported.includes(T), /\/Users\/|\/home\/[a-z]/.test(exported), exported.includes("END: success")], [false, false, true]);
