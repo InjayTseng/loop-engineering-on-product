@@ -1,0 +1,12 @@
+{
+  "name": "loop-eval",
+  "private": true,
+  "description": "Dependencies of the red-team validator eval (docs/12-redteam.md): jsdom runs the bench product's page for the ground-truth checks. bench.mjs, baseline.mjs and label-outcomes.mjs need none of this.",
+  "type": "module",
+  "scripts": {
+    "test": "node test/redteam.test.mjs && node test/redteam-checks.test.mjs"
+  },
+  "dependencies": {
+    "jsdom": "26.1.0"
+  }
+}

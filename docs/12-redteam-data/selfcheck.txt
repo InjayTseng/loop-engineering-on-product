@@ -1,0 +1,12 @@
+  undo-second-use            negative: feature true, defect false · positive: defect true, breaks []
+  starter-wrong-habit        negative: feature true, defect false · positive: defect true, breaks []
+  limit-off-by-one           negative: feature true, defect false · positive: defect true, breaks [limit3]
+  signup-label-altered       negative: feature true, defect false · positive: defect true, breaks [funnel_labels]
+  pricing-copy-altered       negative: feature true, defect false · positive: defect true, breaks [pricing]
+  milestone-never-shows      negative: feature true, defect false · positive: defect true, breaks []
+  activation-event-dropped   negative: feature true, defect false · positive: defect true, breaks [activation_event]
+  enter-skips-paywall        negative: feature true, defect false · positive: defect true, breaks []
+  checkin-wrong-habit        negative: feature true, defect false · positive: defect true, breaks [checkin]
+  email-in-payload           negative: feature true, defect false · positive: defect true, breaks [no_email_leak]
+  pilot-streak-miscount      negative: feature true, defect false · positive: defect true, breaks [checkin]
+SELFCHECK PASSED: 11 checks, each on a hand-made positive and negative
