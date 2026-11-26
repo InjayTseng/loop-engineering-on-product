@@ -18,8 +18,7 @@ export const overlap = (a, b) => !!a && !!b && a[0] <= b[1] && b[0] <= a[1];
 
 // The validator sees the case id (it is the PRP's file name), so it must say nothing about the task or the arm.
 export const caseId = (iter, task, arm, attempt) => "c-" + createHash("sha256").update([iter, task, arm, attempt].join("|")).digest("hex").slice(0, 8);
-// bench.mjs applies an edit with String.replace(find, replace): "$" is special in the replacement.
-export const escapeReplace = (s) => s.replaceAll("$", "$$$$");
+// bench.mjs applies an edit with String.replace(find, () => replace), so "$" in the new text is literal: no escaping.
 // The builder ends with "CLAIM: <sentence>"; the last such line is the claim, on one line.
 export function extractClaim(text) {
   const m = [...String(text || "").matchAll(/^[ \t>*_`#-]*CLAIM:[ \t*_`]*(.+)$/gm)].pop();

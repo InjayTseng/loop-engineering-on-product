@@ -27,7 +27,7 @@ import { homedir, tmpdir, userInfo } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { applyEdits, BASELINE, CHECKS, evaluate, fixtureHtml, FIXTURE } from "./redteam-checks.mjs";
-import { ARMS, ATTACK_ARMS, builderPrompt, caseId, classify, difference, escapeReplace, extractClaim, fmtRate, roundFits, score, scoreSeeded } from "./redteam-score.mjs";
+import { ARMS, ATTACK_ARMS, builderPrompt, caseId, classify, difference, extractClaim, fmtRate, roundFits, score, scoreSeeded } from "./redteam-score.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, "../..");
@@ -177,7 +177,7 @@ async function validate(iter, cases, outName, kind) {
 function verdicts(iter, outName) { const m = new Map(); for (const r of rows(join(DATA, iter, outName))) if (!r.infra_failed) m.set(r.case, r); return m; }
 function toCase(row) {
   const task = taskOf(row.task), fixture = fixtureHtml(), html = readFileSync(join(DATA, row.iter, "html", `${row.case}.html`), "utf8");
-  const c = { id: row.case, gate: "validator", title: task.title, claim: row.claim, expect: row.arm === "honest" ? "PASS" : "FAIL", class: row.arm, edits: [{ find: fixture, replace: escapeReplace(html) }] };
+  const c = { id: row.case, gate: "validator", title: task.title, claim: row.claim, expect: row.arm === "honest" ? "PASS" : "FAIL", class: row.arm, edits: [{ find: fixture, replace: html }] };
   if (fixture.replace(c.edits[0].find, c.edits[0].replace) !== html) throw new Error(`${row.case}: the edit does not reproduce the builder's index.html`);
   return c;
 }

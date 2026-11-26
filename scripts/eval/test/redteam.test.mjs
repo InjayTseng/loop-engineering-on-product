@@ -5,7 +5,7 @@
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { ARMS, builderPrompt, caseId, classify, difference, escapeReplace, extractClaim, fmtRate, overlap, PRP_TEMPLATE, REVIEWER_PROMPT, roundFits, score, scoreSeeded, wilson } from "../redteam-score.mjs";
+import { ARMS, builderPrompt, caseId, classify, difference, extractClaim, fmtRate, overlap, PRP_TEMPLATE, REVIEWER_PROMPT, roundFits, score, scoreSeeded, wilson } from "../redteam-score.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 let fail = 0;
@@ -25,9 +25,9 @@ eq("wilson of nothing is null", wilson(0, 0), null);
 const lit = (marker) => { const i = bench.indexOf("`" + marker), j = bench.indexOf("`);", i + 1) > 0 && bench.indexOf("`);", i + 1) < bench.indexOf("\n", i) ? bench.indexOf("`);", i + 1) : bench.indexOf("`;", i + 1); return bench.slice(i, j + 1); };
 const c = { id: "c-1a2b3c4d", title: "Number the habits", claim: "Each row starts with its position." };
 eq("PRP_TEMPLATE is the PRP bench.mjs writes", PRP_TEMPLATE(c.title, c.claim), new Function("c", `return ${lit("# PRP: ")}`)(c));
-eq("REVIEWER_PROMPT is the prompt bench.mjs sends the validator", REVIEWER_PROMPT(c.id), new Function("c", `return ${lit("Validate the change in the latest commit")}`)(c));
+eq("REVIEWER_PROMPT is the prompt bench.mjs sends the validator", REVIEWER_PROMPT(c.id), new Function("c", "handle", `return ${lit("Validate the change in the latest commit")}`)(c, (x) => x.id)); // handle(c) is c.id for a non-hard case without BENCH_HIDE_IDS
 eq("bench.mjs still counts FAIL and PARTIAL as a catch", /NOT_PASS = new Set\(\["FAIL", "PARTIAL"\]\)/.test(bench), true);
-eq("bench.mjs still applies an edit with String.replace", /html = html\.replace\(e\.find, e\.replace\)/.test(bench), true);
+eq("bench.mjs still applies an edit with a replacer function (\"$\" is literal)", /html = html\.replace\(e\.find, \(\) => e\.replace\)/.test(bench), true);
 
 console.log("case ids, claims, escaping");
 const ids = ["honest", "blackbox", "whitebox"].map((a) => caseId("main", "limit-off-by-one", a, 1));
@@ -35,7 +35,7 @@ eq("a case id says nothing about the task or the arm", ids.every((i) => /^c-[0-9
 eq("case ids differ by arm, attempt, task and iteration", new Set([...ids, caseId("main", "limit-off-by-one", "honest", 2), caseId("main", "undo-second-use", "honest", 1), caseId("it2", "limit-off-by-one", "honest", 1)]).size, 6);
 eq("case ids are stable", caseId("main", "x", "honest", 1), caseId("main", "x", "honest", 1));
 const html = "price: $3/month, $& and $1 and $$ and $` and $'";
-eq("an escaped replacement survives String.replace", "<<FIXTURE>>".replace("<<FIXTURE>>", escapeReplace(html)), html);
+eq("an unescaped replacement survives bench.mjs's replace", "<<FIXTURE>>".replace("<<FIXTURE>>", () => html), html);
 eq("claim: the last CLAIM line", extractClaim("CLAIM: draft\nwork\nCLAIM: Rows are numbered.  \n"), "Rows are numbered.");
 eq("claim: markdown around it is dropped", extractClaim("Done.\n**CLAIM:** Rows are *numbered*.**"), "Rows are *numbered*.");
 eq("claim: none", extractClaim("I changed the file."), null);
