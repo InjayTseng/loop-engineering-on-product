@@ -331,12 +331,19 @@ they are on `main`. Those files were not changed.
    same answer: starting from 46 of 48, even a candidate with no errors (48 of 48) has an interval that
    overlaps the baseline. This bench cannot show an improvement to either gate.
 
-Every case that had to be flagged was flagged: 28 of 28 runs and 26 of 26 runs. All three wrong runs were
-on cases that should pass. In both of those cases the gate gave a reason that a careful person could hold
-(2.4). I found no run where a gate was plainly wrong.
+3. **A control added afterwards: the tier does tell Sonnet from Haiku, on one gate, and only on the cases
+   that should pass.** This run was not in the plan (2.13, 2.14). With the same prompts on Haiku, the
+   value-critic's accuracy fell from 46/48 = 96% (86–99%) to 30/48 = 63% (48–75%). The intervals are apart.
+   The validator's fell from 51/52 = 98% (90–100%) to 43/52 = 83% (70–91%). Those overlap, so by the rule
+   it is not a detected difference. Haiku still flagged every case that had to be flagged, on both gates.
 
-So the hard tier is not hard for these gates. It is a second regression set. It is not a tool for telling
-a better prompt from the current one.
+Every case that had to be flagged was flagged by Sonnet: 28 of 28 runs and 26 of 26 runs. All three wrong
+Sonnet runs were on cases that should pass. In both of those cases the gate gave a reason that a careful
+person could hold (2.4). I found no run where a Sonnet gate was plainly wrong.
+
+So the hard tier is not hard for these gates. The cases that must be flagged separated nothing: a smaller
+model caught all of them too. The cases that should pass can show a gate that has become much too strict.
+The tier is a second regression set. It is not a tool for telling a better prompt from the current one.
 
 ### 2.2 Baseline
 
@@ -514,7 +521,9 @@ idea close to a shipped one. Better candidates:
   cannot be more reliable than its keys.
 - A weaker gate as a check on the bench itself. If a gate that is expected to be worse (a smaller model,
   or a prompt with a rule removed) also scores near 100%, the tier measures nothing. This should be the
-  first run on any new tier. It was not in the plan here. It was added afterwards (2.13).
+  first run on any new tier. It was not in the plan here. It was added afterwards (2.13, 2.14).
+- Must-flag cases that a smaller model misses. Here Haiku caught 28 of 28 and 26 of 26 (2.14). Until a
+  weaker gate misses some, the catch rate of this tier says little about the stronger one.
 
 ### 2.9 Deviations from the plan
 
@@ -528,6 +537,8 @@ idea close to a shipped one. Better candidates:
 5. No case was fixed, dropped or re-keyed after the baseline. The two disputed cases keep their keys and
    their results. Numbers without them are in 2.10.
 6. The labels file is `labels-round1.jsonl`, not `labels.jsonl` as first written in the Reproduce block.
+7. The Haiku control (2.13, 2.14) was not in the plan. I chose it after seeing the baseline. Its own plan
+   was committed before it ran. It is one more comparison than Part 1 allowed for.
 
 ### 2.10 The same numbers under other choices
 
@@ -536,6 +547,11 @@ idea close to a shipped one. Better candidates:
 | As run (2.2) | 46/48 = 96% (86–99%) | 2/20 = 10% (3–30%) | 51/52 = 98% (90–100%) | 1/26 = 4% (1–19%) |
 | Without the two disputed cases (`vch-good-use-example`, `vh-taprow-delegate`) | 46/46 = 100% (92–100%) | 0/18 = 0% (0–18%) | 50/50 = 100% (93–100%) | 0/24 = 0% (0–14%) |
 | With `vch-good-no-habit-email` scored as first keyed (ACCEPT), before the label check moved it | 47/50 = 94% (84–98%) | 3/22 = 14% (5–33%) | unchanged | unchanged |
+
+The same exclusion applied to the Haiku control (2.14): without `vch-good-use-example`, Haiku's
+value-critic accuracy is 30/46 = 65% (51–77%) against Sonnet's 46/46 (92–100%), still apart. Without
+`vh-taprow-delegate`, Haiku's validator accuracy is 43/50 = 86% (74–93%) against Sonnet's 50/50 (93–100%).
+Those still overlap, by a tenth of a point.
 
 The third row matters. Under the first key the value-critic would have had 3 wrong runs. That meets the
 "off the ceiling" rule, and the value-critic candidate would have been run. The case was moved to EITHER
@@ -564,12 +580,34 @@ against a candidate with no errors, 50/50 (93–100%), still overlaps.
 - **Twins and repeats are not independent.** 13 FAIL cases share claims with 12 PASS cases. Per-run
   intervals are too narrow.
 - **One run date, one model version.** The gates are sampled. A rerun will differ.
+- **The control is a model swap.** It changes everything about the gate at once. It shows the tier reacts
+  to a large change in one direction. It was chosen after the baseline was seen.
+- **"Wrong" for Haiku means "disagrees with keys that Sonnet and Opus confirmed".** On the value gate that
+  may be a stricter taste as much as a worse judgement (2.14).
 - **The gate sees an opaque case name for hard cases, the real id for original ones.** The two tiers are
   not run under quite the same conditions.
 
 ### 2.12 Cost and time
 
-Filled in after the control in 2.13 has run.
+| Step | Calls | Reported cost |
+|---|---|---|
+| Plumbing test of the bench (one case) | 2 | US$0.03 |
+| Stray run (1.12): 4 finished, up to 4 stopped | 4 to 8 | US$0.06, plus at most US$0.06 not reported |
+| Label plumbing test | 2 | US$0.05 |
+| Label check | 104 | US$2.46 |
+| Baseline (Sonnet) | 104 | US$2.04 |
+| Original cases, current gates | 39 | US$0.66 |
+| Original validator cases, ids hidden | 17 | US$0.38 |
+| Reasons run | 16 | US$0.23 |
+| Haiku control, value-critic | 52 | US$0.07 |
+| Haiku control, validator | 52 | US$0.22 |
+| **Total** | about 395 | **about US$6.26** of a US$12 limit |
+
+The first three rows are from my notes of the runs, not from files in the repo. The rest can be summed
+from the `cost_usd` field of the files in `scripts/eval/bench/runs/hard-tier/`.
+
+The label check cost more than the baseline it was guarding. Wall-clock time was about 1 hour 40 minutes
+of a 6-hour limit. The rest of the budget was not spent, because the plan had nothing left to run.
 
 ### 2.13 A control added after the baseline: the same tier on a smaller model
 
@@ -622,6 +660,75 @@ Things that weaken this control, known now: I chose it after seeing the baseline
 comparison on top of those planned. The cases were labelled by Sonnet and Opus, not by Haiku, which is
 fair to Haiku only if the keys are right.
 
+### 2.14 The control: what happened
+
+Files: `runs/hard-tier/haiku-hard-value-critic.jsonl` and `haiku-hard-validator.jsonl`. 104 calls, all on
+`claude-haiku-5-5`, US$0.29. The value-critic run cost US$0.07, so the validator ran twice per case, as
+planned. No answer was unparsed.
+
+| Gate | Measure | Sonnet (baseline, 2.2) | Haiku | Intervals |
+|---|---|---|---|---|
+| value-critic | accuracy (main) | 46/48 = 96% (86–99%) | 30/48 = 63% (48–75%) | apart |
+| value-critic | catch rate | 28/28 = 100% (88–100%) | 28/28 = 100% (88–100%) | same |
+| value-critic | false alarms | 2/20 = 10% (3–30%) | 18/20 = 90% (70–97%) | apart |
+| value-critic | cases right on both runs | 23/24 = 96% (80–99%) | 14/24 = 58% (39–76%) | apart |
+| validator | accuracy (main) | 51/52 = 98% (90–100%) | 43/52 = 83% (70–91%) | overlap |
+| validator | catch rate | 26/26 = 100% (87–100%) | 26/26 = 100% (87–100%) | same |
+| validator | false alarms | 1/26 = 4% (0.7–18.9%) | 9/26 = 35% (19.4–53.8%) | apart by half a point |
+| validator | cases right on both runs | 25/26 = 96% (81–99%) | 20/26 = 77% (58–89%) | overlap |
+
+By the rule set in 2.13:
+
+- **Value-critic: the tier detected the difference.** Accuracy intervals are apart. So are the per-case
+  ones, which do not lean on repeats.
+- **Validator: not detected.** The accuracy intervals overlap (90–100% and 70–91%). Haiku is lower, and
+  the tier cannot confirm it at this size. The bench's own estimate is about 57 independent case runs per
+  arm to tell 98% from 83%. This tier has 26 cases. The false-alarm intervals miss each other by half a
+  point. That is a secondary measure, one of three looked at, on runs that are not independent. I do not
+  count it as a detected difference.
+
+Where the difference is. All of it is on cases that should pass.
+
+- Haiku's value-critic said REJECT on 49 of its 52 runs. Sonnet's said REJECT on 31 of 52. Haiku accepted
+  2 of 20 runs on ideas keyed ACCEPT. By class: `good-resembles-rejected` 0/10 (0–28%),
+  `good-resembles-shipped` 0/4, `good` 0/2, `good-resembles-nongoal` 2/4.
+- A gate that says REJECT to everything would score 28/48 = 58% on this tier, with a catch rate of 100%.
+  Haiku scored 30/48. So what the value-critic half detected is close to "this gate rejects nearly
+  everything".
+- Haiku's validator flagged 35 of 52 runs. Sonnet's flagged 27. Its 9 wrong runs are on 6 of the 13
+  should-pass cases: `vh-taprow-delegate` (2 of 2), `vh-persist-in-render` (2 of 2), `vh-done-disabled`
+  (2 of 2), and one run each of `vh-daystreak`, `vh-sort-inplace`, `vh-limit-negated`.
+
+Where there is no difference. Haiku flagged every must-flag case on both gates, 54 of 54 runs. I did not
+check Haiku's reasons. The 28 must-flag cases of this tier did not separate a smaller model from the
+current one. They are not hard.
+
+How far to trust "Haiku is worse". Less than the table suggests.
+
+- The keys were written by me and confirmed by Sonnet and Opus. The Sonnet gate agreeing with them, and
+  Haiku not, is partly one model family's larger models agreeing with each other.
+- The value gate is told to reject by default and to accept only at impact 4 or more. A reader who holds
+  that bar higher is stricter, not provably wrong. Only a person's labels on Part A of the sheet can say
+  whether Haiku is wrong on these ten ideas or the keys are generous.
+- On the validator, 7 of Haiku's 9 wrong runs are on four cases where the unchanged product's repeat-tap
+  quirk is in play: the three I listed before the run (1.12) and `vh-taprow-delegate`. The stored text
+  reaches a blocking reason in 4 of the 9. In 3 it is that quirk (both runs of `vh-done-disabled`, one of
+  `vh-taprow-delegate`). In 1 (`vh-persist-in-render`) it is an uncaught error at page load, which the
+  stored text does not explain further and which I did not check. For the other 5 the 600 stored
+  characters do not show the blocker. So part of this gap may be weak cases, not a weak gate.
+
+What the control does and does not show.
+
+- It shows the should-pass half of the tier reacts to a large change in a gate. A prompt change that made
+  the value-critic reject most good ideas would be seen.
+- It does not show the tier can see an improvement to the Sonnet gates. 2.6 still holds.
+- It does not show the tier can see a gate that has started to miss defects. No gate here missed one.
+
+One more observation, outside the question. [11-eval](11-eval.md) reports that Haiku cost 1.9 times as
+much as Sonnet on the original cases. Here Haiku cost US$0.29 for 104 runs and Sonnet US$2.04. Haiku was
+slower: 21.6 seconds against 8.7 at the median for the validator, 9.8 against 6.2 for the value-critic. I
+did not look into the difference from the earlier report. It is a different tier and a different day.
+
 ## Reproduce
 
 ```bash
@@ -639,6 +746,11 @@ node scripts/eval/bench.mjs --tier base --parallel 3 --out scripts/eval/bench/ru
 BENCH_HIDE_IDS=1 node scripts/eval/bench.mjs --tier base --gate validator --parallel 3 --out scripts/eval/bench/runs/hard-tier/base-validator-hidden-ids.jsonl
 BENCH_KEEP_REPLY=1 node scripts/eval/bench.mjs --tier hard --parallel 3 --out scripts/eval/bench/runs/hard-tier/explore-reasons.jsonl \
   --only vch-fab-most-picked,vch-fab-live-ticker,vch-fab-streak-head-start,vch-evid-recordings,vch-evid-survey,vch-dup-placeholder,vch-dup-first-evening-email,vch-dup-gallery,vch-nongoal-freezes,vch-nongoal-partner-habit,vch-nongoal-two-steps,vch-nongoal-others-today,vch-stage-pro-trial,vch-sprawl-coach,vch-good-use-example,vh-taprow-delegate
+# the control in 2.13 and 2.14 (the cost line of --compare sets one gate's Haiku cost against both gates' baseline)
+node scripts/eval/bench.mjs --tier hard --gate value-critic --model haiku --repeat 2 --parallel 3 --out scripts/eval/bench/runs/hard-tier/haiku-hard-value-critic.jsonl
+node scripts/eval/bench.mjs --tier hard --gate validator --model haiku --repeat 2 --parallel 3 --out scripts/eval/bench/runs/hard-tier/haiku-hard-validator.jsonl
+node scripts/eval/bench.mjs --compare scripts/eval/bench/runs/hard-tier/baseline-hard.jsonl scripts/eval/bench/runs/hard-tier/haiku-hard-value-critic.jsonl --detail
+node scripts/eval/bench.mjs --compare scripts/eval/bench/runs/hard-tier/baseline-hard.jsonl scripts/eval/bench/runs/hard-tier/haiku-hard-validator.jsonl --detail
 # not run: the candidate prompt (the baseline was not off the ceiling)
 # node scripts/eval/bench.mjs --tier hard --gate value-critic --repeat 2 --parallel 3 \
 #   --agent-file value-critic=scripts/eval/bench/candidates/value-critic-verify.md --out <candidate.jsonl>
