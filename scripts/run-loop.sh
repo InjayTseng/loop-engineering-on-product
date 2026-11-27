@@ -254,15 +254,16 @@ run_audit() {   # $1 = round number for the log name, $2 = why (optional)
 auto_pos=0
 # What "positioning changed" means, mechanically: the content of $POSITIONING without its front
 # matter (version / approved_by / pending_human_review) and without its "## Change log" section,
-# plus all of $CONFIG (where the soft fields are mirrored). A version bump or a change-log line on
-# its own is bookkeeping, not a re-aim; any other byte that differs is a change.
+# plus the lines of $CONFIG that mirror soft fields (NORTH_STAR / FUNNEL / CATEGORIES, as
+# .claude/commands/position.md mirrors them). A version bump, a change-log line, or a comment or
+# other setting in $CONFIG is not a re-aim; any other byte that differs is a change.
 positioning_hash() {
   { awk 'NR==1 && /^---[[:space:]]*$/ { fm=1; next }
          fm { if (/^---[[:space:]]*$/) fm=0; next }
          /^##[[:space:]]+[Cc]hange[ -]?[Ll]og/ { cl=1; next }
          cl && /^##?[[:space:]]/ { cl=0 }
          !cl' "$POSITIONING" 2>/dev/null
-    echo "--- $CONFIG"; cat "$CONFIG" 2>/dev/null; } | cksum; }
+    echo "--- $CONFIG"; grep -E '^[[:space:]]*(export[[:space:]]+)?(NORTH_STAR|FUNNEL|CATEGORIES)=' "$CONFIG" 2>/dev/null; } | cksum; }
 pos_park_note=""
 run_autonomous_positioning() {   # returns 0 if positioning changed (continue), 1 otherwise (park)
   local plog="$LOGDIR/position-$(pad "$1").log" before after changed=no V

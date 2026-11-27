@@ -45,12 +45,14 @@ case "$*" in *"Execute exactly ONE iteration"*) scripts/loop-event.sh step v 'st
 case "$line" in *SHIPPED*) "$(dirname "$0")/emit-gates"; echo "x" >> shipped.txt; git add shipped.txt; git -c user.name=t -c user.email=t@t commit -qm "loop: stub ship";; esac
 # An autonomous-positioning AGREED applies the proposal, as .claude/commands/position.md says. STUB_POS_EDIT picks
 # what it touches: soft (default; a soft field), config (only the mirror in loop.config.env), log (only the version
-# bump + change-log line: bookkeeping, no re-aim) or none (the run-B case: AGREED on "no change").
+# bump + change-log line: bookkeeping, no re-aim), unrelated (a comment and a non-mirrored key in loop.config.env:
+# no re-aim either) or none (the run-B case: AGREED on "no change").
 case "$*" in *"autonomous mode of .claude/commands/position.md"*) case "$line" in *"POSITION: AGREED"*)
   case "${STUB_POS_EDIT:-soft}" in
     soft)   sed -i.bak 's/^- Next stage to push:.*/& (stub re-aim)/' product/positioning.md ;;
     config) echo 'CATEGORIES="stub re-aim"' >> loop.config.env ;;
     log)    sed -i.bak 's/^version: .*/version: 99/' product/positioning.md; echo "- stub: agents agreed, no change" >> product/positioning.md ;;
+    unrelated) printf '# stub: agents agreed, no change\nPRODUCT="stub"\n' >> loop.config.env ;;
   esac; rm -f product/positioning.md.bak ;; esac ;; esac
 echo "$line"
 STUB
@@ -104,7 +106,7 @@ git checkout -q HEAD -- product/positioning.md loop.config.env
 # v3.2 A3 (examples/ios-v3-stops run B): an AGREED that changes no soft field is the two agents agreeing to stop.
 # The driver parks; it does not log a re-aim, run a state audit or start the next round. HOLD (the explicit
 # token for that outcome, .claude/commands/position.md) parks the same way.
-for pe in none log hold; do
+for pe in none log unrelated hold; do
   pl="POSITION: AGREED — no change: stop and wait for the human"; [ "$pe" = hold ] && pl="POSITION: HOLD — agents agree a human is needed"
   run_case "2a P $pl (stub edit: $pe) → parked, next round never runs" \
 "AUDIT: HEALTHY\nLOOP_RESULT: REJECTED | rejects=3\nLOOP_RESULT: REJECTED | rejects=3\n$pl\nAUDIT: GAPS\nLOOP_RESULT: SHIPPED | category=x | step=s | rejects=0\n" 4 AUTONOMOUS_POSITIONING=true STUB_POS_EDIT=$pe

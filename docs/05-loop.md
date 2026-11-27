@@ -19,7 +19,7 @@ for round in 1..N:
   plateau? (see below)
   every AUDIT_EVERY rounds → C deep; every TRAJ_EVERY rounds → T (REDIRECT → next round is told where to go; STOP → stop)
   value STOP → P: AUTONOMOUS_POSITIONING and under quota → strategist+critic; AGREED that changed positioning.md's
-                                                           fields or loop.config.env → reset counters, C deep, continue
+                                                           fields or its mirror in loop.config.env → reset counters, C deep, continue
                                                            otherwise (DISAGREE, HOLD, AGREED with no change, no line)
                                                            → park (.loop/state = WAITING_FOR_P), exit and wait
 ```
