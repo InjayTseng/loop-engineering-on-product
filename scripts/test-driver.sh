@@ -145,18 +145,22 @@ grep -q "TIMEOUT after 2s" .loop/round-001.log && grep -q "noop/no-result" .loop
 # --- Jev (docs/09-jev.md): a stubbed JEV_BIN pops one line per call from its own queue -------
 cat > "$T/bin/jev" <<'J'
 #!/usr/bin/env bash
-echo "$*" >> "${JEV_CALLS:?}"; Q="${JEV_QUEUE:?}"; line=$(head -1 "$Q"); tail -n +2 "$Q" > "$Q.tmp" && mv "$Q.tmp" "$Q"
+echo "$*" >> "${JEV_CALLS:?}"
+# JEV_CLAIM_LINE answers every claim-evidence call without using the queue: that call only happens
+# with jq (gate records), so a queue that counted on it would shift when jq is missing.
+[ "$1" = claim-evidence ] && [ -n "${JEV_CLAIM_LINE:-}" ] && { echo "$JEV_CLAIM_LINE"; exit 0; }
+Q="${JEV_QUEUE:?}"; line=$(head -1 "$Q"); tail -n +2 "$Q" > "$Q.tmp" && mv "$Q.tmp" "$Q"
 echo "$line"
 J
 chmod +x "$T/bin/jev"
-# Each clean ship (validator PASS recorded) asks Jev claim-evidence first, then same-tactic: one queue line each.
+# A clean ship (validator PASS recorded) asks Jev claim-evidence too; JEV_CLAIM_LINE answers it (PASS = backed).
 jev_case() { local name="$1" queue="$2" jq="$3" n="$4"; shift 4
   printf '%b' "$jq" > "$T/jq.txt"; : > "$T/jcalls.txt"
-  run_case "$name" "$queue" "$n" JEV_BIN="$T/bin/jev" JEV_QUEUE="$T/jq.txt" JEV_CALLS="$T/jcalls.txt" "$@"; }
+  run_case "$name" "$queue" "$n" JEV_CLAIM_LINE="JEV: PASS — claim backed" JEV_BIN="$T/bin/jev" JEV_QUEUE="$T/jq.txt" JEV_CALLS="$T/jcalls.txt" "$@"; }
 
 jev_case "8 JEV prefilter: SAME after a ship → early trajectory check → REDIRECT → next round RESET" \
 "AUDIT: HEALTHY\nLOOP_RESULT: SHIPPED | category=a | step=s | rejects=0\nTRAJ: REDIRECT — same nudge again\nLOOP_RESULT: SHIPPED | category=b | step=s | rejects=0\nAUDIT: HEALTHY\nTRAJ: CONTINUE\n" \
-"JEV: PASS — claim backed\n\`JEV: SAME — p=0.93; run the trajectory-monitor now\`\nJEV: PASS — claim backed\nJEV: DISTINCT — p=0.10\n" 2 JEV_MODE=prefilter
+"\`JEV: SAME — p=0.93; run the trajectory-monitor now\`\nJEV: DISTINCT — p=0.10\n" 2 JEV_MODE=prefilter
 expect "jev same-tactic: JEV: SAME"
 expect "trajectory check @ round 1 \(early: Jev flagged a repeated tactic\)"
 expect "trajectory check @ round 2$"
@@ -165,7 +169,7 @@ grep -q 'REDIRECT ROUND.*same nudge again' .loop/round-002.log && echo "  ok   R
 grep -q 'JEV_MODE=prefilter: run the Jev pre-checks' .loop/round-001.log && echo "  ok   Jev note in round prompt" || { echo "  FAIL Jev note"; FAIL=1; }
 
 jev_case "9 JEV shadow: even a SAME line never triggers anything" \
-"AUDIT: HEALTHY\nLOOP_RESULT: SHIPPED | category=a | step=s | rejects=0\n" "JEV: SHADOW — would=PASS\nJEV: SAME — p=0.99\n" 1 JEV_MODE=shadow
+"AUDIT: HEALTHY\nLOOP_RESULT: SHIPPED | category=a | step=s | rejects=0\n" "JEV: SAME — p=0.99\n" 1 JEV_MODE=shadow
 expect "jev same-tactic: JEV: SAME"
 expect_not "trajectory check"
 
@@ -173,7 +177,7 @@ jev_case "10 JEV off (default): Jev is never called; UNAVAILABLE in prefilter is
 "AUDIT: HEALTHY\nLOOP_RESULT: SHIPPED | category=a | step=s | rejects=0\n" "JEV: SAME\n" 1
 [ -s "$T/jcalls.txt" ] && { echo "  FAIL Jev called with JEV_MODE unset"; FAIL=1; } || echo "  ok   Jev not called"
 expect_not "jev same-tactic"
-jev_case "10b" "AUDIT: HEALTHY\nLOOP_RESULT: SHIPPED | category=a | step=s | rejects=0\n" "JEV: UNAVAILABLE — no key\nJEV: UNAVAILABLE — no key\n" 1 JEV_MODE=prefilter
+jev_case "10b" "AUDIT: HEALTHY\nLOOP_RESULT: SHIPPED | category=a | step=s | rejects=0\n" "JEV: UNAVAILABLE — no key\n" 1 JEV_MODE=prefilter
 expect "jev same-tactic: JEV: UNAVAILABLE"
 expect_not "trajectory check"
 
@@ -531,6 +535,17 @@ expect_not "shipped: "
 grep -q '"type":"round_end".*"verdict":"PUSH_FAILED".*"why":"push failed' .loop/events.jsonl && echo "  ok   round_end verdict=PUSH_FAILED with the reason" || { echo "  FAIL PUSH_FAILED event"; FAIL=1; }
 [ "$(git rev-parse HEAD)" != "$h0" ] && [ "$(o_loop)" = "$o0" ] && echo "  ok   verified commit kept on local loop, origin unchanged" || { echo "  FAIL after push failure"; FAIL=1; }
 unpushed=$(git rev-parse HEAD)
+printf 'JEV: AUDIT_NOW — cause=environment\n' > "$T/jq.txt"; : > "$T/jcalls.txt"
+run_case "22c repeated push failures stop with their own reason" \
+  "LOOP_RESULT: SHIPPED | category=a | step=s | rejects=0\n" 1 SKIP_START_AUDIT=1 MAX_NOOP=1
+expect "STOP: 1 consecutive rounds without a ship \(the last: a verified round whose push failed\)"
+expect_not "build/validate failures"
+run_case "22d Jev noop-cause is not asked about a push failure (the round's log is a clean ship)" \
+  "LOOP_RESULT: SHIPPED | category=a | step=s | rejects=0\n" 1 SKIP_START_AUDIT=1 AUDIT_EVERY=5 JEV_MODE=prefilter \
+  JEV_BIN="$T/bin/jev" JEV_QUEUE="$T/jq.txt" JEV_CALLS="$T/jcalls.txt" JEV_CLAIM_LINE="JEV: PASS — backed"
+expect "push failed"
+expect_not "state audit @"
+grep -q noop-cause "$T/jcalls.txt" && { echo "  FAIL Jev noop-cause asked about a push failure"; FAIL=1; } || echo "  ok   Jev noop-cause not asked"
 git remote set-url origin "$T/origin.git"
 run_case "22b origin back: the next clean round pushes both commits" "LOOP_RESULT: SHIPPED | category=b | step=s | rejects=0\n" 1 SKIP_START_AUDIT=1
 expect_pushed
@@ -545,10 +560,12 @@ git push -q origin loop 2>/dev/null; echo "round push rc=$?" >> "$PUSH_RC"
 echo "LOOP_RESULT: SHIPPED | category=a | step=s | rejects=0"
 S
 chmod +x "$T/bin/claude-pusher"
-: > "$T/push_rc"; rm -rf .loop; snap
-env CLAUDE_BIN="$T/bin/claude-pusher" PUSH_RC="$T/push_rc" PROMPT_OUT="$T/prompt.txt" PUSHER_GATES="validator:PASS" SKIP_START_AUDIT=1 scripts/run-loop.sh 1 >/dev/null 2>&1
-grep -q 'round push rc=1' "$T/push_rc" && echo "  ok   the round's own push was refused by the hook" || { echo "  FAIL round push not refused: $(cat "$T/push_rc")"; FAIL=1; }
-expect_rejected
+if command -v jq >/dev/null; then   # validator-only is only caught with gate records
+  : > "$T/push_rc"; rm -rf .loop; snap
+  env CLAUDE_BIN="$T/bin/claude-pusher" PUSH_RC="$T/push_rc" PROMPT_OUT="$T/prompt.txt" PUSHER_GATES="validator:PASS" SKIP_START_AUDIT=1 scripts/run-loop.sh 1 >/dev/null 2>&1
+  grep -q 'round push rc=1' "$T/push_rc" && echo "  ok   the round's own push was refused by the hook" || { echo "  FAIL round push not refused: $(cat "$T/push_rc")"; FAIL=1; }
+  expect_rejected
+fi
 : > "$T/push_rc"; rm -rf .loop; snap
 env CLAUDE_BIN="$T/bin/claude-pusher" PUSH_RC="$T/push_rc" PROMPT_OUT="$T/prompt.txt" PUSHER_GATES="value-critic:ACCEPT validator:PASS" SKIP_START_AUDIT=1 scripts/run-loop.sh 1 >/dev/null 2>&1
 grep -q 'round push rc=1' "$T/push_rc" && echo "  ok   refused on a clean round too" || { echo "  FAIL round push not refused"; FAIL=1; }
@@ -558,5 +575,35 @@ expect_not "WARNING: .*predates v3.2"
 echo "### 24 the round prompt says commit, do NOT push"
 grep -q 'do NOT push (the driver pushes after its own checks)' "$T/prompt.txt" && echo "  ok   round prompt: no push" || { echo "  FAIL round prompt"; FAIL=1; }
 grep -q 'commit and push origin' "$T/prompt.txt" && { echo "  FAIL old push instruction in prompt"; FAIL=1; } || echo "  ok   no old push instruction"
+
+echo "### 25 a round that checks out the deploy branch, commits there, then hits a usage limit: nothing is reset, the run parks"
+cat > "$T/bin/claude-strays" <<'S'
+#!/usr/bin/env bash
+git checkout -q main; echo x >> stray.txt; git add stray.txt; git -c user.name=t -c user.email=t@t commit -qm "stray on main"
+echo "You've hit your session limit · resets 12:30am (Asia/Taipei)"
+S
+chmod +x "$T/bin/claude-strays"
+main0=$(git rev-parse main); rm -rf .loop; snap
+env CLAUDE_BIN="$T/bin/claude-strays" SKIP_START_AUDIT=1 scripts/run-loop.sh 1 >/dev/null 2>&1
+main1=$(git rev-parse main); git checkout -q loop
+[ "$main1" != "$h0" ] && [ "$(git rev-parse "$main1^")" = "$main0" ] && echo "  ok   main was not reset onto the loop branch (it keeps the stray commit for a human)" || { echo "  FAIL main was reset: main=$main1 loop-before=$h0"; FAIL=1; }
+[ "$(git rev-parse loop)" = "$h0" ] && [ "$(o_loop)" = "$o0" ] && echo "  ok   loop and origin/loop untouched" || { echo "  FAIL loop or origin moved"; FAIL=1; }
+grep -q '^WAITING_FOR_P: round 1 left the loop branch' .loop/state && echo "  ok   .loop/state says parked (not USAGE_LIMIT)" || { echo "  FAIL state: $(cat .loop/state)"; FAIL=1; }
+expect_not "STOP: usage limit"
+git branch -q -f main "$main0"
+
+echo "### 26 without jq: no gate records, every SHIPPED round logged UNVERIFIED, still pushed"
+# A bin dir with every tool on PATH except jq (first one wins, as PATH lookup would).
+NOJQ="$T/nojq"; mkdir -p "$NOJQ"
+IFS=: read -r -a pdirs <<< "$PATH"
+for d in "${pdirs[@]}"; do [ -d "$d" ] || continue
+  for f in "$d"/*; do b=${f##*/}; [ "$b" = jq ] && continue; [ -x "$f" ] && [ ! -e "$NOJQ/$b" ] && ln -s "$f" "$NOJQ/$b"; done
+done 2>/dev/null
+if env PATH="$NOJQ" bash -c 'command -v jq' >/dev/null; then echo "  FAIL jq still on the shim PATH"; FAIL=1; else
+  run_case "26a" "LOOP_RESULT: SHIPPED | category=a | step=s | rejects=0\n" 1 SKIP_START_AUDIT=1 PATH="$NOJQ"
+  expect "WARNING: gates UNVERIFIED — jq is not installed"
+  expect_pushed
+  [ ! -e .loop/gates.jsonl ] && echo "  ok   no gate records written" || { echo "  FAIL gates.jsonl exists"; FAIL=1; }
+fi
 
 [ "$FAIL" = 0 ] && echo "ALL DRIVER TESTS PASSED" || { echo "DRIVER TESTS FAILED"; exit 1; }

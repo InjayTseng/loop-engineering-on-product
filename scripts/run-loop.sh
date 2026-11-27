@@ -301,6 +301,12 @@ park_for_human() { echo "WAITING_FOR_P: $1" > "$LOGDIR/state"; emit park "reason
 # by autonomous node P. If it cannot reset, the run stops: the commits are still on the branch.
 REJECT_FAILED=""; PUSH_ERR=""
 reject_round_commits() {  # $1 round, $2 why → 0 when nothing from this round is left on $LOOP_BRANCH
+  # Never reset a branch other than the loop branch (a round that checked out DEPLOY_BRANCH, say).
+  local br; br=$(git rev-parse --abbrev-ref HEAD)
+  if [ "$br" != "$LOOP_BRANCH" ]; then
+    REJECT_FAILED="round $1 left the loop branch (now on '$br'): nothing was reset and nothing pushed; check out '$LOOP_BRANCH' and inspect by hand"
+    say "     !! $REJECT_FAILED"; return 1
+  fi
   [ "$(git rev-parse HEAD)" = "$head_before" ] && return 0
   local ref n; ref="refs/loop-rejected/$RUN_ID-r$(pad "$1")"
   n=$(git rev-list --count "$head_before"..HEAD 2>/dev/null || echo "?")
@@ -313,7 +319,8 @@ reject_round_commits() {  # $1 round, $2 why → 0 when nothing from this round 
   say "     !! $REJECT_FAILED"; return 1; }
 push_loop() {  # $1 round → 0 when origin has $LOOP_BRANCH at HEAD; sets PUSH_ERR otherwise
   local plog; plog="$LOGDIR/push-$(pad "$1").log"
-  if GIT_TERMINAL_PROMPT=0 git push origin "refs/heads/$LOOP_BRANCH:refs/heads/$LOOP_BRANCH" </dev/null >"$plog" 2>&1; then
+  # The driver's own push: clear an inherited LOOP_NO_PUSH, or its own pre-push hook would refuse it.
+  if LOOP_NO_PUSH= GIT_TERMINAL_PROMPT=0 git push origin "refs/heads/$LOOP_BRANCH:refs/heads/$LOOP_BRANCH" </dev/null >"$plog" 2>&1; then
     say "     pushed origin $LOOP_BRANCH at $(git rev-parse --short HEAD)"; emit push "round#=$1" "ok#=1" "commit=$(git rev-parse --short HEAD)"; return 0
   fi
   PUSH_ERR=$(grep -v '^[[:space:]]*$' "$plog" | tail -1 | cut -c1-200)
@@ -353,7 +360,11 @@ while [ "$i" -lt "$N" ]; do
   run_claude "$log" "$LOOP_MODEL" "${note}Execute exactly ONE iteration of $LOOP_SPEC in this directory (git branch '$LOOP_BRANCH'). Read loop.config.env, $POSITIONING and $STATE first. Recently shipped categories (prefer a DIFFERENT one): ${recent:-none}. Rules: one small localized change; write a PRP every round; pass the value-critic gate (before building) AND the validator gate (after building, against the PRP) — both are independent subagents run in the foreground (never run_in_background), never self-approve; commit on $LOOP_BRANCH only and do NOT push (the driver pushes after its own checks); never touch $DEPLOY_BRANCH. End your reply with the LOOP_RESULT line exactly as the spec defines it."
   if [ -n "$LIMIT_LINE" ]; then
     # Cut short: the driver never checked this round, so whatever it committed is not pushed.
-    reject_round_commits "$i" "a usage limit ended the round before the driver could check it" || park_for_human "$REJECT_FAILED"
+    # If they cannot be moved off, park instead: "rerun after the reset" would push them unchecked.
+    if ! reject_round_commits "$i" "a usage limit ended the round before the driver could check it"; then
+      emit round_end "round#=$i" "verdict=GUARD" "rejects#=0"; emit stop "round#=$i" "reason=$REJECT_FAILED"
+      park_for_human "$REJECT_FAILED"; break
+    fi
     emit round_end "round#=$i" "verdict=LIMIT" "rejects#=0"; stop_for_limit "$i"; break
   fi
   maint_flag=0; redirect_line=""   # a redirect steers one round; later rounds follow the gates again
@@ -408,7 +419,10 @@ EOF
     revalidate "$i" || [ -n "$LIMIT_LINE" ] || { say "     re-validation did not PASS — counting as NOOP"; V="NOOP"; }
   fi
   if [ -n "$LIMIT_LINE" ]; then
-    reject_round_commits "$i" "a usage limit cut the driver's re-validation short" || park_for_human "$REJECT_FAILED"
+    if ! reject_round_commits "$i" "a usage limit cut the driver's re-validation short"; then
+      emit round_end "round#=$i" "verdict=GUARD" "rejects#=$rj"; emit stop "round#=$i" "reason=$REJECT_FAILED"
+      park_for_human "$REJECT_FAILED"; break
+    fi
     emit round_end "round#=$i" "verdict=LIMIT" "rejects#=$rj"; stop_for_limit "$i"; break
   fi
 
@@ -460,12 +474,18 @@ EOF
       consec_noop=$((consec_noop+1))
       say "     noop/no-result [consec=$consec_noop/$MAX_NOOP]${noop_why:+ — $noop_why}"
       if [ "$consec_noop" -ge "$MAX_NOOP" ]; then
-        say "=== STOP: $MAX_NOOP consecutive build/validate failures — structural, not a value problem. Fix the adapter or the product, then rerun. ==="
+        if [ "$V" = "PUSH_FAILED" ]; then
+          what="rounds without a ship (the last: a verified round whose push failed)"; fix="Fix origin or its credentials (.loop/push-$(pad "$i").log); the verified commits are on local $LOOP_BRANCH"
+        else
+          what="build/validate failures"; fix="Fix the adapter or the product"
+        fi
+        say "=== STOP: $MAX_NOOP consecutive $what — structural, not a value problem. $fix, then rerun. ==="
         emit round_end "round#=$i" "verdict=${V:-NOOP}" "rejects#=$rj" "why=$noop_why"
-        emit stop "round#=$i" "reason=$MAX_NOOP consecutive build/validate failures (structural)"
+        emit stop "round#=$i" "reason=$MAX_NOOP consecutive $what (structural)"
         break
       fi
-      jev_noop_cause "$i" && early_audit=1 ;;
+      # A failed push has nothing to do with the round's log; Jev would only read a clean round.
+      [ "$V" != "PUSH_FAILED" ] && jev_noop_cause "$i" && early_audit=1 ;;
   esac
 
   if [ "$V" = "SHIPPED" ]; then
