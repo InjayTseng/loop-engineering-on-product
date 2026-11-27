@@ -2,9 +2,10 @@
 # loop-kit.sh — install this framework into a product repo, and update it later without losing local work.
 #
 # Run it from a checkout of loop-engineering-on-product:
-#   scripts/loop-kit.sh install <repo>           copy the framework in, create the files you own, install the hook
-#   scripts/loop-kit.sh update  <repo> [--force] bring framework files up to date
-#   scripts/loop-kit.sh status  <repo>           what update would do; changes nothing
+#   scripts/loop-kit.sh install <repo> [--with-bench]          copy the framework in, create your files, install the hook
+#   scripts/loop-kit.sh update  <repo> [--force] [--with-bench] bring framework files up to date
+#   scripts/loop-kit.sh status  <repo> [--with-bench]          what update would do; changes nothing (refuses --force)
+#   --with-bench also installs the gate bench and red-team eval (scripts/eval/bench*, redteam*), left out by default
 #
 # Two kinds of files:
 #   framework files  scripts, agents, commands, the round spec, templates. Installed and updated here.
@@ -15,13 +16,23 @@
 #   your files       loop.config.env, product/, the idea ledger and backlog, research briefs, PRPs. Created on
 #                    install only if missing; never touched by update. New config keys the framework gained
 #                    are listed for you to add by hand.
+#   .gitignore       install and update append `.loop/` and `.claude/settings.local.json` if either is missing
+#                    (gate records keep tool output, which can include tokens); status only reports it.
+# Lean by default: the runtime needs only label-outcomes.mjs and baseline.mjs from scripts/eval. The bench and the
+# red-team (and their tests and jsdom package files) are framework research; --with-bench adds them. An update
+# without --with-bench never deletes bench files an older install left: they stay as they are, keep their lock line,
+# and are reported.
 # Why: adopters who synced by hand lost executable bits, and either overwrote their own changes or skipped
 # fixes to avoid doing so.
 set -uo pipefail
 SRC="$(cd "$(dirname "$0")/.." && pwd)"
-cmd="${1:-}"; DST="${2:-}"; FORCE=0; [ "${3:-}" = "--force" ] && FORCE=1
-usage() { sed -n '4,7p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
+cmd="${1:-}"; DST="${2:-}"; FORCE=0; BENCH=0
+usage() { sed -n '4,8p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 case "$cmd" in install|update|status) ;; *) usage ;; esac
+shift 2 2>/dev/null || shift $#
+for a in "$@"; do case "$a" in --force) FORCE=1 ;; --with-bench) BENCH=1 ;; *) echo "loop-kit: unknown option: $a"; usage ;; esac; done
+# status is a dry run; --force would make it write .kit-bak copies and overwrite your files, so refuse it outright
+[ "$cmd" = status ] && [ "$FORCE" = 1 ] && { echo "loop-kit: status never changes anything, so it does not take --force (run update --force to apply it)"; exit 2; }
 [ -n "$DST" ] && [ -d "$DST" ] || { echo "loop-kit: no such directory: ${DST:-<repo>}"; exit 2; }
 DST="$(cd "$DST" && pwd)"
 [ "$DST" = "$SRC" ] && { echo "loop-kit: that is the framework checkout itself"; exit 2; }
@@ -41,6 +52,12 @@ framework_files() {
     ls .claude/tasks/innovation_loop.md .claude/settings.local.json.example research/TEMPLATE.md 2>/dev/null
     find PRPs/templates -type f 2>/dev/null ) | sort -u
 }
+# the gate bench and red-team eval: installed only with --with-bench. Nothing in the runtime uses them.
+is_bench() {
+  case "$1" in
+    scripts/eval/bench.mjs|scripts/eval/bench/*|scripts/eval/redteam*|scripts/eval/test/bench.test.mjs|scripts/eval/test/redteam*) return 0 ;;
+    scripts/eval/package.json|scripts/eval/package-lock.json) return 0 ;;   # jsdom, for the red-team only
+  esac; return 1; }
 # --- your files: created on install when missing, never updated ---------------------------------------------
 OWNED="loop.config.env product/positioning.md product/state.md .claude/tasks/_idea_ledger.md .claude/tasks/_product_backlog.md"
 
@@ -55,26 +72,36 @@ NEWLOCK="${TMPDIR:-/tmp}/loop-kit.$$"; trap 'rm -f "$NEWLOCK"' EXIT
 echo "framework $VERSION" >> "$NEWLOCK"
 say() { echo "  $*"; }
 DRY=""; [ "$cmd" = status ] && { DRY="would be "; echo "  (dry run: nothing below is changed)"; }
+# every write to the adopter's repo goes through this: on status it does nothing
+mut() { [ "$cmd" = status ] || "$@"; }
+benchleft=0
 
 for f in $(framework_files); do
+  if [ "$BENCH" = 0 ] && is_bench "$f"; then
+    # not installed by default; a copy from an older install is left alone (never deleted), lock line kept as is
+    if [ -e "$DST/$f" ]; then
+      benchleft=$((benchleft+1)); was=$(locked_hash "$f"); [ -n "$was" ] && echo "$was  $f" >> "$NEWLOCK"
+    fi
+    continue
+  fi
   want=$(hashf "$SRC/$f")
   if [ ! -e "$DST/$f" ]; then
-    [ "$cmd" = status ] || copy "$f"; say "+ $f"; new=$((new+1)); echo "$want  $f" >> "$NEWLOCK"; continue
+    mut copy "$f"; say "+ $f"; new=$((new+1)); echo "$want  $f" >> "$NEWLOCK"; continue
   fi
   have=$(hashf "$DST/$f"); was=$(locked_hash "$f")
   if [ "$have" = "$want" ]; then
     same=$((same+1)); echo "$want  $f" >> "$NEWLOCK"
-    if executable "$f" && [ ! -x "$DST/$f" ]; then [ "$cmd" = status ] || chmod +x "$DST/$f"; say "x $f (executable bit ${DRY}restored)"; fixedmode=$((fixedmode+1)); fi
+    if executable "$f" && [ ! -x "$DST/$f" ]; then mut chmod +x "$DST/$f"; say "x $f (executable bit ${DRY}restored)"; fixedmode=$((fixedmode+1)); fi
     continue
   fi
   if [ "$cmd" = install ] || { [ -n "$was" ] && [ "$have" = "$was" ]; }; then
     # unchanged since we installed it (or a fresh install over an old copy): take the new version
-    [ "$cmd" = status ] || copy "$f"; say "~ $f"; updated=$((updated+1)); echo "$want  $f" >> "$NEWLOCK"
+    mut copy "$f"; say "~ $f"; updated=$((updated+1)); echo "$want  $f" >> "$NEWLOCK"
   elif [ "$FORCE" = 1 ]; then
-    cp "$DST/$f" "$DST/$f.kit-bak"; copy "$f"; say "! $f (yours kept as $f.kit-bak)"; forced=$((forced+1)); echo "$want  $f" >> "$NEWLOCK"
+    mut cp "$DST/$f" "$DST/$f.kit-bak"; mut copy "$f"; say "! $f (yours ${DRY}kept as $f.kit-bak)"; forced=$((forced+1)); echo "$want  $f" >> "$NEWLOCK"
   else
     # changed locally (or no record of what was installed): never overwrite
-    [ "$cmd" = status ] || { cp "$SRC/$f" "$DST/$f.kit-new"; if executable "$f"; then chmod +x "$DST/$f.kit-new"; fi; }
+    mut cp "$SRC/$f" "$DST/$f.kit-new"; if executable "$f"; then mut chmod +x "$DST/$f.kit-new"; fi
     say "? $f (changed here — new version ${DRY}written to $f.kit-new; merge it, or rerun with --force)"; kept=$((kept+1))
     [ -n "$was" ] && echo "$was  $f" >> "$NEWLOCK"
   fi
@@ -88,6 +115,20 @@ if [ "$cmd" = install ]; then
   done
   mkdir -p "$DST/research/briefs" "$DST/PRPs"
 fi
+[ "$benchleft" = 0 ] || say "= $benchleft bench/red-team files from an earlier install left as they are (not updated, not deleted; rerun with --with-bench to update them)"
+
+# .gitignore: .loop/ holds gate records with tool output (can include tokens); settings.local.json is per-machine
+GI="$DST/.gitignore"
+for entry in .loop/ .claude/settings.local.json; do
+  case "$entry" in .loop/) pat='^/?\.loop/?[[:space:]]*$' ;; *) pat='^/?\.claude/settings\.local\.json[[:space:]]*$' ;; esac
+  [ -f "$GI" ] && grep -qE "$pat" "$GI" && continue
+  if [ "$cmd" != status ]; then
+    # keep the last existing line intact when the file does not end in a newline
+    if [ -s "$GI" ] && [ -n "$(tail -c 1 "$GI")" ]; then echo >> "$GI"; fi
+    echo "$entry" >> "$GI"
+  fi
+  say "+ .gitignore: $entry (${DRY}added)"
+done
 
 # config keys the framework has that this repo's loop.config.env does not
 if [ -f "$DST/loop.config.env" ]; then
@@ -104,7 +145,17 @@ if [ "$cmd" != status ]; then
   [ "$cmd" = install ] && ( cd "$DST" && git rev-parse --git-dir >/dev/null 2>&1 && scripts/install-hooks.sh ) | sed 's/^/  /'
 fi
 echo "loop-kit $cmd → $DST @ framework $VERSION: $new new, $updated ${DRY}updated, $same unchanged, $fixedmode executable bits ${DRY}restored, $kept kept (see .kit-new)$([ "$FORCE" = 1 ] && echo ", $forced forced")"
-if [ "$cmd" != status ]; then
+if [ "$cmd" = install ]; then
+  LB="$(sed -n 's/^LOOP_BRANCH="\{0,1\}\([^"]*\)"\{0,1\}.*/\1/p' "$DST/loop.config.env" 2>/dev/null | head -1)"
+  echo "next, in $DST:"
+  echo "  1. git checkout -b ${LB:-loop}   (the loop branch; the loop never runs on DEPLOY_BRANCH)"
+  echo "  2. fill in loop.config.env; if DEPLOY_BRANCH is not main, re-run scripts/install-hooks.sh"
+  echo "  3. /audit       (state-auditor writes product/state.md)"
+  echo "  4. /position    (converges product/positioning.md)"
+  echo "  5. /loop-once   (one round by hand: check the gates behave)"
+  echo "  6. scripts/run-loop.sh 5   (a short headless run; then overnight)"
+  echo "  optional: (cd scripts/jev && npm ci) if you use Jev; docs/08-adopt.md has the details"
+elif [ "$cmd" = update ]; then
   echo "next: (cd scripts/jev && npm ci) if you use Jev; then bash scripts/test-driver.sh"
 fi
 [ "$kept" -eq 0 ] || exit 3   # something needs a merge; scripts can tell
