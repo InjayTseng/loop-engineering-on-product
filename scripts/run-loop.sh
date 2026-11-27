@@ -21,7 +21,8 @@
 #                          the same tactic as a recent one (Jev only triggers T, T still decides)
 #   • positioning (P)    — on a value STOP, optionally lets strategist + positioning-critic re-aim
 #                          the soft fields (AUTONOMOUS_POSITIONING=true), at most
-#                          $MAX_AUTO_POSITIONING times; otherwise parks and waits for a human
+#                          $MAX_AUTO_POSITIONING times; resumes only if that changed a soft field
+#                          (an AGREED that changed nothing parks too); otherwise parks and waits for a human
 #   • round timeout      — a hung round is killed after $ROUND_TIMEOUT seconds (counts as NOOP)
 #
 # Usage:  scripts/run-loop.sh [N]        # N overrides ROUNDS from loop.config.env
@@ -251,14 +252,35 @@ run_audit() {   # $1 = round number for the log name, $2 = why (optional)
 
 # --- node P (autonomous): two senior agents must agree -------------------------------------
 auto_pos=0
+# What "positioning changed" means, mechanically: the content of $POSITIONING without its front
+# matter (version / approved_by / pending_human_review) and without its "## Change log" section,
+# plus all of $CONFIG (where the soft fields are mirrored). A version bump or a change-log line on
+# its own is bookkeeping, not a re-aim; any other byte that differs is a change.
+positioning_hash() {
+  { awk 'NR==1 && /^---[[:space:]]*$/ { fm=1; next }
+         fm { if (/^---[[:space:]]*$/) fm=0; next }
+         /^##[[:space:]]+[Cc]hange[ -]?[Ll]og/ { cl=1; next }
+         cl && /^##?[[:space:]]/ { cl=0 }
+         !cl' "$POSITIONING" 2>/dev/null
+    echo "--- $CONFIG"; cat "$CONFIG" 2>/dev/null; } | cksum; }
+pos_park_note=""
 run_autonomous_positioning() {   # returns 0 if positioning changed (continue), 1 otherwise (park)
-  local plog="$LOGDIR/position-$(pad "$1").log"
+  local plog="$LOGDIR/position-$(pad "$1").log" before after changed=no V
   say "  · autonomous positioning @ round $1 (attempt $((auto_pos+1))/$MAX_AUTO_POSITIONING) -> $plog"; emit position_start "round#=$1"
+  before=$(positioning_hash)
   run_claude "$plog" "$POSITIONING_MODEL" "Run the autonomous mode of .claude/commands/position.md: spawn strategist, then positioning-critic on its proposal; apply to SOFT fields of $POSITIONING only if the critic returns AGREED; mirror soft fields into loop.config.env. End with the POSITION: line verbatim."
+  after=$(positioning_hash); [ "$before" != "$after" ] && changed=yes
   local P; P=$(resline "$plog" POSITION); say "    ${P:-<no POSITION line>}"
-  emit position "round#=$1" "verdict=$(verdict "$plog" POSITION)" "line=$P"
+  V=$(verdict "$plog" POSITION)
+  emit position "round#=$1" "verdict=$V" "changed=$changed" "line=$P"
   record_gates "$plog" position "$1" "$P"
-  if [ "$(verdict "$plog" POSITION)" = "AGREED" ]; then auto_pos=$((auto_pos+1)); return 0; fi
+  # Only AGREED with a change resumes. AGREED that changed nothing means both agents agreed to stop
+  # (a "no change" proposal, examples/ios-v3-stops run B): that is a park, not a re-aim. So is HOLD.
+  if [ "$V" = "AGREED" ] && [ "$changed" = yes ]; then auto_pos=$((auto_pos+1)); return 0; fi
+  if [ "$V" = "AGREED" ] || [ "$V" = "HOLD" ]; then
+    pos_park_note="strategist and positioning-critic agreed, but no soft field changed: they agree a human is needed"
+    say "    POSITION $V with no soft-field change in $POSITIONING / $CONFIG — not a re-aim; parking for a human"
+  fi
   return 1; }
 
 # --- node T: independent trajectory check -------------------------------------------------
@@ -551,7 +573,7 @@ EOF
     fi
     # a positioning call cut short by a usage limit is not a DISAGREE: stop for the limit, don't park for P
     [ -n "$LIMIT_LINE" ] && { stop_for_limit "$i"; break; }
-    park_for_human "$STOP"; break
+    park_for_human "$STOP${pos_park_note:+ — $pos_park_note}"; break
   fi
 done
 

@@ -18,8 +18,10 @@ for round in 1..N:
   JEV_MODE≠off and shipped → Jev same-tactic check      (optional; prefilter SAME → run T early)
   plateau? (see below)
   every AUDIT_EVERY rounds → C deep; every TRAJ_EVERY rounds → T (REDIRECT → next round is told where to go; STOP → stop)
-  value STOP → P: AUTONOMOUS_POSITIONING and under quota → strategist+critic; AGREED → reset counters, C deep, continue
-                                                           otherwise → park (.loop/state = WAITING_FOR_P), exit and wait
+  value STOP → P: AUTONOMOUS_POSITIONING and under quota → strategist+critic; AGREED that changed positioning.md's
+                                                           fields or loop.config.env → reset counters, C deep, continue
+                                                           otherwise (DISAGREE, HOLD, AGREED with no change, no line)
+                                                           → park (.loop/state = WAITING_FOR_P), exit and wait
 ```
 
 Fresh context every round: a broken round does not contaminate the next, context does not grow with rounds, and after a crash the loop resumes from the ledger's `[IN_PROGRESS]`.

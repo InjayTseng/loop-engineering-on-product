@@ -74,8 +74,8 @@ flowchart TB
   K -- "BROKEN (next round: fix only)" --> C
   STOP -- yes --> P
   H -- APPROVED --> P
-  A -- AGREED --> P
-  A -. "DISAGREE → change nothing, wait" .-> H
+  A -- "AGREED (a soft field changed)" --> P
+  A -. "DISAGREE / HOLD / AGREED with no change → wait" .-> H
   P --> C
   H -. "external feedback / merge loop → live" .-> P
 ```

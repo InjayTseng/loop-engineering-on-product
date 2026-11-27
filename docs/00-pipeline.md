@@ -84,7 +84,7 @@ There is no end. `STOP` and plateau are not the end; they hand control back to t
 | Interactive | A human runs `/position` | Read `state.md` + recent briefs → one question per round with 2–4 options derived from the current state (AskUserQuestion) → target user → problem and alternatives → north-star funnel and categories → non-goals and trust rules → confirm a summary | Every field | `approved_by: human` |
 | Autonomous | The driver hits STOP/plateau and `AUTONOMOUS_POSITIONING=true` | `strategist` (senior model, high effort) reads state + recent rejection reasons and proposes one positioning delta; `positioning-critic` (same tier, independent context) looks only for counter-evidence; written only when the critic returns `AGREED` | Soft fields only: funnel angle, category weights, the next stage to push. Target user / problem / trust rules are hard fields, human only | `approved_by: agents`, `pending_human_review: true`; at most `MAX_AUTO_POSITIONING` times per run |
 
-The safeguard for when neither agent is smart enough: on DISAGREE nothing changes and the driver exits to wait for a human. Stopping is better than letting the positioning drift.
+The safeguard for when neither agent is smart enough: on DISAGREE nothing changes and the driver exits to wait for a human. It also exits when both agents agree that nothing should change (an AGREED that edits no soft field, or HOLD): agreeing to stop is not a re-aim. Stopping is better than letting the positioning drift.
 
 ## 5. Five cadences (one graph, five time scales)
 
@@ -137,7 +137,7 @@ Only the adapter (how B builds, observes, and decides "broken") changes per prod
 
 ```
 AUDIT:       HEALTHY | GAPS | BROKEN
-POSITION:    APPROVED | AGREED | DISAGREE
+POSITION:    APPROVED | AGREED | HOLD | DISAGREE   (the driver resumes only on AGREED that changed a soft field)
 RESEARCH:    CANDIDATE | NONE
 VALUE:       ACCEPT | REJECT          (+ CATEGORY / FUNNEL_STEP / SCORES / REDIRECT)
 PRP_SCORE:   <1-10>

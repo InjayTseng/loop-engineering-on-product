@@ -368,7 +368,7 @@ const time = (ts) => ts ? new Date(ts).toLocaleTimeString("en-US", { hour: "2-di
 const verdictOf = (r) => r.verdict || (S.current && S.current.round === r.n ? "RUNNING" : "");
 const roundEnd = (r, i) => r.end || S.rounds[i + 1]?.start || (verdictOf(r) === "RUNNING" ? S.generatedAt : i === S.rounds.length - 1 ? S.run.endedAt : null);
 const roundDur = (r, i) => { const e = roundEnd(r, i); return r.start && e ? new Date(e) - new Date(r.start) : NaN; };
-const gateClass = (v) => ["STOP", "BROKEN", "DISAGREE", "DISAGREED"].includes(v) ? "alert" : ["REDIRECT", "GAPS", "SAME"].includes(v) ? "warn" : "";
+const gateClass = (v) => ["STOP", "BROKEN", "DISAGREE", "DISAGREED"].includes(v) ? "alert" : ["REDIRECT", "GAPS", "SAME", "HOLD"].includes(v) ? "warn" : "";
 
 // theme: auto → light → dark (per-viewer convenience only)
 const themes = ["auto", "light", "dark"];

@@ -43,6 +43,15 @@ Q="${STUB_QUEUE:?}"; line=$(head -1 "$Q"); tail -n +2 "$Q" > "$Q.tmp" && mv "$Q.
 echo "stub call: $*" | head -c 900; echo
 case "$*" in *"Execute exactly ONE iteration"*) scripts/loop-event.sh step v 'stub "quoted" note \ back';; esac
 case "$line" in *SHIPPED*) "$(dirname "$0")/emit-gates"; echo "x" >> shipped.txt; git add shipped.txt; git -c user.name=t -c user.email=t@t commit -qm "loop: stub ship";; esac
+# An autonomous-positioning AGREED applies the proposal, as .claude/commands/position.md says. STUB_POS_EDIT picks
+# what it touches: soft (default; a soft field), config (only the mirror in loop.config.env), log (only the version
+# bump + change-log line: bookkeeping, no re-aim) or none (the run-B case: AGREED on "no change").
+case "$*" in *"autonomous mode of .claude/commands/position.md"*) case "$line" in *"POSITION: AGREED"*)
+  case "${STUB_POS_EDIT:-soft}" in
+    soft)   sed -i.bak 's/^- Next stage to push:.*/& (stub re-aim)/' product/positioning.md ;;
+    config) echo 'CATEGORIES="stub re-aim"' >> loop.config.env ;;
+    log)    sed -i.bak 's/^version: .*/version: 99/' product/positioning.md; echo "- stub: agents agreed, no change" >> product/positioning.md ;;
+  esac; rm -f product/positioning.md.bak ;; esac ;; esac
 echo "$line"
 STUB
 chmod +x "$T/bin/claude"
@@ -89,6 +98,35 @@ expect "positioning re-aimed"
 expect "STOP: trajectory monitor halted the run \(round 4\)"
 expect "autonomous positioning @ round 4 \(attempt 2/2\)"
 expect "PARKED: trajectory monitor"
+grep -q '"type":"position".*"verdict":"AGREED","changed":"yes"' .loop/events.jsonl && echo "  ok   position event: AGREED, changed=yes" || { echo "  FAIL position event changed=yes"; FAIL=1; }
+git checkout -q HEAD -- product/positioning.md loop.config.env
+
+# v3.2 A3 (examples/ios-v3-stops run B): an AGREED that changes no soft field is the two agents agreeing to stop.
+# The driver parks; it does not log a re-aim, run a state audit or start the next round. HOLD (the explicit
+# token for that outcome, .claude/commands/position.md) parks the same way.
+for pe in none log hold; do
+  pl="POSITION: AGREED — no change: stop and wait for the human"; [ "$pe" = hold ] && pl="POSITION: HOLD — agents agree a human is needed"
+  run_case "2a P $pl (stub edit: $pe) → parked, next round never runs" \
+"AUDIT: HEALTHY\nLOOP_RESULT: REJECTED | rejects=3\nLOOP_RESULT: REJECTED | rejects=3\n$pl\nAUDIT: GAPS\nLOOP_RESULT: SHIPPED | category=x | step=s | rejects=0\n" 4 AUTONOMOUS_POSITIONING=true STUB_POS_EDIT=$pe
+  expect "STOP: value plateau — a RESET round was also fully rejected \(round 2\)"
+  expect "no soft-field change in product/positioning.md / loop.config.env — not a re-aim; parking for a human"
+  expect "PARKED: value plateau .* — strategist and positioning-critic agreed, but no soft field changed: they agree a human is needed — positioning needs a human"
+  expect_not "positioning re-aimed"
+  expect_not "ROUND 3/4"
+  expect_not "state audit @ round 2"
+  grep -q '^WAITING_FOR_P: value plateau' .loop/state && echo "  ok   .loop/state: WAITING_FOR_P" || { echo "  FAIL .loop/state: $(cat .loop/state 2>/dev/null)"; FAIL=1; }
+  grep -q '"type":"position".*"changed":"no"' .loop/events.jsonl && echo "  ok   position event: changed=no" || { echo "  FAIL position event changed=no"; FAIL=1; }
+  expect_done 0
+  git checkout -q HEAD -- product/positioning.md loop.config.env
+done
+# A re-aim that only shows in the mirrored keys of loop.config.env is still a change → resume.
+run_case "2b P AGREED, soft fields changed only in loop.config.env → resumes" \
+"AUDIT: HEALTHY\nLOOP_RESULT: REJECTED | rejects=3\nLOOP_RESULT: REJECTED | rejects=3\nPOSITION: AGREED\nAUDIT: GAPS\nLOOP_RESULT: SHIPPED | category=x | step=s | rejects=0\n" 3 AUTONOMOUS_POSITIONING=true STUB_POS_EDIT=config
+expect "positioning re-aimed"
+expect "ROUND 3/3"
+expect_not "PARKED"
+expect_done 1
+git checkout -q HEAD -- product/positioning.md loop.config.env
 
 run_case "3 BROKEN audit → maintenance flag; 3×NOOP → structural stop" \
 "AUDIT: BROKEN — build fails\nLOOP_RESULT: NOOP | rejects=0\nLOOP_RESULT: NOOP | rejects=0\nAUDIT: BROKEN\nTRAJ: CONTINUE\nLOOP_RESULT: NOOP | rejects=0\n" 10

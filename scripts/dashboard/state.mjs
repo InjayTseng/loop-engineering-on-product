@@ -80,6 +80,9 @@ export function parseLoopLog(text) {
       gateRound = +m[1]; ev.push({ type: "position_start", round: +m[1] });
     } else if ((m = l.match(/^\s*POSITION:\s*([A-Z_]+)?/))) {
       ev.push({ type: "position", round: gateRound, verdict: m[1] || "", line: l.trim() });
+    } else if (/^\s*POSITION [A-Z_]+ with no soft-field change/.test(l)) {
+      // v3.2: the driver parked on an AGREED (or HOLD) that changed nothing — not a re-aim
+      const p = [...ev].reverse().find((e) => e.type === "position"); if (p) p.changed = "no";
     } else if ((m = l.match(/^=== STOP: (.*) ===$/))) {
       ev.push({ type: "stop", round: gateRound, reason: m[1] });
     } else if ((m = l.match(/^=== PARKED: (.*?) — positioning needs a human/))) {
@@ -134,6 +137,10 @@ export function buildRounds(events) {
   return { rounds: [...rounds.values()].sort((a, b) => a.n - b.n), runGates: run.gates };
 }
 
+// The driver resumes only on an AGREED that changed a soft field (v3.2). Events before v3.2 carry no
+// `changed` field; then every AGREED was a resume, as that driver ran it.
+export const reAimed = (e) => e.type === "position" && e.verdict === "AGREED" && e.changed !== "no";
+
 // Same rules, same order as scripts/run-loop.sh (plateau window, consecutive counters, P reset).
 export function stopMeters(events, cfg) {
   const W = NUM(cfg.WINDOW, 5), PR = NUM(cfg.PLATEAU_REJ, 2), PS = NUM(cfg.PLATEAU_SHIP, 3);
@@ -146,7 +153,7 @@ export function stopMeters(events, cfg) {
       else { cn++; }
       rej.push(rj); shp.push(v === "SHIPPED" ? 1 : 0);
       if (shp.length > W) { rej.shift(); shp.shift(); }
-    } else if (e.type === "position" && e.verdict === "AGREED") { cr = 0; cn = 0; cm = 0; rej = []; shp = []; }
+    } else if (reAimed(e)) { cr = 0; cn = 0; cm = 0; rej = []; shp = []; }
   }
   const sumr = rej.reduce((a, b) => a + b, 0), sums = shp.reduce((a, b) => a + b, 0), full = shp.length >= W;
   return [
@@ -239,10 +246,10 @@ export function buildState(root, opts = {}) {
   const park = [...runEvents].reverse().find((e) => e.type === "park");
   const stop = [...runEvents].reverse().find((e) => e.type === "stop");
   const done = [...runEvents].reverse().find((e) => e.type === "done");
-  // A stop ends the run unless autonomous P agreed after it and the run went on. It outranks a `done`:
+  // A stop ends the run unless autonomous P re-aimed after it (AGREED with a change) and the run went on. It outranks a `done`:
   // drivers before v3.2 emitted `done` after every exit, a usage-limit or MAX_NOOP stop included.
   const stopIdx = stop ? runEvents.lastIndexOf(stop) : -1;
-  const stopEnded = stopIdx >= 0 && !runEvents.slice(stopIdx + 1).some((e) => e.type === "position" && e.verdict === "AGREED");
+  const stopEnded = stopIdx >= 0 && !runEvents.slice(stopIdx + 1).some(reAimed);
   const status = running ? "running"
     : parkedFile ? "parked"
     : park ? "parked"

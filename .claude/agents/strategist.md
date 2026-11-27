@@ -36,3 +36,7 @@ PROPOSAL:
   rationale: <why this and not the alternatives; what evidence would prove it wrong>
 HARD_FIELD_NOTE: <empty, or what a human should reconsider>
 ```
+
+If the honest answer is that the loop should stop until a human acts (every remaining stage
+waits on a human decision), write `PROPOSAL: none — <why>` instead of the PROPOSAL block. That is
+a valid outcome; it ends the run as `POSITION: HOLD`, not as a re-aim.

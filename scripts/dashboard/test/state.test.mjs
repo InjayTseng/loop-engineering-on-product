@@ -70,6 +70,9 @@ console.log("### stop meters mirror scripts/run-loop.sh");
   eq("consecutive counters", stopMeters([end("REJECTED", 3), end("NOOP", 0), end("NOOP", 0)], cfg).slice(1).map((m) => m.value), [1, 2, 0]);
   eq("maintenance ships count; a feature ship resets", stopMeters([end("SHIPPED", 0, "maintenance"), end("SHIPPED", 0, "maintenance")], cfg)[3].value, 2);
   eq("autonomous positioning AGREED resets everything", stopMeters([end("REJECTED", 3), { type: "position", verdict: "AGREED" }], cfg).map((m) => m.value), [0, 0, 0, 0]);
+  eq("autonomous positioning AGREED with a change resets everything", stopMeters([end("REJECTED", 3), { type: "position", verdict: "AGREED", changed: "yes" }], cfg).map((m) => m.value), [0, 0, 0, 0]);
+  // v3.2 A3: an AGREED that changed nothing parks the run; nothing was reset
+  eq("AGREED with no change resets nothing", stopMeters([end("REJECTED", 3), { type: "position", verdict: "AGREED", changed: "no" }], cfg)[1].value, 1);
 }
 
 console.log("### a usage-limit stop is a stop, not a park");
@@ -106,6 +109,10 @@ console.log("### only a run that reached its cap shows as done; a stop outranks 
   eq("clean cap → done", statusOf([...r(1, "SHIPPED"), ...r(2, "REJECTED"), ...r(3, "SHIPPED"), ...r(4, "SHIPPED"), ...r(5, "SHIPPED"), { type: "done", rounds: 5 }]), ["done", ""]);
   eq("a stop that autonomous P resolved (AGREED) and the run then reached its cap → done",
     statusOf([...r(1, "REJECTED"), ...r(2, "REJECTED"), { type: "stop", round: 2, reason: "value plateau" }, { type: "position", round: 2, verdict: "AGREED" }, ...r(3, "SHIPPED"), { type: "done", rounds: 3 }])[0], "done");
+  eq("a stop then an AGREED that changed nothing → not resumed (stopped even with a done, or parked with the park event)",
+    [statusOf([...r(1, "REJECTED"), { type: "stop", round: 1, reason: "value plateau" }, { type: "position", round: 1, verdict: "AGREED", changed: "no" }, { type: "done", rounds: 1 }])[0],
+     statusOf([...r(1, "REJECTED"), { type: "stop", round: 1, reason: "value plateau" }, { type: "position", round: 1, verdict: "AGREED", changed: "no" }, { type: "park", reason: "value plateau" }])[0]],
+    ["stopped", "parked"]);
   eq("a stop after an earlier AGREED still ends the run",
     statusOf([{ type: "position", round: 1, verdict: "AGREED" }, ...r(2, "NOOP"), { type: "stop", round: 2, reason: "usage limit: x" }, { type: "done", rounds: 2 }])[0], "stopped");
   const logDone = (tail) => parseLoopLog(`=== run-loop v3 START 2026-11-27 10:00:00 | N=2 model=sonnet branch=loop jev=off ===\n=== run-loop v3 DONE 2026-11-27 11:00:00${tail}. Shipped this run: ===\n`).filter((e) => e.type === "done").length;
@@ -123,6 +130,9 @@ console.log("### current activity and log parsing");
     .filter((e) => e.type === "audit_start").map((e) => [e.round, e.why]), [[3, "early: Jev traced the NOOP to the environment or adapter"]]);
   eq("a timed-out NOOP's reason is parsed from loop.log", parseLoopLog("  -> <no LOOP_RESULT emitted>\n     noop/no-result [consec=1/3] — timeout mid-fix: the validator had failed the slice\n")
     .filter((e) => e.type === "round_end").map((e) => [e.verdict, e.why]), [["NOOP", "timeout mid-fix: the validator had failed the slice"]]);
+  eq("loop.log: an AGREED the driver found changed nothing is marked changed=no; a re-aim is not",
+    parseLoopLog("    POSITION: AGREED — no change, stop\n    POSITION AGREED with no soft-field change in product/positioning.md / loop.config.env — not a re-aim; parking for a human\n    POSITION: AGREED\n    positioning re-aimed by strategist+critic (pending human review) — resuming from node C\n")
+      .filter((e) => e.type === "position").map((e) => e.changed ?? ""), ["no", ""]);
   eq("a plain NOOP line leaves no reason", parseLoopLog("  -> <no LOOP_RESULT emitted>\n     noop/no-result [consec=1/3]\n").filter((e) => e.type === "round_end").map((e) => e.why ?? ""), [""]);
   eq("a scheduled audit still parses, with no reason", parseLoopLog("  · state audit @ round 5 -> /x/audit-005.log\n").filter((e) => e.type === "audit_start").map((e) => [e.round, e.why]), [[5, ""]]);
   eq("after the re-validation the still-open round is current again", [currentActivity([...inRound, { type: "reval", round: 2 }], true)?.kind, currentActivity([...inRound, { type: "reval", round: 2 }], true)?.round], ["round", 2]);

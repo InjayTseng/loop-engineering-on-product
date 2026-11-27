@@ -40,6 +40,11 @@ On APPROVE: write `product/positioning.md` (bump `version`, `approved_by: human`
    change-log line quoting both agents' one-line reasons; mirror soft fields into `loop.config.env`.
 4. `POSITION: DISAGREE` → change nothing. Leave both outputs in the round log (the driver keeps it as
    `.loop/position-NNN.log`) for the human.
+5. The strategist proposed **no change** (`PROPOSAL: none`, e.g. every remaining stage waits on a
+   human) and the critic agreed → change nothing: no version bump, no change-log line. Final line
+   `POSITION: HOLD`. `AGREED` means a change was applied.
 
-Final line, verbatim: `POSITION: AGREED` or `POSITION: DISAGREE`. Never `APPROVED` — that word
-is reserved for a human.
+Final line, verbatim: `POSITION: AGREED`, `POSITION: HOLD` or `POSITION: DISAGREE`. Never `APPROVED` —
+that word is reserved for a human. The driver checks this mechanically: it resumes only when the
+soft fields of the positioning file (or their mirror in `loop.config.env`) actually changed, and
+parks on anything else, an `AGREED` that changed nothing included.
