@@ -55,7 +55,7 @@ framework_files() {
 # the gate bench and red-team eval: installed only with --with-bench. Nothing in the runtime uses them.
 is_bench() {
   case "$1" in
-    scripts/eval/bench.mjs|scripts/eval/bench/*|scripts/eval/redteam*|scripts/eval/test/bench.test.mjs|scripts/eval/test/redteam*) return 0 ;;
+    scripts/eval/bench*|scripts/eval/redteam*|scripts/eval/test/bench*|scripts/eval/test/redteam*) return 0 ;;
     scripts/eval/package.json|scripts/eval/package-lock.json) return 0 ;;   # jsdom, for the red-team only
   esac; return 1; }
 # --- your files: created on install when missing, never updated ---------------------------------------------
@@ -146,7 +146,7 @@ if [ "$cmd" != status ]; then
 fi
 echo "loop-kit $cmd → $DST @ framework $VERSION: $new new, $updated ${DRY}updated, $same unchanged, $fixedmode executable bits ${DRY}restored, $kept kept (see .kit-new)$([ "$FORCE" = 1 ] && echo ", $forced forced")"
 if [ "$cmd" = install ]; then
-  LB="$(sed -n 's/^LOOP_BRANCH="\{0,1\}\([^"]*\)"\{0,1\}.*/\1/p' "$DST/loop.config.env" 2>/dev/null | head -1)"
+  LB="$(sed -n "s/^LOOP_BRANCH=[\"']\{0,1\}\([^\"'[:space:]#]*\).*/\1/p" "$DST/loop.config.env" 2>/dev/null | head -1)"
   echo "next, in $DST:"
   echo "  1. git checkout -b ${LB:-loop}   (the loop branch; the loop never runs on DEPLOY_BRANCH)"
   echo "  2. fill in loop.config.env; if DEPLOY_BRANCH is not main, re-run scripts/install-hooks.sh"
@@ -154,7 +154,7 @@ if [ "$cmd" = install ]; then
   echo "  4. /position    (converges product/positioning.md)"
   echo "  5. /loop-once   (one round by hand: check the gates behave)"
   echo "  6. scripts/run-loop.sh 5   (a short headless run; then overnight)"
-  echo "  optional: (cd scripts/jev && npm ci) if you use Jev; docs/08-adopt.md has the details"
+  echo "  optional: (cd scripts/jev && npm ci) if you use Jev; $SRC/docs/08-adopt.md has the details"
 elif [ "$cmd" = update ]; then
   echo "next: (cd scripts/jev && npm ci) if you use Jev; then bash scripts/test-driver.sh"
 fi

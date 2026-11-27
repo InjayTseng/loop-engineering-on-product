@@ -80,7 +80,7 @@ check "without a lock, a differing file is never overwritten" 'grep -q "old driv
 check "an identical file is simply recorded" 'grep -q "  scripts/gate-log.sh$" "$C/.loop-kit.lock"'
 
 tree() { ( cd "$1" && find . -path ./.git -prune -o -type f -print | LC_ALL=C sort | while IFS= read -r f; do
-  printf '%s %s\n' "$(shasum "$f" | cut -c1-40)" "$(ls -l "$f" | cut -c1-10)"; done ); }   # content and mode of every file
+  printf '%s %s %s\n' "$(shasum "$f" | cut -c1-40)" "$(ls -l "$f" | cut -c1-10)" "$f"; done ); }   # path, content and mode of every file
 
 echo "### 7 status --force is refused and changes nothing"
 echo "# mine, for status" >> "$A/.claude/agents/validator.md"
@@ -103,7 +103,10 @@ check "a second install and an update add no duplicate" '[ "$(grep -cx ".loop/" 
 H="$T/gi2"; newrepo "$H"; printf '/.loop\n' > "$H/.gitignore"
 "$FW/scripts/loop-kit.sh" install "$H" >/dev/null 2>&1
 check "an equivalent existing entry (/.loop) counts; only the missing one is appended" '! grep -qx ".loop/" "$H/.gitignore" && grep -qx ".claude/settings.local.json" "$H/.gitignore"'
-check "update adds the entries to a repo installed before this existed" 'grep -qx ".loop/" "$A/.gitignore" && grep -qx ".claude/settings.local.json" "$A/.gitignore"'
+U="$T/gi-old"; newrepo "$U"; "$FW/scripts/loop-kit.sh" install "$U" >/dev/null 2>&1
+printf 'build/\n' > "$U/.gitignore"                                   # as a repo installed before this existed
+out=$("$FW/scripts/loop-kit.sh" update "$U" 2>&1)
+check "update adds the entries to a repo installed before this existed" 'grep -qx ".loop/" "$U/.gitignore" && grep -qx ".claude/settings.local.json" "$U/.gitignore" && grep -qx "build/" "$U/.gitignore" && echo "$out" | grep -q "+ .gitignore: .loop/ (added)" && echo "$out" | grep -q "+ .gitignore: .claude/settings.local.json (added)"'
 I="$T/gi3"; newrepo "$I"
 out=$("$FW/scripts/loop-kit.sh" status "$I" 2>&1)
 check "status reports the missing entries without writing .gitignore" 'echo "$out" | grep -q "+ .gitignore: .loop/ (would be added)" && [ ! -e "$I/.gitignore" ]'
@@ -115,6 +118,10 @@ check "label-outcomes, baseline and their test are installed" '[ -f "$L/scripts/
 check "the lock lists no bench file" '! grep -qE "  scripts/eval/(bench|redteam|test/bench|test/redteam|package)" "$L/.loop-kit.lock"'
 check "eval.test.mjs passes in the lean install" '( cd "$L" && node scripts/eval/test/eval.test.mjs >/dev/null 2>&1 )'
 check "the copied driver names no excluded file" '! grep -qE "bench|redteam" "$L/scripts/run-loop.sh"'
+K="$T/lb"; newrepo "$K"; printf 'LOOP_BRANCH=loop-v3   # unquoted, with a comment\n' > "$K/loop.config.env"
+outk=$("$FW/scripts/loop-kit.sh" install "$K" 2>&1)
+check "the loop branch in next steps is read without a trailing comment" 'echo "$outk" | grep -q "git checkout -b loop-v3   (the loop branch"'
+check "next steps point at the adopt guide in the framework checkout" 'echo "$out" | grep -q "$FW/docs/08-adopt.md"'
 check "next steps are printed in order" 'echo "$out" | tr "\n" " " | grep -q "git checkout -b loop .*loop.config.env.*install-hooks.sh .*/audit .*/position .*/loop-once .*scripts/run-loop.sh"'
 W="$T/bench"; newrepo "$W"; "$FW/scripts/loop-kit.sh" install "$W" --with-bench >/dev/null 2>&1
 check "--with-bench installs bench, red-team, their tests and package files" '[ -f "$W/scripts/eval/bench.mjs" ] && [ -d "$W/scripts/eval/bench/cases" ] && [ -f "$W/scripts/eval/redteam.mjs" ] && [ -x "$W/scripts/eval/redteam-tee.sh" ] && [ -f "$W/scripts/eval/test/bench.test.mjs" ] && [ -f "$W/scripts/eval/package.json" ]'
