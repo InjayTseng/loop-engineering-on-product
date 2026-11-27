@@ -85,7 +85,8 @@ export function parseLoopLog(text) {
     } else if ((m = l.match(/^=== PARKED: (.*?) — positioning needs a human/))) {
       ev.push({ type: "park", reason: m[1] });
     } else if ((m = l.match(/^=== run-loop \S+ DONE (\d{4}-\d\d-\d\d) (\d\d:\d\d:\d\d)/))) {
-      ev.push({ type: "done", ts: stamp(m[2]) });
+      // Since v3.2 the line says how the run ended; only a run that reached its cap is "done".
+      if (!/ · (stopped|parked): /.test(l)) ev.push({ type: "done", ts: stamp(m[2]) });
     }
   }
   return ev;
@@ -238,9 +239,14 @@ export function buildState(root, opts = {}) {
   const park = [...runEvents].reverse().find((e) => e.type === "park");
   const stop = [...runEvents].reverse().find((e) => e.type === "stop");
   const done = [...runEvents].reverse().find((e) => e.type === "done");
+  // A stop ends the run unless autonomous P agreed after it and the run went on. It outranks a `done`:
+  // drivers before v3.2 emitted `done` after every exit, a usage-limit or MAX_NOOP stop included.
+  const stopIdx = stop ? runEvents.lastIndexOf(stop) : -1;
+  const stopEnded = stopIdx >= 0 && !runEvents.slice(stopIdx + 1).some((e) => e.type === "position" && e.verdict === "AGREED");
   const status = running ? "running"
     : parkedFile ? "parked"
     : park ? "parked"
+    : stopEnded ? "stopped"
     : last?.type === "done" ? "done"
     : runEvents.length ? "stopped" : "idle";
 

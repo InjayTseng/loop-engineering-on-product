@@ -12,7 +12,7 @@ node scripts/dashboard/serve.mjs            # opens http://127.0.0.1:4400, refre
 
 | Section | Question it answers | Data source |
 |---|---|---|
-| Status pill + banner | Is it running? Has it stopped? Why? | `.loop/run.pid` (is the process alive), `.loop/state` (`WAITING_FOR_P`), `stop` / `park` / `done` events |
+| Status pill + banner | Is it running? Has it stopped? Why? "Done" means the run reached its round cap; a run that ended on a stop (usage limit, `MAX_NOOP`, a guard) or a park shows that instead, with its reason | `.loop/run.pid` (is the process alive), `.loop/state` (`WAITING_FOR_P`), `stop` / `park` / `done` events (the driver emits `done` only at the round cap; a `stop` outranks `done` unless autonomous P agreed after it and the run went on) |
 | Now | Which round, which step of C→R→F→S→D→B→V→Y, how long this step has taken; T / P / deep C light up while the driver runs them | `round_start` and `step`, `*_start` in `events.jsonl` |
 | History | Each round's result (✓ shipped / ✕ fully rejected / ! NOOP), how many ideas were rejected inside it, which rounds had gate events (T / A / J / P; red and yellow mean STOP / REDIRECT and the like) | `round_end`, `traj`, `audit`, `jev_same`, `position` |
 | Round N | Category, funnel, commit, a timeline of every step, the gates' original text, the round's PRP / brief / round log | the same, plus `git show --name-only <commit>` |

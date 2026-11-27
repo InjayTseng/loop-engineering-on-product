@@ -34,7 +34,7 @@ Fresh context every round: a broken round does not contaminate the next, context
 | Trajectory STOP | trajectory-monitor returns STOP | The loop is optimizing something other than the north star | P |
 | Structural failure | `MAX_NOOP` rounds in a row fail build/validate | The adapter or the product is broken — not a value problem | exit; fix the tooling |
 | Cap | `ROUNDS` or budget | One night's worth | exit |
-| Usage limit | the CLI's reply is only its limit notice ("You've hit your session limit · resets …") | Not a product or harness failure — **never counted as a NOOP** | `LIMIT_WAIT=off` (default): exit with `.loop/state` = `USAGE_LIMIT: …`; `LIMIT_WAIT=<s>`: wait and re-run the same call, up to `LIMIT_MAX_WAIT` |
+| Usage limit | the CLI's reply is only its limit notice ("You've hit your session limit · resets …") | Not a product or harness failure — **never counted as a NOOP** | `LIMIT_WAIT=off` (default): exit with `.loop/state` = `USAGE_LIMIT: …`; `LIMIT_WAIT=<s>` (60 or more): wait and re-run the same call, up to `LIMIT_MAX_WAIT` |
 
 **The v2 → v2.1 fix.** v2's plateau only fired on "2 fully REJECTED rounds in a row". In the 20-round web-v2 run the value gate rejected 17 ideas inside rounds (0–2 per round; retries always found one that passed), and a fully REJECTED round never happened — so the plateau never fired. v2.1 reads the rolling rejection rate from `rejects=N` instead. That is why every `LOOP_RESULT` line must carry `rejects=`, 0 included.
 
@@ -44,7 +44,9 @@ Fresh context every round: a broken round does not contaminate the next, context
 
 **RESET and REDIRECT are different instructions.** A round fully rejected by the value gate makes the next round a RESET: "not here — pick a different stage and category". A trajectory `REDIRECT` names where to go instead, so the driver passes the monitor's whole `TRAJ:` line into the next round's prompt as a REDIRECT ROUND. It steers one round; later rounds follow the gates again. (Found on a live run: the generic reset note let a round pick "something different" and skip the stage the monitor had named.)
 
-**Stop = hand to P, not "done".** A high rejection rate means the low-hanging fruit under this positioning is picked, not that there is nothing left to do. Autonomous mode lets two senior agents try another soft-field angle; if that fails, the loop waits for a human.
+**Stop = hand to P, not "done".** A high rejection rate means the low-hanging fruit under this positioning is picked, not that there is nothing left to do. Autonomous mode lets two senior agents try another soft-field angle; if that fails, the loop waits for a human. Only a run that reaches its round cap emits the `done` event; the final `DONE` log line is written on every exit and says how the run ended (`finished: round cap reached`, `stopped: …` or `parked: …`).
+
+**Numbers are checked before the first call.** Every numeric key (`ROUNDS`, `WINDOW`, `PLATEAU_*`, `MAX_*`, `TRAJ_EVERY`, `AUDIT_EVERY`, `ROUND_TIMEOUT`, `LIMIT_WAIT`, `LIMIT_MAX_WAIT`, `JEV_REJECT_P`, `GATE_EVIDENCE_CHARS`) must be a plain whole number at or above its minimum (`JEV_REJECT_P` a probability); otherwise the driver prints `REFUSE: <KEY> …` and exits. `LIMIT_WAIT` is `off` or at least 60: `LIMIT_WAIT=0` used to re-run the same call forever.
 
 ## Cadence
 

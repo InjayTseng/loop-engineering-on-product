@@ -85,6 +85,33 @@ console.log("### a usage-limit stop is a stop, not a park");
   rmSync(d, { recursive: true, force: true });
 }
 
+console.log("### only a run that reached its cap shows as done; a stop outranks done (v3.2 P0-5)");
+{
+  // Pre-v3.2 drivers emitted `done` after every exit; the events below keep that trailing `done`.
+  const statusOf = (events) => {
+    const d = tmp(); mkdirSync(join(d, ".loop"), { recursive: true });
+    writeFileSync(join(d, ".loop", "events.jsonl"), [{ type: "run_start", ts: "2026-11-27T10:00:00Z", n: 5 }, ...events].map((e) => JSON.stringify(e)).join("\n") + "\n");
+    const s = buildState(d, {}); rmSync(d, { recursive: true, force: true });
+    return [s.run.status, s.run.stopReason];
+  };
+  const r = (n, verdict) => [{ type: "round_start", round: n }, { type: "round_end", round: n, verdict, rejects: 0 }];
+  eq("LIMIT stop followed by done → stopped, with its reason",
+    statusOf([...r(1, "SHIPPED"), ...r(2, "LIMIT"), { type: "stop", round: 2, reason: "usage limit: You've hit your session limit" }, { type: "done", rounds: 2 }]),
+    ["stopped", "usage limit: You've hit your session limit"]);
+  eq("MAX_NOOP stop followed by done → stopped",
+    statusOf([...r(1, "NOOP"), ...r(2, "NOOP"), ...r(3, "NOOP"), { type: "stop", round: 3, reason: "3 consecutive build/validate failures (structural)" }, { type: "done", rounds: 3 }]),
+    ["stopped", "3 consecutive build/validate failures (structural)"]);
+  eq("MAX_NOOP stop with no done (v3.2 driver) → stopped",
+    statusOf([...r(1, "NOOP"), { type: "stop", round: 1, reason: "1 consecutive build/validate failures (structural)" }])[0], "stopped");
+  eq("clean cap → done", statusOf([...r(1, "SHIPPED"), ...r(2, "REJECTED"), ...r(3, "SHIPPED"), ...r(4, "SHIPPED"), ...r(5, "SHIPPED"), { type: "done", rounds: 5 }]), ["done", ""]);
+  eq("a stop that autonomous P resolved (AGREED) and the run then reached its cap → done",
+    statusOf([...r(1, "REJECTED"), ...r(2, "REJECTED"), { type: "stop", round: 2, reason: "value plateau" }, { type: "position", round: 2, verdict: "AGREED" }, ...r(3, "SHIPPED"), { type: "done", rounds: 3 }])[0], "done");
+  eq("a stop after an earlier AGREED still ends the run",
+    statusOf([{ type: "position", round: 1, verdict: "AGREED" }, ...r(2, "NOOP"), { type: "stop", round: 2, reason: "usage limit: x" }, { type: "done", rounds: 2 }])[0], "stopped");
+  const logDone = (tail) => parseLoopLog(`=== run-loop v3 START 2026-11-27 10:00:00 | N=2 model=sonnet branch=loop jev=off ===\n=== run-loop v3 DONE 2026-11-27 11:00:00${tail}. Shipped this run: ===\n`).filter((e) => e.type === "done").length;
+  eq("loop.log DONE line: cap → done; stopped / parked → no done; pre-v3.2 line → done", [logDone(" · finished: round cap reached (2/2)"), logDone(" · stopped: usage limit"), logDone(" · parked: value plateau"), logDone("")], [1, 0, 0, 1]);
+}
+
 console.log("### current activity and log parsing");
 {
   eq("open trajectory check → node T", currentActivity([{ type: "round_end", round: 5 }, { type: "traj_start", round: 5, why: "" }], true)?.node, "T");

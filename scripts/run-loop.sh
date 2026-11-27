@@ -66,8 +66,8 @@ ROUND_TIMEOUT="${ROUND_TIMEOUT:-1800}"
 # A usage/session limit is not a failure of the product or the harness: never count it as a NOOP.
 # LIMIT_WAIT=off stops the run with a USAGE_LIMIT reason; LIMIT_WAIT=<seconds> waits and runs the same call
 # again, until LIMIT_MAX_WAIT seconds of waiting in total.
+# A wait under 60s would only hammer the limit (and LIMIT_WAIT=0 never used up LIMIT_MAX_WAIT: v3.2 P0-2).
 LIMIT_WAIT="${LIMIT_WAIT:-off}"; LIMIT_MAX_WAIT="${LIMIT_MAX_WAIT:-28800}"
-case "$LIMIT_WAIT" in off|*[!0-9]*) [ "$LIMIT_WAIT" = off ] || { echo "REFUSE: LIMIT_WAIT must be off or a number of seconds (got '$LIMIT_WAIT')."; exit 1; } ;; esac
 # What a round may never change: its own judges, the harness, and the objective (node P owns positioning).
 # Only the loop's own files under scripts/ — the product this is copied into may keep its code there too.
 LOOP_SCRIPTS="scripts/run-loop.sh scripts/gate-log.sh scripts/loop-event.sh scripts/install-hooks.sh scripts/test-driver.sh scripts/adapters scripts/jev scripts/dashboard scripts/eval"
@@ -76,6 +76,23 @@ PROTECTED_PATHS="${PROTECTED_PATHS:-.claude/agents .claude/commands $LOOP_SPEC $
 GATE_VALUE_AGENT="${GATE_VALUE_AGENT:-value-critic}"; GATE_VALIDATOR_AGENT="${GATE_VALIDATOR_AGENT:-validator}"
 JEV_MODE="${JEV_MODE:-off}"; JEV_REJECT_P="${JEV_REJECT_P:-0.85}"; JEV_BIN="${JEV_BIN:-$ROOT/scripts/jev/jev.mjs}"
 export JEV_MODE JEV_REJECT_P   # the round agent's own Jev calls (spec Step 2b, validator 3b) inherit the mode
+
+# --- every number the driver (or its gate-log.sh) reads, checked once before any call (v3.2 P0-2) ---
+# A bad value would otherwise surface mid-run: an empty or 0 *_EVERY divides by zero, a non-number
+# breaks the [ -ge ] tests, a bad GATE_EVIDENCE_CHARS silently records no gates (every SHIPPED → NOOP).
+# Plain decimal integers only: no sign, no leading zero (bash reads 08 as bad octal), at most 9 digits.
+need_int() {  # $1 key (as named in the REFUSE line), $2 value, $3 minimum
+  case "$2" in ''|*[!0-9]*|0?*) ;; *) [ "${#2}" -le 9 ] && [ "$2" -ge "$3" ] && return 0 ;; esac
+  echo "REFUSE: $1 must be a whole number >= $3 (got '$2')."; exit 1; }
+need_int "ROUNDS (or the N argument)" "$N" 1
+need_int WINDOW "$WINDOW" 1; need_int PLATEAU_REJ "$PLATEAU_REJ" 1; need_int PLATEAU_SHIP "$PLATEAU_SHIP" 1
+need_int MAX_CONSEC_REJECTED "$MAX_CONSEC_REJECTED" 1; need_int MAX_NOOP "$MAX_NOOP" 1; need_int MAX_CONSEC_MAINT "$MAX_CONSEC_MAINT" 1
+need_int TRAJ_EVERY "$TRAJ_EVERY" 1; need_int AUDIT_EVERY "$AUDIT_EVERY" 1; need_int MAX_AUTO_POSITIONING "$MAX_AUTO_POSITIONING" 0
+need_int ROUND_TIMEOUT "$ROUND_TIMEOUT" 1; need_int LIMIT_MAX_WAIT "$LIMIT_MAX_WAIT" 0
+[ "$LIMIT_WAIT" = off ] || need_int "LIMIT_WAIT (or off)" "$LIMIT_WAIT" 60
+[ -z "${GATE_EVIDENCE_CHARS:-}" ] || need_int GATE_EVIDENCE_CHARS "$GATE_EVIDENCE_CHARS" 0
+printf '%s' "$JEV_REJECT_P" | grep -Eq '^(0?\.[0-9]+|0|1|1\.0+)$' \
+  || { echo "REFUSE: JEV_REJECT_P must be a probability from 0 to 1, e.g. 0.85 (got '$JEV_REJECT_P')."; exit 1; }
 LOGDIR="$ROOT/.loop"; mkdir -p "$LOGDIR"; echo $$ > "$LOGDIR/run.pid"
 CUR_PG=""
 trap '[ -n "$CUR_PG" ] && kill -TERM -- "-$CUR_PG" 2>/dev/null; pkill -P $$ 2>/dev/null; rm -f "$LOGDIR/run.pid"' EXIT
@@ -163,7 +180,11 @@ run_claude() {  # same arguments as run_claude_once; sets LIMIT_LINE when the ca
     say "     waiting ${LIMIT_WAIT}s, then running the same call again (waited ${limit_waited}s of ${LIMIT_MAX_WAIT}s so far)"
     sleep "$LIMIT_WAIT"; limit_waited=$((limit_waited + LIMIT_WAIT))
   done; }
+# How the run ended, for the final log line: set by every stop that ends the run. Empty after the loop =
+# it ran to its round cap, the only exit that emits `done` (a stop is not "done": v3.2 P0-5).
+END_HOW=""
 stop_for_limit() {  # $1 round
+  END_HOW="stopped: usage limit"
   echo "USAGE_LIMIT: $LIMIT_LINE" > "$LOGDIR/state"; emit stop "round#=$1" "reason=usage limit: $LIMIT_LINE"
   say "=== STOP: usage limit — $LIMIT_LINE. Not a product or harness failure; no NOOP counted. Run scripts/run-loop.sh again after the reset: an unfinished round resumes from the ledger's [IN_PROGRESS] (Step 0). ==="; }
 
@@ -291,7 +312,7 @@ revalidate() {   # $1 round → 0 when a fresh validator returns PASS
   record_gates "$rlog" reval "$1" "$R"; emit reval "round#=$1" "verdict=$(verdict "$rlog" VERDICT)" "line=$R"
   [ "$(verdict "$rlog" VERDICT)" = "PASS" ]; }
 
-park_for_human() { echo "WAITING_FOR_P: $1" > "$LOGDIR/state"; emit park "reason=$1"; say "=== PARKED: $1 — positioning needs a human (/position). State is in $LOGDIR/state. ==="; }
+park_for_human() { END_HOW="parked: $1"; echo "WAITING_FOR_P: $1" > "$LOGDIR/state"; emit park "reason=$1"; say "=== PARKED: $1 — positioning needs a human (/position). State is in $LOGDIR/state. ==="; }
 
 # --- the round's commits: pushed by the driver after its checks, or moved off the loop branch ---
 # A round that does not count must not leave its commits on $LOOP_BRANCH, or the next push would
@@ -482,7 +503,7 @@ EOF
         say "=== STOP: $MAX_NOOP consecutive $what — structural, not a value problem. $fix, then rerun. ==="
         emit round_end "round#=$i" "verdict=${V:-NOOP}" "rejects#=$rj" "why=$noop_why"
         emit stop "round#=$i" "reason=$MAX_NOOP consecutive $what (structural)"
-        break
+        END_HOW="stopped: $MAX_NOOP consecutive $what"; break
       fi
       # A failed push has nothing to do with the round's log; Jev would only read a clean round.
       [ "$V" != "PUSH_FAILED" ] && jev_noop_cause "$i" && early_audit=1 ;;
@@ -534,7 +555,7 @@ EOF
   fi
 done
 
-emit done "rounds#=$i"
-say "=== run-loop v3 DONE $(date '+%F %T'). Shipped this run: ==="
+if [ -z "$END_HOW" ]; then END_HOW="finished: round cap reached ($i/$N)"; emit done "rounds#=$i"; fi
+say "=== run-loop v3 DONE $(date '+%F %T') · $END_HOW. Shipped this run: ==="
 git log --oneline "$START"..HEAD | tee -a "$LOGDIR/loop.log"
 say "categories: ${CATS[*]:-none}"

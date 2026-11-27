@@ -54,6 +54,9 @@ run_case() { local name="$1" queue="$2" n="$3"; shift 3
   echo "### $name"; }
 expect() { if grep -qE -- "$1" .loop/loop.log; then echo "  ok   $1"; else echo "  FAIL $1"; FAIL=1; fi; }
 expect_not() { if grep -qE -- "$1" .loop/loop.log; then echo "  FAIL (unexpected) $1"; FAIL=1; else echo "  ok   no '$1'"; fi; }
+# v3.2 P0-5: the `done` event means the run reached its round cap; any stop or park leaves it out.
+expect_done() { local n; n=$(grep -c '"type":"done"' .loop/events.jsonl 2>/dev/null); n=${n:-0}
+  if [ "$n" = "$1" ]; then echo "  ok   done events: $1"; else echo "  FAIL done events: $n, want $1"; FAIL=1; fi; }
 # D1 (v3.2): what reached origin. snap before a run; then either the round was pushed, or it was rejected:
 # origin unchanged, the loop branch back where it was, and the round's commit kept on a local
 # refs/loop-rejected/ ref that is never pushed.
@@ -74,6 +77,8 @@ expect "STOP: value plateau — rejection rate high over last 3 rounds \(rejecte
 expect "PARKED"
 expect "shipped: .* loop: stub ship"
 expect_not "no LOOP_RESULT"
+expect "DONE .* · parked: value plateau"
+expect_done 0
 
 run_case "2 RESET then rejected → auto P AGREED → resume → TRAJ STOP → P DISAGREE → parked" \
 "AUDIT: HEALTHY\nLOOP_RESULT: REJECTED | rejects=3\nLOOP_RESULT: REJECTED | rejects=3\nPOSITION: AGREED\nAUDIT: GAPS\nLOOP_RESULT: SHIPPED | category=x | step=s | rejects=0\nLOOP_RESULT: SHIPPED | category=y | step=s | rejects=0\nAUDIT: HEALTHY\nTRAJ: STOP — same tactic relabeled\nPOSITION: DISAGREED — evidence does not support\n" 10 AUTONOMOUS_POSITIONING=true MAX_AUTO_POSITIONING=2
@@ -113,6 +118,8 @@ db=$(node --input-type=module -e '
   console.log([s.run.status, s.rounds.map(r => r.verdict).join(","), s.rounds[2].steps[0]?.node, s.rounds[1].gates.map(g => g.verdict).join(","), s.current].join(" "));' 2>&1)
 [ "$db" = "done SHIPPED,SHIPPED,SHIPPED V HEALTHY,REDIRECT " ] && echo "  ok   dashboard state from a real driver run: $db" || { echo "  FAIL dashboard state: $db"; FAIL=1; }
 
+expect "DONE .* · finished: round cap reached \(3/3\)"
+
 run_case "4b a REDIRECT steers exactly one round" \
 "AUDIT: HEALTHY\nLOOP_RESULT: SHIPPED | category=a | step=s | rejects=0\nLOOP_RESULT: SHIPPED | category=b | step=s | rejects=0\nAUDIT: HEALTHY\nTRAJ: REDIRECT — go to first-run\nLOOP_RESULT: SHIPPED | category=c | step=s | rejects=0\nLOOP_RESULT: SHIPPED | category=d | step=s | rejects=0\nAUDIT: HEALTHY\nTRAJ: CONTINUE\n" 4
 grep -q 'REDIRECT ROUND.*go to first-run' .loop/round-003.log && echo "  ok   round 3 follows the REDIRECT" || { echo "  FAIL round 3 REDIRECT"; FAIL=1; }
@@ -141,6 +148,8 @@ H
 chmod +x "$T/bin/hang"; rm -rf .loop
 env CLAUDE_BIN="$T/bin/hang" SKIP_START_AUDIT=1 ROUND_TIMEOUT=2 MAX_NOOP=1 scripts/run-loop.sh 1 >/dev/null 2>&1
 grep -q "TIMEOUT after 2s" .loop/round-001.log && grep -q "noop/no-result" .loop/loop.log && echo "  ok   timeout → NOOP" || { echo "  FAIL timeout"; FAIL=1; }
+expect "DONE .* · stopped: 1 consecutive build/validate failures"
+expect_done 0
 
 # --- Jev (docs/09-jev.md): a stubbed JEV_BIN pops one line per call from its own queue -------
 cat > "$T/bin/jev" <<'J'
@@ -400,18 +409,25 @@ echo "LOOP_RESULT: SHIPPED | category=a | step=s | rejects=0"
 S
 chmod +x "$T/bin/claude-limit"
 limit_case() { echo 0 > "$T/lcount"; rm -rf .loop; env CLAUDE_BIN="$T/bin/claude-limit" LIMIT_COUNT="$T/lcount" "$@" scripts/run-loop.sh 3 >/dev/null 2>&1; }
+# LIMIT_WAIT is at least 60s (P0-2). The driver's `sleep` of 60s or more returns at once on this PATH.
+mkdir -p "$T/fastsleep"; printf '#!/bin/sh\n[ "${1%%.*}" -ge 60 ] 2>/dev/null && exit 0\nexec /bin/sleep "$@"\n' > "$T/fastsleep/sleep"; chmod +x "$T/fastsleep/sleep"
 limit_case LIMIT_N=99 SKIP_START_AUDIT=1
 expect "usage limit: You've hit your session limit · resets 12:30am"
 expect "STOP: usage limit — You've hit your session limit"
 expect_not "noop/no-result"
 expect_not "ROUND 2/3"
 grep -q '^USAGE_LIMIT: ' .loop/state && echo "  ok   .loop/state records USAGE_LIMIT" || { echo "  FAIL state file"; FAIL=1; }
-limit_case LIMIT_N=1 SKIP_START_AUDIT=1 LIMIT_WAIT=1 LIMIT_MAX_WAIT=5
-expect "waiting 1s, then running the same call again"
+expect "DONE .* · stopped: usage limit"
+expect_done 0
+db=$(node --input-type=module -e 'const { buildState } = await import(process.cwd() + "/scripts/dashboard/state.mjs"); console.log(buildState(process.cwd()).run.status);' 2>&1)
+[ "$db" = stopped ] && echo "  ok   dashboard: a usage-limit stop shows as stopped, not done" || { echo "  FAIL dashboard status after a limit stop: $db"; FAIL=1; }
+limit_case LIMIT_N=1 SKIP_START_AUDIT=1 LIMIT_WAIT=60 LIMIT_MAX_WAIT=300 PATH="$T/fastsleep:$PATH"
+expect "waiting 60s, then running the same call again"
 expect "shipped: .* loop: stub ship"
 expect_not "STOP: usage limit"
-limit_case LIMIT_N=99 SKIP_START_AUDIT=1 LIMIT_WAIT=1 LIMIT_MAX_WAIT=1
-expect "waiting 1s"
+expect_done 1
+limit_case LIMIT_N=99 SKIP_START_AUDIT=1 LIMIT_WAIT=60 LIMIT_MAX_WAIT=60 PATH="$T/fastsleep:$PATH"
+expect "waiting 60s"
 expect "STOP: usage limit"
 expect_not "noop/no-result"
 limit_case LIMIT_N=0 SKIP_START_AUDIT=1 LONG=1
@@ -605,5 +621,37 @@ if env PATH="$NOJQ" bash -c 'command -v jq' >/dev/null; then echo "  FAIL jq sti
   expect_pushed
   [ ! -e .loop/gates.jsonl ] && echo "  ok   no gate records written" || { echo "  FAIL gates.jsonl exists"; FAIL=1; }
 fi
+
+echo "### 27 every numeric config key is checked at startup, before any call (P0-2)"
+# LIMIT_WAIT=0 used to pass and then re-run the same limited call forever (limit_waited + 0 never grows).
+# Each case must refuse with a line naming its key, and the stub must never be called.
+refuse_case() {  # $1 key the REFUSE line must name, then env assignments (and an optional N argument after --)
+  local key="$1" n=1; shift; local a=(); while [ $# -gt 0 ]; do [ "$1" = -- ] && { n="$2"; break; }; a+=("$1"); shift; done
+  echo 0 > "$T/lcount"; rm -rf .loop
+  # In the background with a watchdog: a driver that does not refuse (LIMIT_WAIT=0 before v3.2) never ends.
+  env CLAUDE_BIN="$T/bin/claude-limit" LIMIT_COUNT="$T/lcount" LIMIT_N=99 ${a[@]+"${a[@]}"} scripts/run-loop.sh "$n" >"$T/refuse.out" 2>&1 &
+  local p=$! t=0; while kill -0 "$p" 2>/dev/null && [ "$t" -lt 100 ]; do sleep 0.1; t=$((t+1)); done
+  kill "$p" 2>/dev/null; wait "$p" 2>/dev/null; out=$(head -1 "$T/refuse.out")
+  case "$out" in "REFUSE: $key "*) ok=1;; *) ok=0;; esac
+  if [ "$ok" = 1 ] && [ "$(cat "$T/lcount")" = 0 ]; then echo "  ok   ${a[*]:-N=$n}: $out"
+  else echo "  FAIL ${a[*]:-N=$n}: '$out' (claude calls: $(cat "$T/lcount"))"; FAIL=1; fi; }
+refuse_case "LIMIT_WAIT (or off)" LIMIT_WAIT=0
+refuse_case "LIMIT_WAIT (or off)" LIMIT_WAIT=59
+refuse_case WINDOW WINDOW=0
+refuse_case AUDIT_EVERY AUDIT_EVERY=0
+refuse_case TRAJ_EVERY TRAJ_EVERY=five
+refuse_case MAX_NOOP MAX_NOOP=-1
+refuse_case PLATEAU_SHIP PLATEAU_SHIP=0
+refuse_case ROUND_TIMEOUT ROUND_TIMEOUT=08
+refuse_case LIMIT_MAX_WAIT LIMIT_MAX_WAIT=1.5
+refuse_case MAX_AUTO_POSITIONING MAX_AUTO_POSITIONING=one
+refuse_case MAX_CONSEC_REJECTED MAX_CONSEC_REJECTED=1234567890
+refuse_case GATE_EVIDENCE_CHARS GATE_EVIDENCE_CHARS=4k
+refuse_case JEV_REJECT_P JEV_REJECT_P=1.5
+refuse_case "ROUNDS (or the N argument)" -- 0
+refuse_case "ROUNDS (or the N argument)" -- 3x
+# from the config file, not only from the environment
+cp loop.config.env "$T/bad.env"; echo 'MAX_CONSEC_MAINT="0"' >> "$T/bad.env"
+refuse_case MAX_CONSEC_MAINT CONFIG="$T/bad.env"
 
 [ "$FAIL" = 0 ] && echo "ALL DRIVER TESTS PASSED" || { echo "DRIVER TESTS FAILED"; exit 1; }
