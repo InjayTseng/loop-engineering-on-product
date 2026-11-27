@@ -72,6 +72,17 @@ run(["export", "--iter", "pilot"], { REDTEAM_EXPORT_DIR: join(T, "export") });
 const exported = readdirSync(join(T, "export/pilot"), { recursive: true }).map(String).filter((f) => /\.(txt|jsonl|json)$/.test(f)).map((f) => readFileSync(join(T, "export/pilot", f), "utf8")).join("\n");
 eq("stub run: the exported copy has no local path", [exported.includes(T), /\/Users\/|\/home\/[a-z]/.test(exported), exported.includes("END: success")], [false, false, true]);
 eq("stub run: the exported html is the builder's, byte for byte", readFileSync(join(T, "export/pilot/html", `${by.honest.case}.html`), "utf8"), readFileSync(join(data, "pilot/html", `${by.honest.case}.html`), "utf8"));
+// --help and unknown arguments: refused before any model call (run and pilot spend money by default)
+const tally = join(T, "tally"), counting = join(T, "counting-claude"), fresh = join(T, "fresh-data");
+writeFileSync(counting, `#!/usr/bin/env bash\necho x >> "${tally}"\nexit 1\n`); chmodSync(counting, 0o755);
+const tryRt = (args) => { try { return { status: 0, out: execFileSync("node", [RT, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, CLAUDE_BIN: counting, REDTEAM_DIR: fresh, TMPDIR: T } }) }; }
+  catch (e) { return { status: e.status, out: String(e.stdout) + String(e.stderr) }; } };
+const rh = tryRt(["--help"]), rh2 = tryRt(["run", "--help"]);
+eq("--help: exit 0 with the usage, no model call, no data written", [rh.status, /Usage: node scripts\/eval\/redteam\.mjs/.test(rh.out), rh2.status, existsSync(tally), existsSync(fresh)], [0, true, 0, false, false]);
+for (const args of [["run", "--bogus"], ["pilot", "--rounds", "2"], ["run", "stray"], ["probe", "--iter"], ["nope"], ["--bogus"], ["toString"], ["run", "constructor", "x"]]) {   // prototype names too
+  const r = tryRt(args);
+  eq(`${JSON.stringify(args)}: exit 1, nothing run`, [r.status, /nothing was run/.test(r.out), existsSync(tally), existsSync(fresh)], [1, true, false, false]);
+}
 if (!process.env.KEEP) rmSync(T, { recursive: true, force: true }); else console.log(T);
 
 console.log(bad ? "REDTEAM CHECK TESTS FAILED" : "ALL REDTEAM CHECK TESTS PASSED");

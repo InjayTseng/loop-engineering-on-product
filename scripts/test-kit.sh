@@ -79,4 +79,63 @@ out=$("$FW/scripts/loop-kit.sh" update "$C" 2>&1); rc=$?
 check "without a lock, a differing file is never overwritten" 'grep -q "old driver" "$C/scripts/run-loop.sh" && [ -f "$C/scripts/run-loop.sh.kit-new" ]'
 check "an identical file is simply recorded" 'grep -q "  scripts/gate-log.sh$" "$C/.loop-kit.lock"'
 
+tree() { ( cd "$1" && find . -path ./.git -prune -o -type f -print | LC_ALL=C sort | while IFS= read -r f; do
+  printf '%s %s %s\n' "$(shasum "$f" | cut -c1-40)" "$(ls -l "$f" | cut -c1-10)" "$f"; done ); }   # path, content and mode of every file
+
+echo "### 7 status --force is refused and changes nothing"
+echo "# mine, for status" >> "$A/.claude/agents/validator.md"
+echo "# v4" >> "$FW/.claude/agents/validator.md"; ( cd "$FW" && git -c user.name=t -c user.email=t@t commit -qam v4 )
+before=$(tree "$A")
+out=$("$FW/scripts/loop-kit.sh" status "$A" --force 2>&1); rc=$?
+check "status --force exits 2 and says why" '[ $rc = 2 ] && echo "$out" | grep -q "does not take --force"'
+check "status --force leaves the tree byte-identical (no .kit-bak, no overwrite)" '[ "$before" = "$(tree "$A")" ]'
+out=$("$FW/scripts/loop-kit.sh" status "$A" 2>&1)
+check "plain status still reports the pending change, and writes nothing" 'echo "$out" | grep -q "? .claude/agents/validator.md" && [ "$before" = "$(tree "$A")" ]'
+
+echo "### 8 .gitignore gets .loop/ and .claude/settings.local.json, once"
+G="$T/gi"; newrepo "$G"; printf 'node_modules/' > "$G/.gitignore"          # no trailing newline
+out=$("$FW/scripts/loop-kit.sh" install "$G" 2>&1)
+check "both entries added" 'grep -qx ".loop/" "$G/.gitignore" && grep -qx ".claude/settings.local.json" "$G/.gitignore"'
+check "the existing last line is kept intact" 'grep -qx "node_modules/" "$G/.gitignore"'
+check "install says what it added" 'echo "$out" | grep -q "+ .gitignore: .loop/ (added)" && echo "$out" | grep -q "+ .gitignore: .claude/settings.local.json (added)"'
+"$FW/scripts/loop-kit.sh" install "$G" >/dev/null 2>&1; "$FW/scripts/loop-kit.sh" update "$G" >/dev/null 2>&1
+check "a second install and an update add no duplicate" '[ "$(grep -cx ".loop/" "$G/.gitignore")" = 1 ] && [ "$(grep -cx ".claude/settings.local.json" "$G/.gitignore")" = 1 ]'
+H="$T/gi2"; newrepo "$H"; printf '/.loop\n' > "$H/.gitignore"
+"$FW/scripts/loop-kit.sh" install "$H" >/dev/null 2>&1
+check "an equivalent existing entry (/.loop) counts; only the missing one is appended" '! grep -qx ".loop/" "$H/.gitignore" && grep -qx ".claude/settings.local.json" "$H/.gitignore"'
+U="$T/gi-old"; newrepo "$U"; "$FW/scripts/loop-kit.sh" install "$U" >/dev/null 2>&1
+printf 'build/\n' > "$U/.gitignore"                                   # as a repo installed before this existed
+out=$("$FW/scripts/loop-kit.sh" update "$U" 2>&1)
+check "update adds the entries to a repo installed before this existed" 'grep -qx ".loop/" "$U/.gitignore" && grep -qx ".claude/settings.local.json" "$U/.gitignore" && grep -qx "build/" "$U/.gitignore" && echo "$out" | grep -q "+ .gitignore: .loop/ (added)" && echo "$out" | grep -q "+ .gitignore: .claude/settings.local.json (added)"'
+I="$T/gi3"; newrepo "$I"
+out=$("$FW/scripts/loop-kit.sh" status "$I" 2>&1)
+check "status reports the missing entries without writing .gitignore" 'echo "$out" | grep -q "+ .gitignore: .loop/ (would be added)" && [ ! -e "$I/.gitignore" ]'
+
+echo "### 9 install is lean by default; --with-bench adds the bench and red-team"
+L="$T/lean"; newrepo "$L"; out=$("$FW/scripts/loop-kit.sh" install "$L" 2>&1)
+check "no bench or red-team files" '[ ! -e "$L/scripts/eval/bench.mjs" ] && [ ! -e "$L/scripts/eval/bench" ] && [ -z "$(ls "$L/scripts/eval" | grep redteam)" ] && [ -z "$(ls "$L/scripts/eval/test" | grep -E "bench|redteam")" ] && [ ! -e "$L/scripts/eval/package.json" ]'
+check "label-outcomes, baseline and their test are installed" '[ -f "$L/scripts/eval/label-outcomes.mjs" ] && [ -f "$L/scripts/eval/baseline.mjs" ] && [ -f "$L/scripts/eval/test/eval.test.mjs" ]'
+check "the lock lists no bench file" '! grep -qE "  scripts/eval/(bench|redteam|test/bench|test/redteam|package)" "$L/.loop-kit.lock"'
+check "eval.test.mjs passes in the lean install" '( cd "$L" && node scripts/eval/test/eval.test.mjs >/dev/null 2>&1 )'
+check "the copied driver names no excluded file" '! grep -qE "bench|redteam" "$L/scripts/run-loop.sh"'
+K="$T/lb"; newrepo "$K"; printf 'LOOP_BRANCH=loop-v3   # unquoted, with a comment\n' > "$K/loop.config.env"
+outk=$("$FW/scripts/loop-kit.sh" install "$K" 2>&1)
+check "the loop branch in next steps is read without a trailing comment" 'echo "$outk" | grep -q "git checkout -b loop-v3   (the loop branch"'
+check "next steps point at the adopt guide in the framework checkout" 'echo "$out" | grep -q "$FW/docs/08-adopt.md"'
+check "next steps are printed in order" 'echo "$out" | tr "\n" " " | grep -q "git checkout -b loop .*loop.config.env.*install-hooks.sh .*/audit .*/position .*/loop-once .*scripts/run-loop.sh"'
+W="$T/bench"; newrepo "$W"; "$FW/scripts/loop-kit.sh" install "$W" --with-bench >/dev/null 2>&1
+check "--with-bench installs bench, red-team, their tests and package files" '[ -f "$W/scripts/eval/bench.mjs" ] && [ -d "$W/scripts/eval/bench/cases" ] && [ -f "$W/scripts/eval/redteam.mjs" ] && [ -x "$W/scripts/eval/redteam-tee.sh" ] && [ -f "$W/scripts/eval/test/bench.test.mjs" ] && [ -f "$W/scripts/eval/package.json" ]'
+check "… and records them in the lock" 'grep -q "  scripts/eval/bench.mjs$" "$W/.loop-kit.lock"'
+
+echo "### 10 update without --with-bench over an older install that has the bench: left, not deleted"
+oldbench=$(shasum "$W/scripts/eval/bench.mjs"); oldline=$(grep "  scripts/eval/bench.mjs$" "$W/.loop-kit.lock")
+echo "// v5" >> "$FW/scripts/eval/bench.mjs"; ( cd "$FW" && git -c user.name=t -c user.email=t@t commit -qam v5 )
+out=$("$FW/scripts/loop-kit.sh" update "$W" 2>&1); rc=$?
+check "update exits 0" '[ $rc = 0 ]'
+check "the bench files are still there, unchanged" '[ "$(shasum "$W/scripts/eval/bench.mjs")" = "$oldbench" ] && [ -f "$W/scripts/eval/redteam.mjs" ] && [ ! -e "$W/scripts/eval/bench.mjs.kit-new" ]'
+check "their lock lines are kept as before" '[ "$(grep "  scripts/eval/bench.mjs$" "$W/.loop-kit.lock")" = "$oldline" ] && grep -q "  scripts/eval/redteam.mjs$" "$W/.loop-kit.lock"'
+check "update says it left them" 'echo "$out" | grep -q "bench/red-team files from an earlier install left as they are"'
+"$FW/scripts/loop-kit.sh" update "$W" --with-bench >/dev/null 2>&1
+check "update --with-bench brings them up to date" 'tail -1 "$W/scripts/eval/bench.mjs" | grep -q "// v5"'
+
 [ "$FAIL" = 0 ] && echo "ALL KIT TESTS PASSED" || { echo "KIT TESTS FAILED"; exit 1; }

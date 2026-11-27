@@ -31,3 +31,29 @@ jobs:
         run: npm ci && npm test
       - name: eval (seeded gate bench, stub model and mock Jev; after jev installs jev-use)
         run: node scripts/eval/test/bench.test.mjs
+      - name: red-team eval (scoring; ground-truth checks and the runner with a stub model; jsdom)
+        working-directory: scripts/eval
+        run: npm ci && node test/redteam.test.mjs && node test/redteam-checks.test.mjs
+
+  # Lesson 10 (docs/06-lessons.md) was a bash 3.2 bug that Linux bash 5 could not show. macOS ships bash 3.2 as
+  # /bin/bash; the runner image also has a newer bash first on PATH, and the driver and kit start their scripts
+  # through `#!/usr/bin/env bash`, so /bin/bash is put first on PATH too, and checked.
+  bash32:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: use /bin/bash (3.2) for every bash in the tests
+        run: |
+          mkdir -p "$RUNNER_TEMP/bash32" && ln -sf /bin/bash "$RUNNER_TEMP/bash32/bash"
+          echo "$RUNNER_TEMP/bash32" >> "$GITHUB_PATH"
+      - name: check the bash version
+        run: |
+          bash --version | head -1
+          bash -c '[ "${BASH_VERSINFO[0]}" = 3 ]' && /bin/bash -c '[ "${BASH_VERSINFO[0]}" = 3 ]'
+      - name: driver (stubbed claude) under bash 3.2
+        run: /bin/bash scripts/test-driver.sh
+      - name: loop-kit (install / update) under bash 3.2
+        run: /bin/bash scripts/test-kit.sh
