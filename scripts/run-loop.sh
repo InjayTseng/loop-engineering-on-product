@@ -254,16 +254,22 @@ run_audit() {   # $1 = round number for the log name, $2 = why (optional)
 auto_pos=0
 # What "positioning changed" means, mechanically: the content of $POSITIONING without its front
 # matter (version / approved_by / pending_human_review) and without its "## Change log" section,
-# plus the lines of $CONFIG that mirror soft fields (NORTH_STAR / FUNNEL / CATEGORIES, as
-# .claude/commands/position.md mirrors them). A version bump, a change-log line, or a comment or
-# other setting in $CONFIG is not a re-aim; any other byte that differs is a change.
+# plus the VALUES of the keys $CONFIG mirrors soft fields into (NORTH_STAR / FUNNEL / CATEGORIES, as
+# .claude/commands/position.md mirrors them), read by sourcing $CONFIG in a subshell the way the
+# driver itself reads it at startup — so a multi-line value counts by its value, and a comment or
+# another setting does not count. (Sourcing an agent-edited file runs nothing the agent could not
+# already run: it has a shell in this repo, and the next run sources the file anyway.)
+# A version bump, a change-log line, a comment or another setting is not a re-aim; any other
+# difference is a change.
 positioning_hash() {
   { awk 'NR==1 && /^---[[:space:]]*$/ { fm=1; next }
          fm { if (/^---[[:space:]]*$/) fm=0; next }
          /^##[[:space:]]+[Cc]hange[ -]?[Ll]og/ { cl=1; next }
          cl && /^##?[[:space:]]/ { cl=0 }
          !cl' "$POSITIONING" 2>/dev/null
-    echo "--- $CONFIG"; grep -E '^[[:space:]]*(export[[:space:]]+)?(NORTH_STAR|FUNNEL|CATEGORIES)=' "$CONFIG" 2>/dev/null; } | cksum; }
+    echo "--- $CONFIG"
+    ( unset NORTH_STAR FUNNEL CATEGORIES; set +u; . "$CONFIG" >/dev/null 2>&1 </dev/null
+      printf '%s=%s:%s\n' NORTH_STAR "${#NORTH_STAR}" "$NORTH_STAR" FUNNEL "${#FUNNEL}" "$FUNNEL" CATEGORIES "${#CATEGORIES}" "$CATEGORIES" ); } | cksum; }
 pos_park_note=""
 run_autonomous_positioning() {   # returns 0 if positioning changed (continue), 1 otherwise (park)
   local plog="$LOGDIR/position-$(pad "$1").log" before after changed=no V

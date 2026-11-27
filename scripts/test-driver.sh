@@ -46,13 +46,17 @@ case "$line" in *SHIPPED*) "$(dirname "$0")/emit-gates"; echo "x" >> shipped.txt
 # An autonomous-positioning AGREED applies the proposal, as .claude/commands/position.md says. STUB_POS_EDIT picks
 # what it touches: soft (default; a soft field), config (only the mirror in loop.config.env), log (only the version
 # bump + change-log line: bookkeeping, no re-aim), unrelated (a comment and a non-mirrored key in loop.config.env:
-# no re-aim either) or none (the run-B case: AGREED on "no change").
+# no re-aim either), inline (only the comment at the end of a mirrored line: no re-aim), contline (the second line
+# of a multi-line NORTH_STAR: a re-aim) or none (the run-B case: AGREED on "no change"). inline and contline need
+# the mirrored lines that mirror_setup appends to the test config first.
 case "$*" in *"autonomous mode of .claude/commands/position.md"*) case "$line" in *"POSITION: AGREED"*)
   case "${STUB_POS_EDIT:-soft}" in
     soft)   sed -i.bak 's/^- Next stage to push:.*/& (stub re-aim)/' product/positioning.md ;;
     config) echo 'CATEGORIES="stub re-aim"' >> loop.config.env ;;
     log)    sed -i.bak 's/^version: .*/version: 99/' product/positioning.md; echo "- stub: agents agreed, no change" >> product/positioning.md ;;
     unrelated) printf '# stub: agents agreed, no change\nPRODUCT="stub"\n' >> loop.config.env ;;
+    inline)    sed -i.bak 's/# ordered stages$/# ordered stages, reworded by the stub/' loop.config.env; rm -f loop.config.env.bak ;;
+    contline)  sed -i.bak 's/^activation"$/retention"/' loop.config.env; rm -f loop.config.env.bak ;;
   esac; rm -f product/positioning.md.bak ;; esac ;; esac
 echo "$line"
 STUB
@@ -106,7 +110,10 @@ git checkout -q HEAD -- product/positioning.md loop.config.env
 # v3.2 A3 (examples/ios-v3-stops run B): an AGREED that changes no soft field is the two agents agreeing to stop.
 # The driver parks; it does not log a re-aim, run a state audit or start the next round. HOLD (the explicit
 # token for that outcome, .claude/commands/position.md) parks the same way.
-for pe in none log unrelated hold; do
+# Mirrored keys as an adopter may write them: an inline comment, and a value that spans two lines.
+mirror_setup() { printf 'FUNNEL="landing,activation"   # ordered stages\nNORTH_STAR="signup,\nactivation"\n' >> loop.config.env; }
+for pe in none log unrelated inline hold; do
+  [ "$pe" = inline ] && mirror_setup
   pl="POSITION: AGREED — no change: stop and wait for the human"; [ "$pe" = hold ] && pl="POSITION: HOLD — agents agree a human is needed"
   run_case "2a P $pl (stub edit: $pe) → parked, next round never runs" \
 "AUDIT: HEALTHY\nLOOP_RESULT: REJECTED | rejects=3\nLOOP_RESULT: REJECTED | rejects=3\n$pl\nAUDIT: GAPS\nLOOP_RESULT: SHIPPED | category=x | step=s | rejects=0\n" 4 AUTONOMOUS_POSITIONING=true STUB_POS_EDIT=$pe
@@ -119,11 +126,22 @@ for pe in none log unrelated hold; do
   grep -q '^WAITING_FOR_P: value plateau' .loop/state && echo "  ok   .loop/state: WAITING_FOR_P" || { echo "  FAIL .loop/state: $(cat .loop/state 2>/dev/null)"; FAIL=1; }
   grep -q '"type":"position".*"changed":"no"' .loop/events.jsonl && echo "  ok   position event: changed=no" || { echo "  FAIL position event changed=no"; FAIL=1; }
   expect_done 0
+  if [ "$pe" = inline ]; then grep -q 'reworded by the stub$' loop.config.env && echo "  ok   stub changed only the inline comment" || { echo "  FAIL stub did not edit the inline comment"; FAIL=1; }; fi
   git checkout -q HEAD -- product/positioning.md loop.config.env
 done
 # A re-aim that only shows in the mirrored keys of loop.config.env is still a change → resume.
 run_case "2b P AGREED, soft fields changed only in loop.config.env → resumes" \
 "AUDIT: HEALTHY\nLOOP_RESULT: REJECTED | rejects=3\nLOOP_RESULT: REJECTED | rejects=3\nPOSITION: AGREED\nAUDIT: GAPS\nLOOP_RESULT: SHIPPED | category=x | step=s | rejects=0\n" 3 AUTONOMOUS_POSITIONING=true STUB_POS_EDIT=config
+expect "positioning re-aimed"
+expect "ROUND 3/3"
+expect_not "PARKED"
+expect_done 1
+git checkout -q HEAD -- product/positioning.md loop.config.env
+# The mirror is compared by value: a change on the continuation line of a multi-line NORTH_STAR is a re-aim.
+mirror_setup
+run_case "2c P AGREED, only the second line of a multi-line NORTH_STAR changed → resumes" \
+"AUDIT: HEALTHY\nLOOP_RESULT: REJECTED | rejects=3\nLOOP_RESULT: REJECTED | rejects=3\nPOSITION: AGREED\nAUDIT: GAPS\nLOOP_RESULT: SHIPPED | category=x | step=s | rejects=0\n" 3 AUTONOMOUS_POSITIONING=true STUB_POS_EDIT=contline
+grep -q '^retention"$' loop.config.env && echo "  ok   stub changed the continuation line" || { echo "  FAIL stub did not edit the continuation line"; FAIL=1; }
 expect "positioning re-aimed"
 expect "ROUND 3/3"
 expect_not "PARKED"
