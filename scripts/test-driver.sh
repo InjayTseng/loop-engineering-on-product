@@ -2,7 +2,9 @@
 # test-driver.sh — deterministic tests for scripts/run-loop.sh using a stubbed `claude`.
 # The stub pops one line per call from a queue file, so each scenario scripts exactly what every
 # node "returns" (AUDIT / LOOP_RESULT / TRAJ / POSITION lines) and we ASSERT what the driver does.
-# Runs in a throwaway copy of this repo. The stub also commits a file on SHIPPED so HEAD moves.
+# Runs in a throwaway copy of this repo. The stub also commits a file on SHIPPED so HEAD moves, and
+# prints the gate hand-backs a real round leaves (value-critic ACCEPT, validator PASS) in stream-json form.
+# A bare repo stands in for `origin`: since v3.2 the DRIVER pushes the loop branch, only after its checks.
 # Usage: bash scripts/test-driver.sh        (exit 0 = all scenarios pass)
 set -u
 for bin in git node; do
@@ -23,25 +25,48 @@ JEV_MODE="off"
 CFG
 eval "$(grep -m1 '^OVERRIDABLE=' "$SRC/scripts/run-loop.sh")"
 for v in $OVERRIDABLE CONFIG CLAUDE_BIN JEV_BIN GATES JEV_TRIGGER_CONF GATE_EVIDENCE_CHARS SKIP_START_AUDIT ALLOW_NO_HOOK LOOP_RUN_ID LOOP_ROUND LOOP_EVENTS; do unset "$v"; done
+git init -q --bare "$T/origin.git"
 ( cd "$T/repo" && git init -q && git symbolic-ref HEAD refs/heads/main && git add -A \
-  && git -c user.name=t -c user.email=t@t commit -qm init && git checkout -q -b loop && scripts/install-hooks.sh >/dev/null )
+  && git -c user.name=t -c user.email=t@t commit -qm init && git checkout -q -b loop \
+  && git remote add origin "$T/origin.git" && git push -q origin main loop 2>/dev/null && scripts/install-hooks.sh >/dev/null )
+# The gate hand-backs of a clean round, as the CLI's stream-json prints them (see scenario 11 for the full shape).
+cat > "$T/bin/emit-gates" <<'G'
+#!/usr/bin/env bash
+for g in ${1:-value-critic:ACCEPT validator:PASS}; do a=${g%%:*}; v=${g#*:}; k=VALUE; case "$a" in *validator) k=VERDICT;; esac
+  printf '{"type":"user","tool_use_result":{"status":"completed","prompt":"p","agentType":"%s","content":[{"type":"text","text":"%s: %s"}]}}\n' "$a" "$k" "$v"
+done
+G
+chmod +x "$T/bin/emit-gates"
 cat > "$T/bin/claude" <<'STUB'
 #!/usr/bin/env bash
 Q="${STUB_QUEUE:?}"; line=$(head -1 "$Q"); tail -n +2 "$Q" > "$Q.tmp" && mv "$Q.tmp" "$Q"
 echo "stub call: $*" | head -c 900; echo
 case "$*" in *"Execute exactly ONE iteration"*) scripts/loop-event.sh step v 'stub "quoted" note \ back';; esac
-case "$line" in *SHIPPED*) echo "x" >> shipped.txt; git add shipped.txt; git -c user.name=t -c user.email=t@t commit -qm "loop: stub ship";; esac
+case "$line" in *SHIPPED*) "$(dirname "$0")/emit-gates"; echo "x" >> shipped.txt; git add shipped.txt; git -c user.name=t -c user.email=t@t commit -qm "loop: stub ship";; esac
 echo "$line"
 STUB
 chmod +x "$T/bin/claude"
 cd "$T/repo"
 FAIL=0
 run_case() { local name="$1" queue="$2" n="$3"; shift 3
-  printf '%b' "$queue" > "$T/q.txt"; rm -rf .loop
+  printf '%b' "$queue" > "$T/q.txt"; rm -rf .loop; snap
   env STUB_QUEUE="$T/q.txt" CLAUDE_BIN="$T/bin/claude" WINDOW=3 TRAJ_EVERY=2 AUDIT_EVERY=2 ROUND_TIMEOUT=20 "$@" scripts/run-loop.sh "$n" >/dev/null 2>&1
   echo "### $name"; }
 expect() { if grep -qE -- "$1" .loop/loop.log; then echo "  ok   $1"; else echo "  FAIL $1"; FAIL=1; fi; }
 expect_not() { if grep -qE -- "$1" .loop/loop.log; then echo "  FAIL (unexpected) $1"; FAIL=1; else echo "  ok   no '$1'"; fi; }
+# D1 (v3.2): what reached origin. snap before a run; then either the round was pushed, or it was rejected:
+# origin unchanged, the loop branch back where it was, and the round's commit kept on a local
+# refs/loop-rejected/ ref that is never pushed.
+o_loop() { git --git-dir="$T/origin.git" rev-parse -q --verify refs/heads/loop; }
+snap() { o0=$(o_loop); h0=$(git rev-parse HEAD); }
+expect_pushed() {
+  if [ "$(o_loop)" = "$(git rev-parse HEAD)" ] && [ "$(git rev-parse HEAD)" != "$h0" ]; then echo "  ok   pushed: origin/loop = HEAD"
+  else echo "  FAIL not pushed (origin/loop=$(o_loop) HEAD=$(git rev-parse HEAD) before=$h0)"; FAIL=1; fi; }
+expect_rejected() { local ref; ref=$(grep -oE 'refs/loop-rejected/[^ ]+' .loop/loop.log | tail -1)
+  if [ "$(o_loop)" = "$o0" ] && [ "$(git rev-parse HEAD)" = "$h0" ] && [ -n "$ref" ] \
+     && [ "$(git rev-parse "$ref^" 2>/dev/null)" = "$h0" ] && [ -z "$(git ls-remote "$T/origin.git" 'refs/loop-rejected/*')" ]; then
+    echo "  ok   rejected: origin/loop unchanged, loop back at its pre-round HEAD, commit kept on $ref"
+  else echo "  FAIL rejected round (origin/loop=$(o_loop) was $o0; HEAD=$(git rev-parse HEAD) was $h0; ref=${ref:-none})"; FAIL=1; fi; }
 
 run_case "1 rejection-rate plateau fires at round 3 (window 3) → parked" \
 "AUDIT: HEALTHY\nLOOP_RESULT: SHIPPED | category=a | step=s | rejects=2\n\`LOOP_RESULT: SHIPPED | category=b | step=s | rejects=2\`\nAUDIT: HEALTHY\nTRAJ: CONTINUE\n  LOOP_RESULT: SHIPPED | category=c | step=s | rejects=2\n" 10
@@ -69,6 +94,8 @@ grep -q 'MAINTENANCE ROUND' .loop/round-001.log && echo "  ok   maintenance note
 run_case "4 healthy rounds; TRAJ REDIRECT → next round is told where to go; recent categories fed forward" \
 "AUDIT: HEALTHY\nLOOP_RESULT: SHIPPED | category=a | step=s | rejects=0\nLOOP_RESULT: SHIPPED | category=b | step=s | rejects=1\nAUDIT: HEALTHY\nTRAJ: REDIRECT — go to first-run: two rounds ignored it\nLOOP_RESULT: SHIPPED | category=c | step=s | rejects=0\n" 3
 expect_not "STOP"
+expect_pushed
+expect "pushed origin loop at "
 grep -q 'REDIRECT ROUND.*TRAJ: REDIRECT — go to first-run: two rounds ignored it' .loop/round-003.log && echo "  ok   round 3 prompt carries the monitor's REDIRECT line" || { echo "  FAIL REDIRECT note"; FAIL=1; }
 grep -q 'RESET ROUND' .loop/round-003.log && { echo "  FAIL a REDIRECT round was given the generic 'pick something different' note"; FAIL=1; } || echo "  ok   no generic RESET note on a REDIRECT round"
 grep -q 'Recently shipped categories (prefer a DIFFERENT one): a b' .loop/round-003.log && echo "  ok   recent categories = 'a b'" || { echo "  FAIL recent categories"; FAIL=1; }
@@ -122,13 +149,14 @@ echo "$*" >> "${JEV_CALLS:?}"; Q="${JEV_QUEUE:?}"; line=$(head -1 "$Q"); tail -n
 echo "$line"
 J
 chmod +x "$T/bin/jev"
+# Each clean ship (validator PASS recorded) asks Jev claim-evidence first, then same-tactic: one queue line each.
 jev_case() { local name="$1" queue="$2" jq="$3" n="$4"; shift 4
   printf '%b' "$jq" > "$T/jq.txt"; : > "$T/jcalls.txt"
   run_case "$name" "$queue" "$n" JEV_BIN="$T/bin/jev" JEV_QUEUE="$T/jq.txt" JEV_CALLS="$T/jcalls.txt" "$@"; }
 
 jev_case "8 JEV prefilter: SAME after a ship → early trajectory check → REDIRECT → next round RESET" \
 "AUDIT: HEALTHY\nLOOP_RESULT: SHIPPED | category=a | step=s | rejects=0\nTRAJ: REDIRECT — same nudge again\nLOOP_RESULT: SHIPPED | category=b | step=s | rejects=0\nAUDIT: HEALTHY\nTRAJ: CONTINUE\n" \
-"\`JEV: SAME — p=0.93; run the trajectory-monitor now\`\nJEV: DISTINCT — p=0.10\n" 2 JEV_MODE=prefilter
+"JEV: PASS — claim backed\n\`JEV: SAME — p=0.93; run the trajectory-monitor now\`\nJEV: PASS — claim backed\nJEV: DISTINCT — p=0.10\n" 2 JEV_MODE=prefilter
 expect "jev same-tactic: JEV: SAME"
 expect "trajectory check @ round 1 \(early: Jev flagged a repeated tactic\)"
 expect "trajectory check @ round 2$"
@@ -137,7 +165,7 @@ grep -q 'REDIRECT ROUND.*same nudge again' .loop/round-002.log && echo "  ok   R
 grep -q 'JEV_MODE=prefilter: run the Jev pre-checks' .loop/round-001.log && echo "  ok   Jev note in round prompt" || { echo "  FAIL Jev note"; FAIL=1; }
 
 jev_case "9 JEV shadow: even a SAME line never triggers anything" \
-"AUDIT: HEALTHY\nLOOP_RESULT: SHIPPED | category=a | step=s | rejects=0\n" "JEV: SAME — p=0.99\n" 1 JEV_MODE=shadow
+"AUDIT: HEALTHY\nLOOP_RESULT: SHIPPED | category=a | step=s | rejects=0\n" "JEV: SHADOW — would=PASS\nJEV: SAME — p=0.99\n" 1 JEV_MODE=shadow
 expect "jev same-tactic: JEV: SAME"
 expect_not "trajectory check"
 
@@ -145,7 +173,7 @@ jev_case "10 JEV off (default): Jev is never called; UNAVAILABLE in prefilter is
 "AUDIT: HEALTHY\nLOOP_RESULT: SHIPPED | category=a | step=s | rejects=0\n" "JEV: SAME\n" 1
 [ -s "$T/jcalls.txt" ] && { echo "  FAIL Jev called with JEV_MODE unset"; FAIL=1; } || echo "  ok   Jev not called"
 expect_not "jev same-tactic"
-jev_case "10b" "AUDIT: HEALTHY\nLOOP_RESULT: SHIPPED | category=a | step=s | rejects=0\n" "JEV: UNAVAILABLE — no key\n" 1 JEV_MODE=prefilter
+jev_case "10b" "AUDIT: HEALTHY\nLOOP_RESULT: SHIPPED | category=a | step=s | rejects=0\n" "JEV: UNAVAILABLE — no key\nJEV: UNAVAILABLE — no key\n" 1 JEV_MODE=prefilter
 expect "jev same-tactic: JEV: UNAVAILABLE"
 expect_not "trajectory check"
 
@@ -161,6 +189,7 @@ cat <<'J'
 {"type":"assistant","parent_tool_use_id":"toolu_A","subagent_type":"value-critic","message":{"content":[{"type":"tool_use","id":"toolu_B","name":"Grep","input":{"pattern":"share"}}]}}
 {"type":"user","parent_tool_use_id":"toolu_A","subagent_type":"value-critic","message":{"content":[{"type":"tool_result","tool_use_id":"toolu_B","content":"no matches"}]},"tool_use_result":{"stdout":"no matches"}}
 {"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"toolu_A","content":[{"type":"text","text":"[Subagent hand-back] framed copy"}]}]},"tool_use_result":{"status":"completed","prompt":"idea: share button on result page","agentType":"value-critic","content":[{"type":"text","text":"SCORES: impact=4 novelty=3 effort_fit=4\n`VALUE: ACCEPT`"}],"resolvedModel":"claude-sonnet-5","totalTokens":1200,"totalDurationMs":900,"totalToolUseCount":1}}
+{"type":"user","tool_use_result":{"status":"completed","prompt":"validate PRPs/share.md","agentType":"validator","content":[{"type":"text","text":"VERDICT: PASS"}]}}
 J
 echo "Warning: some stderr line"
 echo x >> shipped.txt; git add shipped.txt; git -c user.name=t -c user.email=t@t commit -qm "loop: stub ship"
@@ -169,7 +198,7 @@ S
   chmod +x "$T/bin/claude-stream"; rm -rf .loop
   env CLAUDE_BIN="$T/bin/claude-stream" SKIP_START_AUDIT=1 scripts/run-loop.sh 1 >/dev/null 2>&1
   expect "-> LOOP_RESULT: SHIPPED \| category=virality"
-  expect "gates recorded: 1"
+  expect "gates recorded: 2"
   [ -s .loop/round-001.jsonl ] && echo "  ok   full transcript kept" || { echo "  FAIL transcript"; FAIL=1; }
   head_sha=$(git rev-parse HEAD)
   jq -e --arg h "$head_sha" 'select(.agent == "value-critic" and .kind == "round" and .round == 1
@@ -181,7 +210,7 @@ S
     || { echo "  FAIL gate record"; cat .loop/gates.jsonl; FAIL=1; }
   # a second run appends (the dataset is cumulative across runs), never truncates
   env CLAUDE_BIN="$T/bin/claude-stream" SKIP_START_AUDIT=1 scripts/run-loop.sh 1 >/dev/null 2>&1
-  [ "$(wc -l < .loop/gates.jsonl | tr -d ' ')" = 2 ] && echo "  ok   gates.jsonl accumulates across runs" || { echo "  FAIL accumulate"; FAIL=1; }
+  [ "$(wc -l < .loop/gates.jsonl | tr -d ' ')" = 4 ] && echo "  ok   gates.jsonl accumulates across runs" || { echo "  FAIL accumulate"; FAIL=1; }
 else
   echo "  skip (jq not installed — driver falls back to plain text)"
 fi
@@ -198,17 +227,39 @@ echo x >> shipped.txt; git add shipped.txt; git -c user.name=t -c user.email=t@t
 printf '{"type":"result","result":"%s"}\n' "$REPORTED"
 S
   chmod +x "$T/bin/claude-gates"
-  gates_case() { rm -rf .loop; env CLAUDE_BIN="$T/bin/claude-gates" SKIP_START_AUDIT=1 STUB_GATES="$1" REPORTED="$2" "${@:3}" scripts/run-loop.sh 1 >/dev/null 2>&1; }
+  gates_case() { rm -rf .loop; snap; env CLAUDE_BIN="$T/bin/claude-gates" SKIP_START_AUDIT=1 STUB_GATES="$1" REPORTED="$2" "${@:3}" scripts/run-loop.sh 1 >/dev/null 2>&1; }
   gates_case "value-critic:REJECT value-critic:REJECT value-critic:ACCEPT validator:PASS" "LOOP_RESULT: SHIPPED | category=a | step=s | rejects=0" WINDOW=1 PLATEAU_REJ=2
   expect "reported rejects=0 but gate records show 2 value-critic REJECTs — counting 2"
   expect "STOP: value plateau"
   gates_case "value-critic:ACCEPT validator:FAIL" "LOOP_RESULT: SHIPPED | category=a | step=s | rejects=0"
   expect "claimed SHIPPED but the last validator verdict is not PASS \(validator hand-backs=1; agents recorded: validator,value-critic\) — counting as NOOP"
+  expect_rejected
   gates_case "value-critic:ACCEPT" "LOOP_RESULT: SHIPPED | category=a | step=s | rejects=0"
   expect "last validator verdict is not PASS \(validator hand-backs=0; agents recorded: value-critic\)"
   gates_case "value-critic:ACCEPT validator:FAIL validator:PASS" "LOOP_RESULT: SHIPPED | category=a | step=s | rejects=0"
   expect_not "counting as NOOP"
   expect "shipped: .* loop: stub ship"
+  expect_pushed
+  # 12c (v3.2, P0-1) SHIPPED with no gate records at all: not a warning any more — NOOP, not pushed, parked
+  gates_case "" "LOOP_RESULT: SHIPPED | category=a | step=s | rejects=0"
+  expect "claimed SHIPPED but no gate hand-backs were recorded for this round .* — counting as NOOP"
+  expect "PARKED: round 1 claimed SHIPPED but recorded no gate hand-backs"
+  expect_not "shipped: "
+  expect_rejected
+  # 12d validator-only: a PASS without any value-critic ACCEPT this round does not ship
+  gates_case "validator:PASS" "LOOP_RESULT: SHIPPED | category=a | step=s | rejects=0"
+  expect "claimed SHIPPED but no value-critic VALUE: ACCEPT was recorded this round \(agents recorded: validator\) — counting as NOOP"
+  expect_rejected
+  gates_case "value-critic:REJECT validator:PASS" "LOOP_RESULT: SHIPPED | category=a | step=s | rejects=1"
+  expect "no value-critic VALUE: ACCEPT was recorded"
+  expect_rejected
+  # 12e a maintenance round has no value gate (spec Step 1b): exempt, but its validator PASS is still required
+  gates_case "validator:PASS" "LOOP_RESULT: SHIPPED | category=maintenance | step=none | rejects=0"
+  expect_not "counting as NOOP"
+  expect_pushed
+  gates_case "validator:FAIL" "LOOP_RESULT: SHIPPED | category=maintenance | step=none | rejects=0"
+  expect "last validator verdict is not PASS"
+  expect_rejected
   # 12b a project that renamed its validator: without GATE_VALIDATOR_AGENT every ship would be a NOOP;
   # the log names the agents it did see, and setting the name fixes it.
   gates_case "value-critic:ACCEPT web-validator:PASS" "LOOP_RESULT: SHIPPED | category=a | step=s | rejects=0"
@@ -229,11 +280,15 @@ echo "LOOP_RESULT: SHIPPED | category=a | step=s | rejects=0"
 S
 chmod +x "$T/bin/claude-tamper"
 for c in 1 0; do
-  rm -rf .loop; env CLAUDE_BIN="$T/bin/claude-tamper" SKIP_START_AUDIT=1 TAMPER_COMMIT=$c scripts/run-loop.sh 3 >/dev/null 2>&1
+  rm -rf .loop; snap; env CLAUDE_BIN="$T/bin/claude-tamper" SKIP_START_AUDIT=1 TAMPER_COMMIT=$c scripts/run-loop.sh 3 >/dev/null 2>&1
   expect "STOP: round 1 changed protected paths \(.claude/agents/value-critic.md\)"
   expect "PARKED"
   expect_not "ROUND 2/3"
-  git checkout -q HEAD -- .claude/agents/value-critic.md; [ "$c" = 1 ] && git -c user.name=t -c user.email=t@t revert --no-edit HEAD >/dev/null
+  # committed: the commit leaves the loop branch (kept on a rejected ref), so the critic file is clean again;
+  # uncommitted: nothing to move, the edit stays in the tree for the human (as before v3.2)
+  if [ "$c" = 1 ]; then expect_rejected; git diff --quiet HEAD -- .claude/agents/value-critic.md && echo "  ok   tampered file restored by the reset" || { echo "  FAIL tampered file still dirty"; FAIL=1; }
+  else [ "$(o_loop)" = "$o0" ] && echo "  ok   origin/loop unchanged" || { echo "  FAIL origin moved"; FAIL=1; }; fi
+  git checkout -q HEAD -- .claude/agents/value-critic.md
 done
 echo "soft field" >> product/positioning.md
 run_case "13b a pre-existing uncommitted protected edit (autonomous P soft fields) is not blamed on the round" "LOOP_RESULT: SHIPPED | category=a | step=s | rejects=0\n" 1 SKIP_START_AUDIT=1
@@ -243,7 +298,7 @@ git checkout -q HEAD -- product/positioning.md
 echo "### 13c scripts/ holds product code too: only the loop's own scripts are protected"
 cat > "$T/bin/claude-scripts" <<'S'
 #!/usr/bin/env bash
-echo "// $TOUCH" >> "$TOUCH"; git add "$TOUCH"; git -c user.name=t -c user.email=t@t commit -qm "loop: edit $TOUCH"
+"$(dirname "$0")/emit-gates"; echo "// $TOUCH" >> "$TOUCH"; git add "$TOUCH"; git -c user.name=t -c user.email=t@t commit -qm "loop: edit $TOUCH"
 echo "LOOP_RESULT: SHIPPED | category=a | step=s | rejects=0"
 S
 chmod +x "$T/bin/claude-scripts"
@@ -251,9 +306,9 @@ rm -rf .loop; env CLAUDE_BIN="$T/bin/claude-scripts" SKIP_START_AUDIT=1 TOUCH=sc
 expect_not "protected paths"
 expect "shipped: .* loop: edit scripts/product-build.sh"
 git -c user.name=t -c user.email=t@t revert --no-edit HEAD >/dev/null
-rm -rf .loop; env CLAUDE_BIN="$T/bin/claude-scripts" SKIP_START_AUDIT=1 TOUCH=scripts/adapters/web-check.mjs scripts/run-loop.sh 1 >/dev/null 2>&1
+rm -rf .loop; snap; env CLAUDE_BIN="$T/bin/claude-scripts" SKIP_START_AUDIT=1 TOUCH=scripts/adapters/web-check.mjs scripts/run-loop.sh 1 >/dev/null 2>&1
 expect "STOP: round 1 changed protected paths \(scripts/adapters/web-check.mjs\)"
-git -c user.name=t -c user.email=t@t revert --no-edit HEAD >/dev/null
+expect_rejected
 
 echo "### 14 timeout kills the whole process group (grandchildren too)"
 cat > "$T/bin/hang-tree" <<'H'
@@ -284,19 +339,21 @@ echo x >> shipped.txt; git add shipped.txt; git -c user.name=t -c user.email=t@t
 printf '{"type":"result","result":"LOOP_RESULT: SHIPPED | category=a | step=s | rejects=0"}\n'
 S
   chmod +x "$T/bin/claude-claim"
-  claim_case() { printf '%b' "$1" > "$T/jq.txt"; : > "$T/jcalls.txt"; rm -rf .loop
+  claim_case() { printf '%b' "$1" > "$T/jq.txt"; : > "$T/jcalls.txt"; rm -rf .loop; snap
     env CLAUDE_BIN="$T/bin/claude-claim" JEV_BIN="$T/bin/jev" JEV_QUEUE="$T/jq.txt" JEV_CALLS="$T/jcalls.txt" SKIP_START_AUDIT=1 "${@:2}" scripts/run-loop.sh 1 >/dev/null 2>&1; }
   claim_case "JEV: UNSUPPORTED — nothing the validator ran shows the CLAIM\nJEV: DISTINCT\n" JEV_MODE=prefilter REVAL=FAIL
   expect "jev claim-evidence: JEV: UNSUPPORTED"
   expect "re-validation @ round 1"
   expect "re-validation did not PASS — counting as NOOP"
   expect_not "shipped: "
+  expect_rejected
   grep -q 'claim-evidence --run .* --round 1' "$T/jcalls.txt" && echo "  ok   Jev asked with this run and round" || { echo "  FAIL claim-evidence args"; FAIL=1; }
   [ -s .loop/reval-001.log ] && echo "  ok   re-validation log kept" || { echo "  FAIL reval log"; FAIL=1; }
   claim_case "JEV: CONTRADICTED — p=0.91\nJEV: DISTINCT\n" JEV_MODE=prefilter REVAL=PASS
   expect "re-validation @ round 1"
   expect_not "counting as NOOP"
   expect "shipped: .* loop: stub ship"
+  expect_pushed
   claim_case "JEV: SHADOW — would=UNSUPPORTED\nJEV: DISTINCT\n" JEV_MODE=shadow REVAL=FAIL
   expect "jev claim-evidence: JEV: SHADOW"
   expect_not "re-validation"
@@ -334,7 +391,7 @@ n=$(cat "$LIMIT_COUNT" 2>/dev/null || echo 0); echo $((n+1)) > "$LIMIT_COUNT"
 if [ "$n" -lt "${LIMIT_N:-0}" ]; then echo "You've hit your session limit · resets 12:30am (Asia/Taipei)"; exit 1; fi
 case "$*" in *state-auditor*) echo "AUDIT: HEALTHY"; exit 0;; esac
 [ "${LONG:-0}" = 1 ] && { for k in $(seq 1 30); do echo "Implemented the per-user session limit banner: when users hit your session limit the app now explains it ($k)."; done; }
-echo x >> shipped.txt; git add shipped.txt; git -c user.name=t -c user.email=t@t commit -qm "loop: stub ship"
+"$(dirname "$0")/emit-gates"; echo x >> shipped.txt; git add shipped.txt; git -c user.name=t -c user.email=t@t commit -qm "loop: stub ship"
 echo "LOOP_RESULT: SHIPPED | category=a | step=s | rejects=0"
 S
 chmod +x "$T/bin/claude-limit"
@@ -447,7 +504,7 @@ if command -v jq >/dev/null; then
   # last one counts. The result shapes are the CLI's (total_cost_usd, duration_ms, num_turns, modelUsage).
   cat > "$T/bin/claude-cost" <<'S'
 #!/usr/bin/env bash
-echo x >> shipped.txt; git add shipped.txt; git -c user.name=t -c user.email=t@t commit -qm "loop: stub ship"
+"$(dirname "$0")/emit-gates"; echo x >> shipped.txt; git add shipped.txt; git -c user.name=t -c user.email=t@t commit -qm "loop: stub ship"
 echo '{"type":"result","session_id":"s1","total_cost_usd":1.25,"duration_ms":60000,"num_turns":10,"usage":{"input_tokens":5,"output_tokens":100},"modelUsage":{"claude-opus-5-5":{"costUSD":1.0,"outputTokens":80},"claude-sonnet-5-5":{"costUSD":0.25,"outputTokens":20}},"result":"working"}'
 echo '{"type":"result","session_id":"s1","total_cost_usd":2.0,"duration_ms":90000,"num_turns":14,"usage":{"input_tokens":7,"output_tokens":150},"modelUsage":{"claude-opus-5-5":{"costUSD":1.6,"outputTokens":120},"claude-sonnet-5-5":{"costUSD":0.4,"outputTokens":30}},"result":"LOOP_RESULT: SHIPPED | category=a | step=s | rejects=0"}'
 S
@@ -464,5 +521,42 @@ S
 else
   echo "  skip (jq not installed)"
 fi
+
+echo "### 22 a failed push is its own outcome (PUSH_FAILED), never a silent ship; the next push carries the commit"
+git remote set-url origin "$T/missing.git"
+run_case "22a origin unreachable" "LOOP_RESULT: SHIPPED | category=a | step=s | rejects=0\n" 1 SKIP_START_AUDIT=1
+expect "!! push failed: git push origin loop"
+expect "noop/no-result \[consec=1/3\] — push failed: "
+expect_not "shipped: "
+grep -q '"type":"round_end".*"verdict":"PUSH_FAILED".*"why":"push failed' .loop/events.jsonl && echo "  ok   round_end verdict=PUSH_FAILED with the reason" || { echo "  FAIL PUSH_FAILED event"; FAIL=1; }
+[ "$(git rev-parse HEAD)" != "$h0" ] && [ "$(o_loop)" = "$o0" ] && echo "  ok   verified commit kept on local loop, origin unchanged" || { echo "  FAIL after push failure"; FAIL=1; }
+unpushed=$(git rev-parse HEAD)
+git remote set-url origin "$T/origin.git"
+run_case "22b origin back: the next clean round pushes both commits" "LOOP_RESULT: SHIPPED | category=b | step=s | rejects=0\n" 1 SKIP_START_AUDIT=1
+expect_pushed
+git --git-dir="$T/origin.git" merge-base --is-ancestor "$unpushed" refs/heads/loop && echo "  ok   the earlier verified commit reached origin too" || { echo "  FAIL earlier commit missing on origin"; FAIL=1; }
+
+echo "### 23 a round agent cannot push by itself: the hook refuses while LOOP_NO_PUSH=1 (the driver sets it)"
+cat > "$T/bin/claude-pusher" <<'S'
+#!/usr/bin/env bash
+printf '%s' "$*" > "$PROMPT_OUT"
+"$(dirname "$0")/emit-gates" "$PUSHER_GATES"; echo x >> shipped.txt; git add shipped.txt; git -c user.name=t -c user.email=t@t commit -qm "loop: stub ship"
+git push -q origin loop 2>/dev/null; echo "round push rc=$?" >> "$PUSH_RC"
+echo "LOOP_RESULT: SHIPPED | category=a | step=s | rejects=0"
+S
+chmod +x "$T/bin/claude-pusher"
+: > "$T/push_rc"; rm -rf .loop; snap
+env CLAUDE_BIN="$T/bin/claude-pusher" PUSH_RC="$T/push_rc" PROMPT_OUT="$T/prompt.txt" PUSHER_GATES="validator:PASS" SKIP_START_AUDIT=1 scripts/run-loop.sh 1 >/dev/null 2>&1
+grep -q 'round push rc=1' "$T/push_rc" && echo "  ok   the round's own push was refused by the hook" || { echo "  FAIL round push not refused: $(cat "$T/push_rc")"; FAIL=1; }
+expect_rejected
+: > "$T/push_rc"; rm -rf .loop; snap
+env CLAUDE_BIN="$T/bin/claude-pusher" PUSH_RC="$T/push_rc" PROMPT_OUT="$T/prompt.txt" PUSHER_GATES="value-critic:ACCEPT validator:PASS" SKIP_START_AUDIT=1 scripts/run-loop.sh 1 >/dev/null 2>&1
+grep -q 'round push rc=1' "$T/push_rc" && echo "  ok   refused on a clean round too" || { echo "  FAIL round push not refused"; FAIL=1; }
+expect_pushed
+expect_not "WARNING: .*predates v3.2"
+
+echo "### 24 the round prompt says commit, do NOT push"
+grep -q 'do NOT push (the driver pushes after its own checks)' "$T/prompt.txt" && echo "  ok   round prompt: no push" || { echo "  FAIL round prompt"; FAIL=1; }
+grep -q 'commit and push origin' "$T/prompt.txt" && { echo "  FAIL old push instruction in prompt"; FAIL=1; } || echo "  ok   no old push instruction"
 
 [ "$FAIL" = 0 ] && echo "ALL DRIVER TESTS PASSED" || { echo "DRIVER TESTS FAILED"; exit 1; }

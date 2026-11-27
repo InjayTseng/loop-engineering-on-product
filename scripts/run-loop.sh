@@ -6,6 +6,10 @@
 # and owns everything the round agent must not self-judge:
 #   • branch isolation   — refuses to run unless on $LOOP_BRANCH, re-checked EVERY round;
 #                          a SHIPPED claim only counts if HEAD actually advanced
+#   • the push           — the round only commits; the DRIVER pushes origin $LOOP_BRANCH, and only
+#                          after its checks (protected paths, gate records, re-validation) pass.
+#                          A round that does not count has its commits moved to a local ref
+#                          refs/loop-rejected/<run>-rNNN that is never pushed (decision D1, v3.2)
 #   • current state (C)  — deep audit by state-auditor at run start and every $AUDIT_EVERY rounds;
 #                          BROKEN forces the next round into maintenance mode
 #   • category diversity — feeds "recently shipped categories" into the next prompt
@@ -25,7 +29,7 @@
 #         SKIP_START_AUDIT=1 · ROUND_TIMEOUT (1800) · JEV_BIN (scripts/jev/jev.mjs; docs/09-jev.md)
 # Stop:   kill $(cat .loop/run.pid)      # also kills the round in flight
 # Logs:   .loop/loop.log (one line per event) · .loop/round-NNN.log · .loop/audit-NNN.log ·
-#         .loop/traj-NNN.log · .loop/position-NNN.log · .loop/state (WAITING_FOR_P when parked) ·
+#         .loop/traj-NNN.log · .loop/position-NNN.log · .loop/push-NNN.log · .loop/state (WAITING_FOR_P when parked) ·
 #         .loop/jev.jsonl (every Jev call, any mode) · .loop/events.jsonl (structured run / round /
 #         step events for scripts/dashboard/; the round agent adds `step` events via scripts/loop-event.sh)
 #         Each *.log is the reply the driver parses; with jq installed a sibling *.jsonl holds the
@@ -99,11 +103,12 @@ run_claude_once() {  # $1 log (the reply the driver parses), $2 model, $3 prompt
   # also reaps what it spawned (subagents, browsers, simulators, dev servers). stdin is /dev/null:
   # a background process group that reads a terminal would be stopped by SIGTTIN.
   local raw="$1" pid t=0; [ "$STREAM" = 1 ] && raw="${1%.log}.jsonl"
+  # LOOP_NO_PUSH=1: no agent the driver starts may push; the pre-push hook refuses while it is set.
   set -m
   if [ "$STREAM" = 1 ]; then
-    "$CLAUDE_BIN" -p "$3" --dangerously-skip-permissions --model "$2" --output-format stream-json --verbose </dev/null >"$raw" 2>&1 &
+    LOOP_NO_PUSH=1 "$CLAUDE_BIN" -p "$3" --dangerously-skip-permissions --model "$2" --output-format stream-json --verbose </dev/null >"$raw" 2>&1 &
   else
-    "$CLAUDE_BIN" -p "$3" --dangerously-skip-permissions --model "$2" </dev/null >"$raw" 2>&1 &
+    LOOP_NO_PUSH=1 "$CLAUDE_BIN" -p "$3" --dangerously-skip-permissions --model "$2" </dev/null >"$raw" 2>&1 &
   fi
   pid=$!; set +m; CUR_PG=$pid
   while kill -0 "$pid" 2>/dev/null; do
@@ -168,15 +173,16 @@ record_gates() {  # $1 log, $2 kind, $3 round, $4 outcome line, $5 commit (only 
   [ "${n:-0}" -gt 0 ] 2>/dev/null && say "    gates recorded: $n -> .loop/gates.jsonl"; return 0; }
 
 # --- what the round's own gates decided, from .loop/gates.jsonl (not from the round's self-report)
-gate_counts() {  # $1 round → "<value REJECTs> <validator hand-backs> <last validator PASS 0|1> <all hand-backs> <agents seen>"
-  [ "$STREAM" = 1 ] && [ -f "$LOGDIR/gates.jsonl" ] || { echo "0 0 0 0 -"; return 0; }
+gate_counts() {  # $1 round → "<value REJECTs> <validator hand-backs> <last validator PASS 0|1> <all hand-backs> <value ACCEPTs> <agents seen>"
+  [ "$STREAM" = 1 ] && [ -f "$LOGDIR/gates.jsonl" ] || { echo "0 0 0 0 0 -"; return 0; }
   jq -Rrn --arg run "$RUN_ID" --argjson r "$1" --arg va "$GATE_VALUE_AGENT" --arg vd "$GATE_VALIDATOR_AGENT" '
     [inputs | fromjson? | select(.run == $run and .kind == "round" and .round == $r)] as $g
     | ($g | map(select(.agent == $vd))) as $v
     | [($g | map(select(.agent == $va and .verdict.token == "REJECT")) | length),
        ($v | length), (if ($v | last | .verdict.token) == "PASS" then 1 else 0 end), ($g | length),
+       ($g | map(select(.agent == $va and .verdict.token == "ACCEPT")) | length),
        ($g | map(.agent) | unique | join(",") | if . == "" then "-" else . end)]
-    | map(tostring) | join(" ")' "$LOGDIR/gates.jsonl" 2>/dev/null || echo "0 0 0 0 -"; }
+    | map(tostring) | join(" ")' "$LOGDIR/gates.jsonl" 2>/dev/null || echo "0 0 0 0 0 -"; }
 
 # --- protected paths: a round that edits its judges, the harness or the objective is parked ----
 # Fingerprint of the working tree vs a base commit, restricted to PROTECTED_PATHS. Taken before and
@@ -203,6 +209,9 @@ check_branch
 HOOK="$(git rev-parse --git-path hooks)/pre-push"
 if [ "${ALLOW_NO_HOOK:-0}" != "1" ] && { [ ! -x "$HOOK" ] || ! grep -q "refs/heads/$DEPLOY_BRANCH)" "$HOOK"; }; then
   echo "REFUSE: no pre-push hook refusing '$DEPLOY_BRANCH' at $HOOK. Run scripts/install-hooks.sh (ALLOW_NO_HOOK=1 to override)."; exit 1
+fi
+if [ -x "$HOOK" ] && ! grep -q LOOP_NO_PUSH "$HOOK"; then
+  say "WARNING: $HOOK predates v3.2: it does not stop a round from pushing by itself. Re-run scripts/install-hooks.sh."
 fi
 for f in "$LOOP_SPEC" "$POSITIONING" "$STATE"; do
   [ -f "$f" ] || { echo "REFUSE: $f not found (positioning/state are inputs to every round)."; exit 1; }
@@ -284,6 +293,33 @@ revalidate() {   # $1 round → 0 when a fresh validator returns PASS
 
 park_for_human() { echo "WAITING_FOR_P: $1" > "$LOGDIR/state"; emit park "reason=$1"; say "=== PARKED: $1 — positioning needs a human (/position). State is in $LOGDIR/state. ==="; }
 
+# --- the round's commits: pushed by the driver after its checks, or moved off the loop branch ---
+# A round that does not count must not leave its commits on $LOOP_BRANCH, or the next push would
+# carry them. They are kept on a local ref that is never pushed, for a human to inspect:
+#   git log refs/loop-rejected/<run>-rNNN
+# `reset --keep` (not --hard) keeps uncommitted work the round did not touch, e.g. a soft-field edit
+# by autonomous node P. If it cannot reset, the run stops: the commits are still on the branch.
+REJECT_FAILED=""; PUSH_ERR=""
+reject_round_commits() {  # $1 round, $2 why → 0 when nothing from this round is left on $LOOP_BRANCH
+  [ "$(git rev-parse HEAD)" = "$head_before" ] && return 0
+  local ref n; ref="refs/loop-rejected/$RUN_ID-r$(pad "$1")"
+  n=$(git rev-list --count "$head_before"..HEAD 2>/dev/null || echo "?")
+  git update-ref "$ref" HEAD
+  if git reset -q --keep "$head_before" >>"$LOGDIR/loop.log" 2>&1; then
+    say "     not pushed: moved $n commit(s) off $LOOP_BRANCH to $ref ($2); $LOOP_BRANCH is back at $(git rev-parse --short HEAD)"
+    emit rejected_commits "round#=$1" "ref=$ref" "commits#=$n" "why=$2"; return 0
+  fi
+  REJECT_FAILED="round $1: could not move its commits off $LOOP_BRANCH (git reset --keep $head_before failed: uncommitted changes in the way?). They are saved at $ref and were NOT pushed; reset $LOOP_BRANCH by hand before rerunning"
+  say "     !! $REJECT_FAILED"; return 1; }
+push_loop() {  # $1 round → 0 when origin has $LOOP_BRANCH at HEAD; sets PUSH_ERR otherwise
+  local plog; plog="$LOGDIR/push-$(pad "$1").log"
+  if GIT_TERMINAL_PROMPT=0 git push origin "refs/heads/$LOOP_BRANCH:refs/heads/$LOOP_BRANCH" </dev/null >"$plog" 2>&1; then
+    say "     pushed origin $LOOP_BRANCH at $(git rev-parse --short HEAD)"; emit push "round#=$1" "ok#=1" "commit=$(git rev-parse --short HEAD)"; return 0
+  fi
+  PUSH_ERR=$(grep -v '^[[:space:]]*$' "$plog" | tail -1 | cut -c1-200)
+  say "     !! push failed: git push origin $LOOP_BRANCH — ${PUSH_ERR:-no output} (full output: $plog). The verified commits stay on local $LOOP_BRANCH and go out with the next successful push."
+  emit push "round#=$1" "ok#=0" "error=$PUSH_ERR"; return 1; }
+
 START=$(git rev-parse HEAD)
 consec_reject=0; consec_noop=0; consec_maint=0; reset_flag=0; redirect_line=""
 REJWIN=(); SHIPWIN=(); CATS=()
@@ -314,8 +350,12 @@ while [ "$i" -lt "$N" ]; do
   head_before=$(git rev-parse HEAD); guard_before=$(protected_fp "$head_before")
   export LOOP_ROUND="$i"; emit round_start "round#=$i" "reset#=$reset_flag" "maint#=$maint_flag"
 
-  run_claude "$log" "$LOOP_MODEL" "${note}Execute exactly ONE iteration of $LOOP_SPEC in this directory (git branch '$LOOP_BRANCH'). Read loop.config.env, $POSITIONING and $STATE first. Recently shipped categories (prefer a DIFFERENT one): ${recent:-none}. Rules: one small localized change; write a PRP every round; pass the value-critic gate (before building) AND the validator gate (after building, against the PRP) — both are independent subagents run in the foreground (never run_in_background), never self-approve; commit and push origin $LOOP_BRANCH ONLY, never $DEPLOY_BRANCH. End your reply with the LOOP_RESULT line exactly as the spec defines it."
-  if [ -n "$LIMIT_LINE" ]; then emit round_end "round#=$i" "verdict=LIMIT" "rejects#=0"; stop_for_limit "$i"; break; fi
+  run_claude "$log" "$LOOP_MODEL" "${note}Execute exactly ONE iteration of $LOOP_SPEC in this directory (git branch '$LOOP_BRANCH'). Read loop.config.env, $POSITIONING and $STATE first. Recently shipped categories (prefer a DIFFERENT one): ${recent:-none}. Rules: one small localized change; write a PRP every round; pass the value-critic gate (before building) AND the validator gate (after building, against the PRP) — both are independent subagents run in the foreground (never run_in_background), never self-approve; commit on $LOOP_BRANCH only and do NOT push (the driver pushes after its own checks); never touch $DEPLOY_BRANCH. End your reply with the LOOP_RESULT line exactly as the spec defines it."
+  if [ -n "$LIMIT_LINE" ]; then
+    # Cut short: the driver never checked this round, so whatever it committed is not pushed.
+    reject_round_commits "$i" "a usage limit ended the round before the driver could check it" || park_for_human "$REJECT_FAILED"
+    emit round_end "round#=$i" "verdict=LIMIT" "rejects#=0"; stop_for_limit "$i"; break
+  fi
   maint_flag=0; redirect_line=""   # a redirect steers one round; later rounds follow the gates again
 
   RES=$(resline "$log" LOOP_RESULT); V=$(verdict "$log" LOOP_RESULT)
@@ -328,34 +368,69 @@ while [ "$i" -lt "$N" ]; do
   moved=""; [ "$(git rev-parse HEAD)" != "$head_before" ] && moved=$(git rev-parse HEAD)
   record_gates "$log" round "$i" "$RES" "$moved"
 
-  if [ "$(protected_fp "$head_before")" != "$guard_before" ]; then
-    reason="round $i changed protected paths ($(protected_names "$head_before")) — a round may not edit its gates, the harness or positioning"
+  br_now=$(git rev-parse --abbrev-ref HEAD)
+  if [ "$br_now" != "$LOOP_BRANCH" ]; then
+    reason="round $i left the loop branch (now on '$br_now') — nothing pushed; check out '$LOOP_BRANCH' and inspect by hand"
     say "=== STOP: $reason ==="
     emit round_end "round#=$i" "verdict=GUARD" "rejects#=$rj"; emit stop "round#=$i" "reason=$reason"
     park_for_human "$reason"; break
   fi
+  if [ "$(protected_fp "$head_before")" != "$guard_before" ]; then
+    reason="round $i changed protected paths ($(protected_names "$head_before")) — a round may not edit its gates, the harness or positioning"
+    say "=== STOP: $reason ==="
+    reject_round_commits "$i" "protected paths changed" || reason="$reason; $REJECT_FAILED"
+    emit round_end "round#=$i" "verdict=GUARD" "rejects#=$rj"; emit stop "round#=$i" "reason=$reason"
+    park_for_human "$reason"; break
+  fi
 
-  read -r g_rej g_val g_pass g_all g_seen <<EOF
+  read -r g_rej g_val g_pass g_all g_acc g_seen <<EOF
 $(gate_counts "$i")
 EOF
   if [ "$g_rej" -gt "$rj" ]; then
     say "     reported rejects=$rj but gate records show $g_rej $GATE_VALUE_AGENT REJECTs — counting $g_rej"; rj=$g_rej
   fi
+  cat=$(echo "$RES" | grep -oE 'category=[A-Za-z0-9_-]+' | cut -d= -f2)
+  no_gates=0
   if [ "$V" = "SHIPPED" ] && [ "$STREAM" = 1 ]; then
     if [ "$g_all" -eq 0 ]; then
-      say "     warning: no gate hand-backs recorded for this SHIPPED round — cannot verify value-critic / validator ran"
+      say "     claimed SHIPPED but no gate hand-backs were recorded for this round — cannot verify that $GATE_VALUE_AGENT / $GATE_VALIDATOR_AGENT ran — counting as NOOP"
+      V="NOOP"; no_gates=1
     elif [ "$g_val" -eq 0 ] || [ "$g_pass" -ne 1 ]; then
       say "     claimed SHIPPED but the last $GATE_VALIDATOR_AGENT verdict is not PASS ($GATE_VALIDATOR_AGENT hand-backs=$g_val; agents recorded: $g_seen) — counting as NOOP"; V="NOOP"
+    # A maintenance round skips research and the value gate (spec Step 1b); every other round needs an ACCEPT.
+    elif [ "$g_acc" -eq 0 ] && [ "${cat:-}" != "maintenance" ]; then
+      say "     claimed SHIPPED but no $GATE_VALUE_AGENT VALUE: ACCEPT was recorded this round (agents recorded: $g_seen) — counting as NOOP"; V="NOOP"
     fi
+  elif [ "$V" = "SHIPPED" ]; then
+    say "     WARNING: gates UNVERIFIED — jq is not installed, so there are no gate records; the driver pushes this SHIPPED round on the round's own word. Install jq."
   fi
   if [ "$V" = "SHIPPED" ] && [ "$STREAM" = 1 ] && [ "$g_pass" = 1 ] && jev_claim_check "$i"; then
     revalidate "$i" || [ -n "$LIMIT_LINE" ] || { say "     re-validation did not PASS — counting as NOOP"; V="NOOP"; }
   fi
-  if [ -n "$LIMIT_LINE" ]; then emit round_end "round#=$i" "verdict=LIMIT" "rejects#=$rj"; stop_for_limit "$i"; break; fi
+  if [ -n "$LIMIT_LINE" ]; then
+    reject_round_commits "$i" "a usage limit cut the driver's re-validation short" || park_for_human "$REJECT_FAILED"
+    emit round_end "round#=$i" "verdict=LIMIT" "rejects#=$rj"; stop_for_limit "$i"; break
+  fi
+
+  # --- D1: push only what passed every check above; anything else leaves the loop branch ---------
+  push_why=""
+  if [ "$V" = "SHIPPED" ]; then
+    push_loop "$i" || { V="PUSH_FAILED"; push_why="push failed: ${PUSH_ERR:-see .loop/push-$(pad "$i").log}"; }
+  elif ! reject_round_commits "$i" "the round does not count as SHIPPED (verdict ${V:-none})"; then
+    emit round_end "round#=$i" "verdict=${V:-NOOP}" "rejects#=$rj"; emit stop "round#=$i" "reason=$REJECT_FAILED"
+    park_for_human "$REJECT_FAILED"; break
+  fi
+  if [ "$no_gates" = 1 ]; then
+    reason="round $i claimed SHIPPED but recorded no gate hand-backs — the gates were skipped or recording broke; a human looks before more rounds run"
+    say "=== STOP: $reason ==="
+    emit round_end "round#=$i" "verdict=NOOP" "rejects#=$rj" "why=no gate records"; emit stop "round#=$i" "reason=$reason"
+    park_for_human "$reason"; break
+  fi
 
   # Why a round ended without a result: a timeout reads differently depending on how far the round got.
-  # Labels only — the round still counts as a NOOP toward MAX_NOOP.
-  noop_why=""
+  # Labels only — the round still counts as a NOOP toward MAX_NOOP. A failed push is its own outcome
+  # (PUSH_FAILED), counted the same way: a push that keeps failing is structural.
+  noop_why="$push_why"
   if [ "$V" != "SHIPPED" ] && [ "$V" != "REJECTED" ] && grep -q '^TIMEOUT after' "$log" 2>/dev/null; then
     if [ "$g_val" -gt 0 ] && [ "$g_pass" -ne 1 ]; then
       noop_why="timeout mid-fix: the $GATE_VALIDATOR_AGENT had failed the slice and ROUND_TIMEOUT=${ROUND_TIMEOUT}s cut the fix loop off"
@@ -369,7 +444,7 @@ EOF
   case "$V" in
     SHIPPED)
       sh=1; consec_reject=0; consec_noop=0; reset_flag=0
-      cat=$(echo "$RES" | grep -oE 'category=[A-Za-z0-9_-]+' | cut -d= -f2); CATS+=("${cat:-?}")
+      CATS+=("${cat:-?}")
       if [ "${cat:-}" = "maintenance" ]; then consec_maint=$((consec_maint+1)); else consec_maint=0; fi
       say "     shipped: $(git log --oneline -1)"
       jev_same_tactic "$i" && early_traj=1

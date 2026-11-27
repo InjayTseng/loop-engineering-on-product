@@ -1,6 +1,6 @@
 # Install into your repo in five steps
 
-Prerequisites: a product that builds; an `origin` remote (every round pushes); the `claude` CLI on your PATH; Node ≥ 18 (the adapters use top-level await). The web adapter also needs `npm i -D playwright` and a local Google Chrome; the iOS adapter needs Xcode and a booted simulator. Optional: `jq`, which turns on gate recording (`.loop/gates.jsonl`); and a TypeSafe (or OpenRouter / AI Gateway) API key plus `cd scripts/jev && npm ci` for the optional Jev pre-checks. The whole thing takes an afternoon.
+Prerequisites: a product that builds; an `origin` remote (the driver pushes the loop branch after every round that passes its checks); the `claude` CLI on your PATH; Node ≥ 18 (the adapters use top-level await). The web adapter also needs `npm i -D playwright` and a local Google Chrome; the iOS adapter needs Xcode and a booted simulator. Optional: `jq`, which turns on gate recording (`.loop/gates.jsonl`); and a TypeSafe (or OpenRouter / AI Gateway) API key plus `cd scripts/jev && npm ci` for the optional Jev pre-checks. The whole thing takes an afternoon.
 
 ## 1. Copy the skeleton
 

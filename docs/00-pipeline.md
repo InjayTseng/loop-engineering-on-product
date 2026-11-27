@@ -28,7 +28,7 @@ Each node answers six questions: input artifacts, output artifacts, who does it,
 | S | PRD | accepted slice + brief | `PRPs/<date>-<feature>.md`: context, blueprint, executable validation commands, one observable CLAIM. Required every round; size only sets the depth | architect (`/generate-prp`) | Self-assessed confidence ≥ 7 (`PRP_SCORE: n`) | < 7 → back to R for more context ≤1; still < 7 → `REJECTED` | Every round |
 | D | Develop | PRD | one small, localized change on an isolated branch | builder (`/execute-prp`) | Correctness gate: the adapter's `BUILD_CMD` exits 0 (`BUILD: ok \| fail`) | fail → fix ≤3 times → revert, `NOOP` | Fast inner loop |
 | V | Validate PRD | PRD (CLAIM + success criteria) + changed files + observation of the product | a `VERDICT` block written back to the backlog | `validator` (independent) | Adversarially verifies the CLAIM holds, labels match behavior, no regressions (`VERDICT: PASS \| PARTIAL \| FAIL`) | Implementation issue → D; the CLAIM itself unobservable or contradictory → S; more than 3 tries on one slice → revert, `NOOP` | Fast inner loop |
-| Y | Deploy | the PASSed change | commit + push `LOOP_BRANCH`; ledger/backlog marked COMPLETED; one `LOOP_RESULT` line | the round agent runs fixed git commands from the spec (the driver never pushes; a `pre-push` hook blocks the live branch) | Branch isolation: never touches `DEPLOY_BRANCH`; a human merges to live | — → back to C for the next round | Every round |
+| Y | Deploy | the PASSed change | a commit on `LOOP_BRANCH`; ledger/backlog marked COMPLETED; one `LOOP_RESULT` line; the push | the round agent commits with fixed git commands from the spec; the driver pushes `LOOP_BRANCH` only after its checks (gate records, protected paths, re-validation), and moves a rejected round's commits to a local `refs/loop-rejected/` ref; a `pre-push` hook blocks the live branch and any push by a round | Branch isolation: never touches `DEPLOY_BRANCH`; a human merges to live | — → back to C for the next round | Every round |
 | T | Trajectory | last N commits + positioning | — | `trajectory-monitor` (independent) | `TRAJ: CONTINUE \| REDIRECT \| STOP` | REDIRECT → its whole line goes into the next round's prompt as the direction to take; STOP → hand to P | Every N rounds |
 
 "Test or validate the PRD" is split into two layers. `BUILD_CMD` after D tests that *the product is not broken* (deterministic). V tests that *the product delivers what the PRD promised* (latent, independent, checked against the PRD file). Drop either layer and things slip through: in the v2 run a button labeled "draw a fortune" only scrolled the page, the build was green, the validator passed it, and only a human looking afterwards caught it (lesson 9). It is also why every round needs a PRD: without one, V has nothing to verify against and degrades to "it runs".
@@ -45,7 +45,7 @@ flowchart LR
   D[D develop<br/>loop branch]
   B{BUILD_CMD}
   V{V validator<br/>VERDICT vs PRD}
-  Y[Y deploy<br/>push loop · LOOP_RESULT]
+  Y[Y deploy<br/>commit · LOOP_RESULT<br/>driver pushes after checks]
   T{T trajectory<br/>every N rounds}
   H((human))
   A2((strategist +<br/>critic))
@@ -110,7 +110,7 @@ For this graph to run indefinitely without rotting, all nine conditions are requ
 | Every gate prints one parseable result line | The driver parses and never reasons | `AUDIT:` / `POSITION:` / `RESEARCH:` / `VALUE:` / `PRP_SCORE:` / `BUILD:` / `VERDICT:` / `TRAJ:` / `LOOP_RESULT:` |
 | Every back-edge has a cap | A round must end in bounded time; the outer loop is infinite, the inner one is not | Research angle retry ≤1, value-gate rejection back to R ≤2, PRD rewrite ≤1, fix ≤3, validate ≤3; beyond that → revert + `NOOP` |
 | The dedup set = everything ever seen | Rejected ideas resurrect every round and the loop never converges | The ledger keeps every status: COMPLETED/IN_PROGRESS/FAILED/REJECTED/LOW_IMPACT; checked before F |
-| Deploy isolation | A loop that never ends will make mistakes; mistakes must not reach live | The driver refuses anything but `LOOP_BRANCH`; only the loop branch is pushed; a human merges to live |
+| Deploy isolation | A loop that never ends will make mistakes; mistakes must not reach live | The driver refuses anything but `LOOP_BRANCH`; only the driver pushes, only the loop branch, and only after its checks; a human merges to live |
 | A stop means "hand to P", not "finish" | A high rejection rate or trajectory drift means the positioning needs another look, not that there is nothing left to do | plateau (rolling rejection rate ≥ 0.6), a RESET round still fully rejected, trajectory STOP, budget cap → P (autonomous or wait for a human) |
 | Resumable | A crash at 3 a.m. must not restart from zero | `[IN_PROGRESS]` in the ledger is the checkpoint; the next round's C step handles it first (resume or mark FAILED) |
 

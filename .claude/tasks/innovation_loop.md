@@ -19,7 +19,9 @@ honest change, starting from what the product actually is today.
 
 - One small, localized change per round. No refactors, no multi-feature rounds.
 - `git add <specific files>` only — never `git add .` / `-A`.
-- Never push `DEPLOY_BRANCH`. Only commit/push `LOOP_BRANCH`.
+- Commit on `LOOP_BRANCH` only. Never push anything: the driver pushes `LOOP_BRANCH` after its own
+  checks (gate records, protected paths, re-validation), and a pre-push hook refuses a round's push.
+  Never touch `DEPLOY_BRANCH`.
 - Read `CLAUDE.md` (if present) and follow the codebase's existing patterns.
 - Value is judged BEFORE building (value-critic). Correctness is judged AFTER building
   (validator, against the PRD). Both are independent subagents. You never self-approve either.
@@ -150,13 +152,16 @@ Jev can only cost one extra attempt. It never ends the loop any other way, never
 Step 7, and a Step 7 re-run still spawns a fresh validator.
 
 ## Step 8 — Deploy (node Y)
+Mark `[COMPLETED]` in ledger and backlog, then commit. Do not push.
 ```bash
 git add <specific files> PRPs/<file>.md research/briefs/<brief>.md \
         .claude/tasks/_idea_ledger.md .claude/tasks/_product_backlog.md
 git commit -m "loop(<category>): <one line> — moves <funnel stage>"
-git push origin <LOOP_BRANCH>      # never DEPLOY_BRANCH
 ```
-Mark `[COMPLETED]` in ledger and backlog. Emit the last line:
+The driver pushes `origin <LOOP_BRANCH>` only if the round counts. A round it does not count
+(no gate records, no value-critic ACCEPT, no validator PASS, a protected path changed, a failed
+re-validation) has its commits moved to a local `refs/loop-rejected/…` ref that is never pushed.
+Run interactively (`/loop-once`, no driver), stop after the commit: the human pushes. Emit the last line:
 `LOOP_RESULT: SHIPPED | category=<category> | step=<funnel stage> | rejects=<N>`
 
 ## LOOP_RESULT protocol (the driver parses the LAST line of your reply)
@@ -170,7 +175,7 @@ rejection rate from it; without it the plateau detector is blind.
 
 ## Anti-patterns
 
-- Pushing `DEPLOY_BRANCH` (ships to live).
+- Pushing `DEPLOY_BRANCH` (ships to live), or pushing at all: the driver pushes after its checks.
 - Approving your own idea's value or your own build's correctness.
 - Building without a PRP, or a PRP without an observable CLAIM.
 - More than one change per round; refactoring "while you're there".

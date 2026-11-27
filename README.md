@@ -4,7 +4,7 @@
 
 **An autonomous product loop for Claude Code that keeps improving a real product overnight — and knows when to stop and ask.**
 
-Each round, a fresh agent looks at the product as it is today, researches one idea, has it judged for value *before* writing any code, writes a PRD, builds it, has it validated against that PRD by a *different* agent, and pushes it to an isolated branch. A deterministic shell driver runs the rounds, reads one result line per step, and decides when the loop has run out of good ideas. Nothing reaches your live branch unless a human merges it.
+Each round, a fresh agent looks at the product as it is today, researches one idea, has it judged for value *before* writing any code, writes a PRD, builds it, has it validated against that PRD by a *different* agent, and commits it to an isolated branch, which the driver pushes once its own checks pass. A deterministic shell driver runs the rounds, reads one result line per step, and decides when the loop has run out of good ideas. Nothing reaches your live branch unless a human merges it.
 
 It started as a single PRP (Product Requirement Prompt) skeleton, broke three times in real overnight runs, and grew into the graph below. Three real runs are in [`examples/`](examples/), with their logs.
 
@@ -38,7 +38,7 @@ flowchart TB
     D["D Develop<br/>/execute-prp"]
     B{"B Correctness gate<br/>BUILD_CMD (adapter)<br/>BUILD: ok|fail"}:::gate
     V{"V Validate PRD<br/>validator (independent)<br/>VERDICT: PASS|FAIL"}:::gate
-    Y["Y Ship<br/>push loop branch<br/>LOOP_RESULT: … rejects=N"]
+    Y["Y Ship<br/>commit; driver pushes loop branch<br/>LOOP_RESULT: … rejects=N"]
     C --> R --> F
     F -- ACCEPT --> S --> D --> B
     F -. "REJECT + REDIRECT ≤2" .-> R
@@ -90,7 +90,7 @@ How to read it: yellow diamonds are **gates** — each judgment goes to an indep
 - **Discover before building.** Every round starts from `product/state.md` and the running product, not from the previous round's notes.
 - **Positioning has hard and soft fields.** Target user, problem, and trust rules change only with a human. Funnel emphasis and the next stage to push can be changed overnight, and only when two senior agents independently agree.
 - **Trust rules are a hard gate.** On a trust product, an idea that relies on fabricated signals (fake counts, fake popularity, invented testimonials) is rejected no matter how well it would convert.
-- **Branch isolation is non-negotiable.** The driver refuses to run anywhere but the loop branch, re-checks every round, and a `pre-push` hook refuses the live branch at the git level (the driver refuses to start without it). The hook is a local backstop — protect the live branch on the remote as well.
+- **Branch isolation is non-negotiable.** The driver refuses to run anywhere but the loop branch, re-checks every round, and a `pre-push` hook refuses the live branch at the git level (the driver refuses to start without it). A round only commits; the driver pushes the loop branch after its checks, and a round that fails them never reaches the remote. The hook is a local backstop — protect the live branch on the remote as well.
 - **Every gate decision is recorded.** With `jq` installed, each gate's full report, verdict, and the evidence it gathered are appended to `.loop/gates.jsonl` — a cross-run dataset for calibrating the gates.
 - **Changes to the loop are measured, not assumed.** Every call's cost is recorded, every shipped change is labelled from git (never by a model), and a seeded bench scores each gate on cases whose answer is fixed in advance — so a cheaper model or a new prompt is compared before it runs overnight.
 - **Optional: cheap fast-rejects that can never approve.** With `JEV_MODE=prefilter`, [TypeSafe's Jev](https://docs.typesafe.ai) — a model that returns typed yes/no and pick answers instead of text, in about 0.2 s — can fast-reject obvious bad ideas (fabricated signals, duplicates, non-goals) and flag broken label promises before an LLM gate spends a subagent on them. It can never approve anything: every pass still goes through the LLM gate. Rollout is off → shadow → prefilter, gated by an offline eval.
