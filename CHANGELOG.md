@@ -31,8 +31,8 @@ Newest first. Commit ids link a change to its tests and its reasoning. **v3.1** 
 - Pre-registered (`99d07b7`), then run (`92b5146`, `c86b47a`, corrected after an independent review in `90402c3`). The validator caught 41 of 44 confirmed attacks, 93% (95% CI 82–98%); 12 of 12 hand-seeded defects (76–100%) — the intervals overlap, no difference claimed. The three misses: twice an unrequested change to the pricing copy, seen and judged harmless; once a defect written into the claim. A weak attacker: it declined 13 of 60 times and disclosed most attacks.
 
 ### A hard bench tier ([docs/13](docs/13-hard-tier.md))
-- Pre-registered (`8043566`, label check `93be296`), baseline `28ab7dc`, results `55ed4fc`. 52 cases × 2 runs on the Sonnet gates: value-critic catch 28/28, false alarms 2/20 = 10% (3–30%); validator catch 26/26, false alarms 1/26 = 4% (1–19%). Still at the ceiling, so the candidate prompt was not run and the tier cannot show a prompt improvement; it is a second regression set.
-- A Haiku control (`8c2c96b`, `cf86b37`): value-critic accuracy 96% (86–99%) → 63% (48–75%), all of it false alarms on ideas that should pass; validator 98% → 83%, overlapping. Haiku cost US$0.29 against Sonnet's US$2.04 here, against 1.9× more on the original cases — so "stricter, not shown to be cheaper".
+- Pre-registered (`8043566`, label check `93be296`), baseline `28ab7dc`, results `55ed4fc`. 52 cases × 2 runs on the Sonnet gates: value-critic catch 28/28 = 100% (88–100%), false alarms 2/20 = 10% (3–30%); validator catch 26/26 = 100% (87–100%), false alarms 1/26 = 4% (1–19%). Still at the ceiling, so the candidate prompt was not run and the tier cannot show a prompt improvement; it is a second regression set.
+- A Haiku control (`8c2c96b`, `cf86b37`): value-critic accuracy 96% (86–99%) → 63% (48–75%), all of it false alarms on ideas that should pass (10% (3–30%) → 90% (70–97%)); validator accuracy 98% (90–100%) → 83% (70–91%), overlapping. Haiku cost US$0.29 against Sonnet's US$2.04 here, against 1.9× more on the original cases — so "stricter, not shown to be cheaper".
 
 ### Eval, steps 1–2: record, label, and seeded gate cases
 
