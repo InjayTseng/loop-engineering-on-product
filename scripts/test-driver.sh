@@ -476,6 +476,8 @@ expect "shipped: .* loop: stub ship"
 limit_case LIMIT_N=99
 expect "STOP: usage limit"
 expect_not "ROUND 1/3"
+expect "DONE .* · stopped: usage limit"   # a limit in the start audit ends through the same final lines
+expect_done 0
 out=$(env CLAUDE_BIN="$T/bin/claude-limit" LIMIT_WAIT=abc scripts/run-loop.sh 1 2>&1 | head -1)
 case "$out" in REFUSE:*LIMIT_WAIT*) echo "  ok   invalid LIMIT_WAIT refused";; *) echo "  FAIL LIMIT_WAIT validation: $out"; FAIL=1;; esac
 

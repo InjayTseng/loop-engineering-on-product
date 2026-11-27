@@ -380,10 +380,10 @@ emit run_start "n#=$N" "pid#=$$" "branch=$LOOP_BRANCH" "model=$LOOP_MODEL" "jev=
   "window#=$WINDOW" "plateau_rej#=$PLATEAU_REJ" "plateau_ship#=$PLATEAU_SHIP" "max_consec_rejected#=$MAX_CONSEC_REJECTED" \
   "max_noop#=$MAX_NOOP" "max_consec_maint#=$MAX_CONSEC_MAINT" "traj_every#=$TRAJ_EVERY" "audit_every#=$AUDIT_EVERY"
 [ "${SKIP_START_AUDIT:-0}" = "1" ] || run_audit 0
-[ -n "$LIMIT_LINE" ] && { stop_for_limit 0; exit 0; }
+[ -n "$LIMIT_LINE" ] && stop_for_limit 0   # no round runs: END_HOW is set, so the loop below is skipped
 
 i=0
-while [ "$i" -lt "$N" ]; do
+while [ -z "$END_HOW" ] && [ "$i" -lt "$N" ]; do
   i=$((i+1)); STOP=""; early_traj=0; early_audit=0
   check_branch
   log="$LOGDIR/round-$(pad "$i").log"

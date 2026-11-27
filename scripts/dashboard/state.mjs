@@ -88,8 +88,9 @@ export function parseLoopLog(text) {
     } else if ((m = l.match(/^=== PARKED: (.*?) — positioning needs a human/))) {
       ev.push({ type: "park", reason: m[1] });
     } else if ((m = l.match(/^=== run-loop \S+ DONE (\d{4}-\d\d-\d\d) (\d\d:\d\d:\d\d)/))) {
-      // Since v3.2 the line says how the run ended; only a run that reached its cap is "done".
-      if (!/ · (stopped|parked): /.test(l)) ev.push({ type: "done", ts: stamp(m[2]) });
+      // Since v3.2 the line says how the run ended; only a run that reached its cap is "done". A stopped or
+      // parked run still ended at this time (its STOP / PARKED lines carry none): an `end` event keeps it.
+      ev.push({ type: / · (stopped|parked): /.test(l) ? "end" : "done", ts: stamp(m[2]) });
     }
   }
   return ev;
@@ -186,7 +187,7 @@ export function currentActivity(events, running) {
       return { kind: "round", round: e.round, node: last?.node || null, label: last?.note || "round started (no step reported yet)",
         since: last?.ts || e.ts, roundSince: e.ts };
     }
-    if (["round_end", "done", "stop", "park"].includes(e.type)) return null;
+    if (["round_end", "done", "end", "stop", "park"].includes(e.type)) return null;
   }
   return null;
 }
@@ -246,6 +247,7 @@ export function buildState(root, opts = {}) {
   const park = [...runEvents].reverse().find((e) => e.type === "park");
   const stop = [...runEvents].reverse().find((e) => e.type === "stop");
   const done = [...runEvents].reverse().find((e) => e.type === "done");
+  const end = [...runEvents].reverse().find((e) => e.type === "end");   // replayed loop.log only
   // A stop ends the run unless autonomous P re-aimed after it (AGREED with a change) and the run went on. It outranks a `done`:
   // drivers before v3.2 emitted `done` after every exit, a usage-limit or MAX_NOOP stop included.
   const stopIdx = stop ? runEvents.lastIndexOf(stop) : -1;
@@ -266,7 +268,7 @@ export function buildState(root, opts = {}) {
     generatedAt: new Date().toISOString(),
     source, replay,
     run: {
-      status, n: NUM(runStart.n, NUM(cfg.ROUNDS, rounds.length)), startedAt: runStart.ts, endedAt: done?.ts || stop?.ts || park?.ts, version: runStart.version,
+      status, n: NUM(runStart.n, NUM(cfg.ROUNDS, rounds.length)), startedAt: runStart.ts, endedAt: done?.ts || end?.ts || stop?.ts || park?.ts, version: runStart.version,
       branch: eff.LOOP_BRANCH || (runStart.replayed ? "" : "loop"), model: eff.LOOP_MODEL || "", jev: eff.JEV_MODE || (runStart.replayed ? "" : "off"),
       parkedReason: parkedFile.replace(/^WAITING_FOR_P:\s*/, "") || park?.reason || "", stopReason: stop?.reason || "",
       product: cfg.PRODUCT && !cfg.PRODUCT.startsWith("<") ? cfg.PRODUCT : "",

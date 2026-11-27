@@ -116,6 +116,10 @@ console.log("### only a run that reached its cap shows as done; a stop outranks 
   eq("a stop after an earlier AGREED still ends the run",
     statusOf([{ type: "position", round: 1, verdict: "AGREED" }, ...r(2, "NOOP"), { type: "stop", round: 2, reason: "usage limit: x" }, { type: "done", rounds: 2 }])[0], "stopped");
   const logDone = (tail) => parseLoopLog(`=== run-loop v3 START 2026-11-27 10:00:00 | N=2 model=sonnet branch=loop jev=off ===\n=== run-loop v3 DONE 2026-11-27 11:00:00${tail}. Shipped this run: ===\n`).filter((e) => e.type === "done").length;
+  const replay = (tail) => { const d = tmp(); writeFileSync(join(d, "loop.log"), "=== run-loop v3 START 2026-11-27 10:00:00 | N=3 model=sonnet branch=loop jev=off ===\n--- ROUND 1/3 @ 10:00:05 (reset=0 maint=0) -> x\n  -> <no LOOP_RESULT emitted>\n=== STOP: 1 consecutive build/validate failures — structural, not a value problem. Fix the adapter or the product, then rerun. ===\n=== run-loop v3 DONE 2026-11-27 10:30:00" + tail + ". Shipped this run: ===\n");
+    const s = buildState(d, { loopLog: "loop.log" }); rmSync(d, { recursive: true, force: true }); return [s.run.status, s.run.endedAt]; };
+  eq("replayed stopped run: stopped, and it ended at its DONE line's time (the duration does not keep growing)", replay(" · stopped: 1 consecutive build/validate failures"), ["stopped", new Date("2026-11-27T10:30:00").toISOString()]);
+  eq("replayed parked run keeps its end time too", replay(" · parked: value plateau")[1], new Date("2026-11-27T10:30:00").toISOString());
   eq("loop.log DONE line: cap → done; stopped / parked → no done; pre-v3.2 line → done", [logDone(" · finished: round cap reached (2/2)"), logDone(" · stopped: usage limit"), logDone(" · parked: value plateau"), logDone("")], [1, 0, 0, 1]);
 }
 
