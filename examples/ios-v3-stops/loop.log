@@ -1,8 +1,9 @@
 # De-identified excerpt of the adopter's .loop/loop.log: three v3 runs, 2026-09-29 to 2026-10-12.
 # Kept verbatim: driver lines (START/ROUND/LOOP_RESULT/STOP/PARKED/POSITION/DONE), categories, stages,
-# rejects, value-critic scores, Jev verdicts, timestamps. Replaced: absolute paths -> .loop/, one
-# stage name that described the app -> live-session, commit SHAs -> <commit>. Removed: commit descriptions, idea titles,
-# audit details. TRAJ: the STOP line has two words replaced; the CONTINUE line is paraphrased [de-identified].
+# rejects, value-critic scores, Jev verdicts, timestamps. Replaced: absolute paths -> .loop/, two stage
+# names that described the app -> live-session and second-mode, commit SHAs -> <commit>.
+# Removed: commit descriptions, idea titles, audit details. TRAJ: the STOP line has a platform-specific
+# word removed and the human's name replaced; the CONTINUE line is paraphrased [de-identified].
 # Lines between the three runs are omitted.
 
 === run-loop v3 START 2026-09-29 23:03:32 | N=10 model=opus branch=loop window=5 plateau=2/3 audit_every=5 traj_every=5 auto_pos=true timeout=3600s jev=prefilter ===
@@ -114,12 +115,12 @@ categories: trust-quality monetization parity core-value
     AUDIT: GAPS — [summary removed: builds and tests pass; named gaps were product-specific, mostly work waiting on the human]
     gates recorded: 1 -> .loop/gates.jsonl
 --- ROUND 6/6 @ 02:49:30 (reset=1 maint=0) -> .loop/round-006.log
-  -> LOOP_RESULT: SHIPPED | category=parity | step=face-to-face | rejects=0
+  -> LOOP_RESULT: SHIPPED | category=parity | step=second-mode | rejects=0
     gates recorded: 2 -> .loop/gates.jsonl
   · jev claim-evidence: JEV: ESCALATE — no text evidence for the CLAIM, but 3 image(s) were viewed and Jev cannot see images
-     shipped: <commit> loop(parity): [description removed] — moves face-to-face
+     shipped: <commit> loop(parity): [description removed] — moves second-mode
   · jev same-tactic: JEV: DISTINCT — p=0.23
-=== run-loop v3 DONE 2026-09-30 02:59:28. Shipped this run: === [list of 6 commits removed: 5 shipped rounds, 1 rejection records]
+=== run-loop v3 DONE 2026-09-30 02:59:28. Shipped this run: === [list of 6 commits removed: 5 shipped rounds, 1 rejection record]
 categories: core-value trust-quality reliability accessibility parity
 
 === run-loop v3 START 2026-10-12 04:03:48 | N=10 model=opus branch=loop window=5 plateau=2/3 audit_every=5 traj_every=5 auto_pos=true timeout=3600s jev=prefilter ===

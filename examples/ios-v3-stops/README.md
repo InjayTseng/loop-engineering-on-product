@@ -1,15 +1,16 @@
 # Real stops: the iOS adopter's v3 runs (2026-09-29 to 2026-10-12)
 
 > De-identified. The product is the first adopter, an iOS app and its backend; its name, people's names, paths, commit
-> SHAs, idea titles and commit descriptions are removed. One funnel stage, whose name described what the app does, is
-> renamed `live-session`; the other stage names and every category, `rejects=` count, value-critic score, timestamp and driver line are as
+> SHAs, idea titles and commit descriptions are removed. Two funnel stages, whose names described what the app does,
+> are renamed `live-session` and `second-mode`; the other stage names and every category, `rejects=` count, value-critic score, timestamp and driver line are as
 > logged. [`loop.log`](loop.log) is an excerpt of the three runs below; its header lists every edit. The gate records,
 > round logs, positioning and trajectory logs are not published; what they say is paraphrased here, with short quotes
 > only where they name nothing about the product.
 
-These are the first live runs in which the driver's stop rules fired on value rather than on a broken build: two
-value plateaus and one trajectory STOP, each followed by the autonomous positioning node (strategist, then an
-independent positioning-critic).
+These are the first live runs in which the driver's stop rules fired on value rather than on a broken build: three
+value plateaus (two in run A, one in run C) and one trajectory STOP (run B). The autonomous positioning node
+(strategist, then an independent positioning-critic) ran on three of the four; run A's second plateau parked at once,
+with its one attempt already used.
 
 ## Setup
 
@@ -69,7 +70,7 @@ Before this run, the adopter's positioning file records that the human approved 
 | 4 | SHIPPED | accessibility | start | 0 |
 | 5 | REJECTED | – | – | 2 |
 | – | state audit, trajectory check → **TRAJ: STOP** → autonomous positioning → **AGREED** → state audit, resume | | | |
-| 6 | SHIPPED (RESET round) | parity | face-to-face | 0 |
+| 6 | SHIPPED (RESET round) | parity | second-mode | 0 |
 
 5 shipped rounds, 2 rejected ideas; the run ended at N=6.
 
