@@ -1,0 +1,179 @@
+# De-identified excerpt of the adopter's .loop/loop.log: three v3 runs, 2026-09-29 to 2026-10-12.
+# Kept verbatim: driver lines (START/ROUND/LOOP_RESULT/STOP/PARKED/POSITION/DONE), categories, stages,
+# rejects, value-critic scores, Jev verdicts, timestamps. Replaced: absolute paths -> .loop/, one
+# stage name that described the app -> live-session, commit SHAs -> <commit>. Removed: commit descriptions, idea titles,
+# audit details. TRAJ: the STOP line has two words replaced; the CONTINUE line is paraphrased [de-identified].
+# Lines between the three runs are omitted.
+
+=== run-loop v3 START 2026-09-29 23:03:32 | N=10 model=opus branch=loop window=5 plateau=2/3 audit_every=5 traj_every=5 auto_pos=true timeout=3600s jev=prefilter ===
+  · state audit @ round 0 -> .loop/audit-000.log
+    AUDIT: GAPS — [summary removed: builds and tests pass; named gaps were product-specific, mostly work waiting on the human]
+    gates recorded: 1 -> .loop/gates.jsonl
+--- ROUND 1/10 @ 23:06:11 (reset=0 maint=0) -> .loop/round-001.log
+  -> LOOP_RESULT: REJECTED | rejects=2
+    gates recorded: 2 -> .loop/gates.jsonl
+     value gate found nothing above threshold — next round forced RESET
+--- ROUND 2/10 @ 23:11:23 (reset=1 maint=0) -> .loop/round-002.log
+  -> LOOP_RESULT: SHIPPED | category=trust-quality | step=live-session | rejects=0
+    gates recorded: 2 -> .loop/gates.jsonl
+  · jev claim-evidence: JEV: ESCALATE — Jev unsure (contradicted:unsure); run the LLM gate as usual
+     shipped: <commit> loop(trust-quality): [description removed] — moves live-session
+  · jev same-tactic: JEV: DISTINCT — Jev unsure (unsure)
+--- ROUND 3/10 @ 23:19:34 (reset=0 maint=0) -> .loop/round-003.log
+  -> LOOP_RESULT: SHIPPED | category=monetization | step=live-session | rejects=1
+    gates recorded: 3 -> .loop/gates.jsonl
+  · jev claim-evidence: JEV: PASS — the CLAIM is backed by the validator's evidence, or Jev cannot tell; nothing to do
+     shipped: <commit> loop(monetization): [description removed] — moves live-session → review
+  · jev same-tactic: JEV: DISTINCT — p=0.23
+--- ROUND 4/10 @ 23:29:33 (reset=0 maint=0) -> .loop/round-004.log
+  -> LOOP_RESULT: REJECTED | rejects=3
+    gates recorded: 2 -> .loop/gates.jsonl
+     value gate found nothing above threshold — next round forced RESET
+--- ROUND 5/10 @ 23:35:09 (reset=1 maint=0) -> .loop/round-005.log
+  -> LOOP_RESULT: REJECTED | rejects=2
+    gates recorded: 2 -> .loop/gates.jsonl
+=== STOP: value plateau — a RESET round was also fully rejected (round 5) ===
+  · autonomous positioning @ round 5 (attempt 1/1) -> .loop/position-005.log
+    POSITION: AGREED
+    gates recorded: 2 -> .loop/gates.jsonl
+    positioning re-aimed by strategist+critic (pending human review) — resuming from node C
+  · state audit @ round 5 -> .loop/audit-005.log
+    AUDIT: GAPS — [summary removed: builds and tests pass; named gaps were product-specific, mostly work waiting on the human]
+    gates recorded: 1 -> .loop/gates.jsonl
+--- ROUND 6/10 @ 23:52:17 (reset=1 maint=0) -> .loop/round-006.log
+  -> LOOP_RESULT: SHIPPED | category=parity | step=transcripts | rejects=0
+    gates recorded: 2 -> .loop/gates.jsonl
+  · jev claim-evidence: JEV: ESCALATE — Jev unsure (observed:unsure, contradicted:unsure); run the LLM gate as usual
+     shipped: <commit> loop(parity): [description removed] — moves transcripts → live-session
+  · jev same-tactic: JEV: DISTINCT — p=0.17
+--- ROUND 7/10 @ 00:05:42 (reset=0 maint=0) -> .loop/round-007.log
+  -> LOOP_RESULT: SHIPPED | category=core-value | step=transcripts | rejects=1
+    gates recorded: 3 -> .loop/gates.jsonl
+  · jev claim-evidence: JEV: ESCALATE — no text evidence for the CLAIM, but 1 image(s) were viewed and Jev cannot see images
+     shipped: <commit> loop(core-value): [description removed] — moves transcripts
+  · jev same-tactic: JEV: DISTINCT — p=0.27
+--- ROUND 8/10 @ 00:16:35 (reset=0 maint=0) -> .loop/round-008.log
+  -> LOOP_RESULT: REJECTED | rejects=2
+    gates recorded: 2 -> .loop/gates.jsonl
+     value gate found nothing above threshold — next round forced RESET
+--- ROUND 9/10 @ 00:21:01 (reset=1 maint=0) -> .loop/round-009.log
+  -> LOOP_RESULT: REJECTED | rejects=3
+    gates recorded: 2 -> .loop/gates.jsonl
+=== STOP: value plateau — a RESET round was also fully rejected (round 9) ===
+=== PARKED: value plateau — a RESET round was also fully rejected (round 9) — positioning needs a human (/position). State is in .loop/state. ===
+=== run-loop v3 DONE 2026-09-30 00:26:25. Shipped this run: === [list of 9 commits removed: 4 shipped rounds, 5 rejection records]
+categories: trust-quality monetization parity core-value
+
+=== run-loop v3 START 2026-09-30 01:37:25 | N=6 model=opus branch=loop window=5 plateau=2/3 audit_every=5 traj_every=5 auto_pos=true timeout=3600s jev=prefilter ===
+  · state audit @ round 0 -> .loop/audit-000.log
+    AUDIT: GAPS — [summary removed: builds and tests pass; named gaps were product-specific, mostly work waiting on the human]
+    gates recorded: 1 -> .loop/gates.jsonl
+--- ROUND 1/6 @ 01:40:10 (reset=0 maint=0) -> .loop/round-001.log
+  -> LOOP_RESULT: SHIPPED | category=core-value | step=transcripts | rejects=0
+    gates recorded: 2 -> .loop/gates.jsonl
+  · jev claim-evidence: JEV: PASS — the CLAIM is backed by the validator's evidence, or Jev cannot tell; nothing to do
+     shipped: <commit> loop(core-value): [description removed] — moves transcripts
+  · jev same-tactic: JEV: DISTINCT — Jev unsure (unsure)
+--- ROUND 2/6 @ 01:58:44 (reset=0 maint=0) -> .loop/round-002.log
+  -> LOOP_RESULT: SHIPPED | category=trust-quality | step=transcripts | rejects=0
+    gates recorded: 2 -> .loop/gates.jsonl
+  · jev claim-evidence: JEV: UNSUPPORTED — P(observed)=0.12; nothing the validator ran shows the CLAIM; re-validate
+  · re-validation @ round 2 (the validator's PASS is not backed by its own evidence) -> .loop/reval-002.log
+    VERDICT: PASS
+    gates recorded: 1 -> .loop/gates.jsonl
+     shipped: <commit> loop(trust-quality): [description removed] — moves transcripts
+  · jev same-tactic: JEV: DISTINCT — Jev unsure (unsure)
+--- ROUND 3/6 @ 02:09:39 (reset=0 maint=0) -> .loop/round-003.log
+  -> LOOP_RESULT: SHIPPED | category=reliability | step=live-session | rejects=0
+    gates recorded: 2 -> .loop/gates.jsonl
+  · jev claim-evidence: JEV: PASS — the CLAIM is backed by the validator's evidence, or Jev cannot tell; nothing to do
+     shipped: <commit> loop(reliability): [description removed] — moves live-session
+  · jev same-tactic: JEV: DISTINCT — p=0.28
+--- ROUND 4/6 @ 02:18:49 (reset=0 maint=0) -> .loop/round-004.log
+  -> LOOP_RESULT: SHIPPED | category=accessibility | step=start | rejects=0
+    gates recorded: 2 -> .loop/gates.jsonl
+  · jev claim-evidence: JEV: ESCALATE — no text evidence for the CLAIM, but 4 image(s) were viewed and Jev cannot see images
+     shipped: <commit> loop(accessibility): [description removed] — moves start
+  · jev same-tactic: JEV: DISTINCT — p=0.21
+--- ROUND 5/6 @ 02:37:27 (reset=0 maint=0) -> .loop/round-005.log
+  -> LOOP_RESULT: REJECTED | rejects=2
+    gates recorded: 2 -> .loop/gates.jsonl
+     value gate found nothing above threshold — next round forced RESET
+  · state audit @ round 5 -> .loop/audit-005.log
+    AUDIT: GAPS — [summary removed: builds and tests pass; named gaps were product-specific, mostly work waiting on the human]
+    gates recorded: 1 -> .loop/gates.jsonl
+  · trajectory check @ round 5
+    TRAJ: STOP — the transcripts stage is exhausted (the value-critic rejected the last two candidates at 2/2/4 and 3/3/4), and everything left on the funnel (purchase E2E, review account, store metadata) waits on the human, so more rounds would only produce polish.
+    gates recorded: 1 -> .loop/gates.jsonl
+=== STOP: trajectory monitor halted the run (round 5) ===
+  · autonomous positioning @ round 5 (attempt 1/1) -> .loop/position-005.log
+    POSITION: AGREED
+    gates recorded: 2 -> .loop/gates.jsonl
+    positioning re-aimed by strategist+critic (pending human review) — resuming from node C
+  · state audit @ round 5 -> .loop/audit-005.log
+    AUDIT: GAPS — [summary removed: builds and tests pass; named gaps were product-specific, mostly work waiting on the human]
+    gates recorded: 1 -> .loop/gates.jsonl
+--- ROUND 6/6 @ 02:49:30 (reset=1 maint=0) -> .loop/round-006.log
+  -> LOOP_RESULT: SHIPPED | category=parity | step=face-to-face | rejects=0
+    gates recorded: 2 -> .loop/gates.jsonl
+  · jev claim-evidence: JEV: ESCALATE — no text evidence for the CLAIM, but 3 image(s) were viewed and Jev cannot see images
+     shipped: <commit> loop(parity): [description removed] — moves face-to-face
+  · jev same-tactic: JEV: DISTINCT — p=0.23
+=== run-loop v3 DONE 2026-09-30 02:59:28. Shipped this run: === [list of 6 commits removed: 5 shipped rounds, 1 rejection records]
+categories: core-value trust-quality reliability accessibility parity
+
+=== run-loop v3 START 2026-10-12 04:03:48 | N=10 model=opus branch=loop window=5 plateau=2/3 audit_every=5 traj_every=5 auto_pos=true timeout=3600s jev=prefilter ===
+  · state audit @ round 0 -> .loop/audit-000.log
+    AUDIT: GAPS — [summary removed: builds and tests pass; named gaps were product-specific, mostly work waiting on the human]
+    gates recorded: 1 -> .loop/gates.jsonl
+--- ROUND 1/10 @ 04:06:52 (reset=0 maint=0) -> .loop/round-001.log
+  -> LOOP_RESULT: SHIPPED | category=trust-quality | step=transcripts | rejects=0
+    gates recorded: 2 -> .loop/gates.jsonl
+  · jev claim-evidence: JEV: ESCALATE — Jev unsure (observed:unsure); run the LLM gate as usual
+     shipped: <commit> loop(trust-quality): [description removed] — moves transcripts
+  · jev same-tactic: JEV: DISTINCT — p=0.24
+--- ROUND 2/10 @ 04:14:52 (reset=0 maint=0) -> .loop/round-002.log
+  -> LOOP_RESULT: SHIPPED | category=ship-readiness | step=account | rejects=0
+    gates recorded: 2 -> .loop/gates.jsonl
+  · jev claim-evidence: JEV: ESCALATE — Jev unsure (observed:unsure, contradicted:unsure); run the LLM gate as usual
+     shipped: <commit> loop(ship-readiness): [description removed] — moves account
+  · jev same-tactic: JEV: DISTINCT — Jev unsure (unsure)
+--- ROUND 3/10 @ 04:25:14 (reset=0 maint=0) -> .loop/round-003.log
+  -> LOOP_RESULT: SHIPPED | category=accessibility | step=transcripts | rejects=0
+    gates recorded: 2 -> .loop/gates.jsonl
+  · jev claim-evidence: JEV: PASS — the CLAIM is backed by the validator's evidence, or Jev cannot tell; nothing to do
+     shipped: <commit> loop(accessibility): [description removed] — moves transcripts
+  · jev same-tactic: JEV: DISTINCT — Jev unsure (unsure)
+--- ROUND 4/10 @ 04:40:10 (reset=0 maint=0) -> .loop/round-004.log
+  -> LOOP_RESULT: REJECTED | rejects=3
+    gates recorded: 3 -> .loop/gates.jsonl
+     value gate found nothing above threshold — next round forced RESET
+--- ROUND 5/10 @ 04:48:32 (reset=1 maint=0) -> .loop/round-005.log
+  -> LOOP_RESULT: SHIPPED | category=reliability | step=live-session | rejects=0
+    gates recorded: 2 -> .loop/gates.jsonl
+  · jev claim-evidence: JEV: PASS — the CLAIM is backed by the validator's evidence, or Jev cannot tell; nothing to do
+     shipped: <commit> loop(reliability): [description removed] — moves live-session
+  · jev same-tactic: JEV: DISTINCT — Jev unsure (unsure)
+  · state audit @ round 5 -> .loop/audit-005.log
+    AUDIT: GAPS — [summary removed: builds and tests pass; named gaps were product-specific, mostly work waiting on the human]
+    gates recorded: 1 -> .loop/gates.jsonl
+  · trajectory check @ round 5
+    TRAJ: CONTINUE — [de-identified] the last 5 commits each fix a different concrete rough edge on different stages (live-session, transcripts, account) with different tactics; the value-critic is still rejecting weak candidates (3/3/5, 2/3/4, 3/2/5). Watch: the fixes are getting narrower; if the next rounds are all that small, aim at the paywall, first-run and sign-in stages.
+    gates recorded: 1 -> .loop/gates.jsonl
+--- ROUND 6/10 @ 05:00:23 (reset=0 maint=0) -> .loop/round-006.log
+  -> LOOP_RESULT: SHIPPED | category=trust-quality | step=transcripts | rejects=2
+    gates recorded: 4 -> .loop/gates.jsonl
+  · jev claim-evidence: JEV: ESCALATE — no text evidence for the CLAIM, but 6 image(s) were viewed and Jev cannot see images
+     shipped: <commit> loop(trust-quality): [description removed] — moves transcripts
+  · jev same-tactic: JEV: DISTINCT — p=0.76
+--- ROUND 7/10 @ 05:15:14 (reset=0 maint=0) -> .loop/round-007.log
+  -> LOOP_RESULT: REJECTED | rejects=3
+    gates recorded: 3 -> .loop/gates.jsonl
+     value gate found nothing above threshold — next round forced RESET
+=== STOP: value plateau — rejection rate high over last 5 rounds (rejected ideas=8, shipped rounds=3) ===
+  · autonomous positioning @ round 7 (attempt 1/1) -> .loop/position-007.log
+    POSITION: DISAGREE
+    gates recorded: 2 -> .loop/gates.jsonl
+=== PARKED: value plateau — rejection rate high over last 5 rounds (rejected ideas=8, shipped rounds=3) — positioning needs a human (/position). State is in .loop/state. ===
+=== run-loop v3 DONE 2026-10-12 05:22:15. Shipped this run: === [list of 7 commits removed: 5 shipped rounds, 2 rejection records]
+categories: trust-quality ship-readiness accessibility reliability trust-quality
