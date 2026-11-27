@@ -20,6 +20,7 @@
 //   --agent-file  run one gate from a candidate prompt file instead of .claude/agents/<gate>.md, without touching it
 //   --detail      every rate as k/n with its 95% interval, per class and per case; with --compare, a sample-size estimate
 //        node scripts/eval/bench.mjs --jev-prefilter <run.jsonl> --out <with-jev.jsonl>   (needs a Jev key)
+//        node scripts/eval/bench.mjs --help      this text. Any other argument is refused (exit 1) before anything runs.
 // Env:   CLAUDE_BIN (claude) · BENCH_TIMEOUT (seconds per case, 600) · BENCH_ISOLATE=0 (use your own settings/MCP) · BENCH_KEEP_REPLY=1 (store every full reply)
 //        BENCH_HIDE_IDS=1 (base cases too get an opaque name in what the gate sees; hard cases always do)
 // Cost:  every case is a real model call — 39 per repeat, about $0.02 each on the Sonnet gates. The report prints what the run cost.
@@ -35,6 +36,21 @@ const ROOT = resolve(HERE, "../..");
 const BENCH = join(HERE, "bench");
 const argv = process.argv.slice(2);
 const arg = (k, d) => { const i = argv.indexOf(k); return i >= 0 ? argv[i + 1] : d; };
+// Every argument this script reads, with how many values it takes. Anything else stops here, before any repo
+// setup or model call: a run with no mode flag is a paid run, so an unknown flag must not fall through to one
+// (`--help` once did, before it existed: docs/13-hard-tier.md, "Recorded deviation").
+const FLAGS = { "--gate": 1, "--repeat": 1, "--parallel": 1, "--model": 1, "--only": 1, "--out": 1, "--tier": 1, "--agent-file": 1,
+  "--report": 1, "--compare": 2, "--jev-prefilter": 1, "--detail": 0, "--help": 0, "-h": 0 };
+const usage = () => { const h = readFileSync(fileURLToPath(import.meta.url), "utf8").split("\n"), a = h.findIndex((l) => l.startsWith("// Usage:"));
+  return h.slice(a, h.findIndex((l) => l.startsWith("// Cost:")) + 1).map((l) => l.replace(/^\/\/ ?/, "")).join("\n"); };
+for (let i = 0; i < argv.length; i++) {
+  const n = FLAGS[argv[i]];
+  if (n === undefined) { console.error(`bench: unknown argument "${argv[i]}" (nothing was run)\n\n${usage()}`); process.exit(1); }
+  const vals = argv.slice(i + 1, i + 1 + n);
+  if (vals.length < n || vals.some((v) => v.startsWith("--"))) { console.error(`bench: ${argv[i]} takes ${n} value${n > 1 ? "s" : ""} (nothing was run)`); process.exit(1); }
+  i += n;
+}
+if (argv.includes("--help") || argv.includes("-h")) { console.log(usage()); process.exit(0); }
 const CLAUDE = process.env.CLAUDE_BIN || "claude";
 // The gate sees the fixture and its own agent file only: no user settings, hooks, CLAUDE.md or MCP servers,
 // which would differ by machine and leak into its judgment. BENCH_ISOLATE=0 runs it in your normal setup.

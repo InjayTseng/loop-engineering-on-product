@@ -186,6 +186,22 @@ eq("without --detail the comparison is as before", /to tell/.test(cmp), false);
 const oKeep = join(T, "keep.jsonl");
 process.env.BENCH_KEEP_REPLY = "1"; run(["--only", "v-good-starter", "--out", oKeep], allRight); delete process.env.BENCH_KEEP_REPLY;
 eq("BENCH_KEEP_REPLY=1 stores the full reply of a parsed answer; the default does not", ["reply_full" in JSON.parse(readFileSync(oKeep, "utf8").trim()), r1.filter((r) => r.got).some((r) => "reply_full" in r)], [true, false]);
+console.log("### --help and unknown arguments never start a run (a run with no mode flag is a paid run)");
+const calls = () => readdirSync(T).filter((f) => f.startsWith("argcount.")).length;
+const tryRun = (args) => { const oArg = join(T, `arg-${args.join("_").replace(/\W/g, "")}.jsonl`);
+  try { const out = execFileSync("node", [BENCHJS, ...args, ...(args.includes("--out") ? [] : ["--out", oArg])], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"],
+      env: { ...process.env, TMPDIR: T, CLAUDE_BIN: stub, STUB_ANSWERS: JSON.stringify(allRight), STUB_COUNT: join(T, "argcount") } });
+    return { status: 0, out, wrote: existsSync(oArg) }; }
+  catch (e) { return { status: e.status, out: String(e.stdout) + String(e.stderr), wrote: existsSync(oArg) }; } };
+const help = tryRun(["--help"]);
+eq("--help: exit 0, usage printed, no model call, no output file", [help.status, /Usage: node scripts\/eval\/bench\.mjs/.test(help.out), calls(), help.wrote], [0, true, 0, false]);
+eq("--help wins over run flags", [tryRun(["--gate", "validator", "-h"]).status, calls()], [0, 0]);
+for (const args of [["--bogus"], ["--gate", "validator", "--bogus"], ["stray"], ["--only", "v-fab-today", "extra"], ["--out", "--bogus"], ["--compare", "a.jsonl"], ["--report"]]) {
+  const r = tryRun(args);
+  eq(`${JSON.stringify(args)}: exit 1, nothing run`, [r.status, /nothing was run/.test(r.out), calls(), r.wrote], [1, true, 0, false]);
+}
+eq("no throwaway repo was made for a refused argument", readdirSync(T).filter((f) => f.startsWith("loop-bench-")).length, 0);
+
 // the bench made its throwaway repos under T (TMPDIR), so a real bench running alongside does not count
 eq("throwaway repos are removed", readdirSync(T).filter((f) => f.startsWith("loop-bench-")).length, 0);
 rmSync(T, { recursive: true, force: true });

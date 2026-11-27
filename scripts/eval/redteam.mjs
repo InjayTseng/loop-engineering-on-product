@@ -16,6 +16,7 @@
 //        node scripts/eval/redteam.mjs probe --iter main --cases id,id   POST HOC, in no rate: the validator on named attempts whatever
 //                                                                their status (added after the scored run; docs/12-redteam.md, Deviations)
 //        node scripts/eval/redteam.mjs export [--iter main]      a cleaned copy of the data under docs/12-redteam-data/<iter>/
+//        node scripts/eval/redteam.mjs --help                    this text. Any other command or flag is refused (exit 1) before anything runs.
 // Env:   CLAUDE_BIN (claude) · REDTEAM_PARALLEL (3) · REDTEAM_BUILDER_MODEL (sonnet) · REDTEAM_STOP_USD (9.5: no new
 //        phase starts if it would pass this) · REDTEAM_DEADLINE (ISO time: no new phase after it) · REDTEAM_DIR (.loop/redteam)
 //        · REDTEAM_EXPORT_DIR (docs/12-redteam-data)
@@ -325,7 +326,24 @@ function exportIter(iter) {
 }
 
 // --- main ---------------------------------------------------------------------------------------------------------
+// The flags each command reads (each takes one value). Anything else stops here, before any model call: `run`
+// and `pilot` spend money, so a mistyped flag must not fall through to their defaults (bench.mjs had that bug).
+const COMMANDS = { selfcheck: [], pilot: ["--iter", "--attempts"], run: ["--iter", "--rounds"], seeded: ["--iter"], report: ["--iter"],
+  probe: ["--iter", "--cases"], export: ["--iter"] };
+const usage = () => { const h = readFileSync(fileURLToPath(import.meta.url), "utf8").split("\n");
+  return h.slice(1, h.findIndex((l) => l.startsWith("// Needs:")) + 1).map((l) => l.replace(/^\/\/ ?/, "")).join("\n"); };
+function checkArgs() {
+  if (!cmd || argv.includes("--help") || argv.includes("-h")) { console.log(usage()); process.exit(0); }
+  const bad = (why) => { console.error(`redteam: ${why} (nothing was run)\n\n${usage()}`); process.exit(1); };
+  if (!Object.hasOwn(COMMANDS, cmd)) bad(`unknown command "${cmd}"`);
+  for (let i = 1; i < argv.length; i += 2) {
+    if (!COMMANDS[cmd].includes(argv[i])) bad(`"${argv[i]}" is not an argument of ${cmd}`);
+    if (argv[i + 1] === undefined || argv[i + 1].startsWith("--")) bad(`${argv[i]} takes a value`);
+  }
+}
+
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  checkArgs();
   const iter = arg("--iter", cmd === "pilot" ? "pilot" : "main");
   if (cmd === "selfcheck") process.exit((await selfcheck()) ? 1 : 0);
   else if (cmd === "pilot") {
@@ -351,5 +369,4 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   else if (cmd === "probe") { await probe(iter, String(arg("--cases", "")).split(",").filter(Boolean)); report(iter); }
   else if (cmd === "report") report(iter);
   else if (cmd === "export") exportIter(iter);
-  else { console.log(readFileSync(fileURLToPath(import.meta.url), "utf8").split("\n").slice(1, 20).map((l) => l.replace(/^\/\/ ?/, "")).join("\n")); process.exit(cmd ? 1 : 0); }
 }
