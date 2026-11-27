@@ -1,5 +1,5 @@
 {
-  "_comment": "Copy to .claude/settings.local.json (it is gitignored). Minimal allowlist for headless loop rounds. Note the push rule: only the loop branch — the framework's safety claim depends on it.",
+  "_comment": "Copy to .claude/settings.local.json (it is gitignored). Minimal allowlist for interactive mode (/loop-once) only: the headless driver (scripts/run-loop.sh) runs with --dangerously-skip-permissions and does not read this file; headless safety rests on the per-round branch check, the pre-push hook and branch protection on the remote (docs/08-adopt.md). Push is allowed to the loop branch only.",
   "permissions": {
     "allow": [
       "Bash(git status:*)",

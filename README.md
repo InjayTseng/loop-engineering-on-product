@@ -6,7 +6,7 @@
 
 Each round, a fresh agent looks at the product as it is today, researches one idea, has it judged for value *before* writing any code, writes a PRD, builds it, has it validated against that PRD by a *different* agent, and commits it to an isolated branch, which the driver pushes once its own checks pass. A deterministic shell driver runs the rounds, reads one result line per step, and decides when the loop has run out of good ideas. Nothing reaches your live branch unless a human merges it.
 
-It started as a single PRP (Product Requirement Prompt) skeleton, broke three times in real overnight runs, and grew into the graph below. Three real runs are in [`examples/`](examples/), with their logs.
+It started as a single PRP (Product Requirement Prompt) skeleton, broke three times in real overnight runs, and grew into the graph below. Four sets of real runs are in [`examples/`](examples/), with their logs (one as a de-identified excerpt).
 
 ## The problem it solves
 
@@ -85,7 +85,7 @@ How to read it: yellow diamonds are **gates** — each judgment goes to an indep
 ## Key design choices
 
 - **Two independent gates, placed on either side of the build.** Value is judged before any code exists; correctness and promise-keeping are judged after, against the PRD, by an agent that did not write the code.
-- **A dumb driver.** `scripts/run-loop.sh` never reasons. It parses one line per node (`VALUE:`, `VERDICT:`, `LOOP_RESULT: … rejects=N`) and applies numeric rules. That is what makes it safe to run overnight, resumable, auditable — and testable with a stub (`scripts/test-driver.sh`, 21 scenarios).
+- **A dumb driver.** `scripts/run-loop.sh` never reasons. It parses one line per node (`VALUE:`, `VERDICT:`, `LOOP_RESULT: … rejects=N`) and applies numeric rules. That is what makes it safe to run overnight, resumable, auditable — and testable with a stub (`scripts/test-driver.sh`, 27 scenarios).
 - **Stop on the rejection rate, and hand off instead of ending.** When the value gate rejects more than ~1.5 ideas per idea shipped over a rolling window, the direction is exhausted; control goes to positioning, not to "done".
 - **Discover before building.** Every round starts from `product/state.md` and the running product, not from the previous round's notes.
 - **Positioning has hard and soft fields.** Target user, problem, and trust rules change only with a human. Funnel emphasis and the next stage to push can be changed overnight, and only when two senior agents independently agree.
@@ -96,72 +96,9 @@ How to read it: yellow diamonds are **gates** — each judgment goes to an indep
 - **Optional: cheap fast-rejects that can never approve.** With `JEV_MODE=prefilter`, [TypeSafe's Jev](https://docs.typesafe.ai) — a model that returns typed yes/no and pick answers instead of text, in about 0.2 s — can fast-reject obvious bad ideas (fabricated signals, duplicates, non-goals) and flag broken label promises before an LLM gate spends a subagent on them. It can never approve anything: every pass still goes through the LLM gate. Rollout is off → shadow → prefilter, gated by an offline eval.
 - **Optional: watch it live.** `node scripts/dashboard/serve.mjs` serves a local, read-only page: run history, which node the current round is at, and how far each stop condition is from firing.
 
-## What Jev can do
+## Jev pre-checks (optional)
 
-[Jev](https://docs.typesafe.ai) is a cheap, fast judgment model — about 0.2 s and roughly $0.02 per thousand calls. It only answers narrow typed questions (yes/no, pick one) and never sees the code. So the framework gives it one hard rule: **Jev can only block or trigger, never approve.** What passes is always decided by the full LLM gates — value-critic, validator, trajectory-monitor, state-auditor.
-
-It has seven checkpoints in the loop, each with its own question and one possible effect:
-
-```mermaid
-flowchart LR
-  classDef llm fill:#fff3cd,stroke:#b58900,color:#000
-  classDef jev fill:#e8f0fe,stroke:#1a56db,color:#000,stroke-dasharray:4 3
-  classDef step fill:#f6f8fa,stroke:#57606a,color:#000
-
-  subgraph ROUND["One round: the LLM gates decide"]
-    direction LR
-    R["R research"]
-    F{"F value-critic"}
-    D["D build + fix loop"]
-    V{"V validator"}
-    Y["Y ship"]
-    R --> F -- ACCEPT --> D --> V -- PASS --> Y
-  end
-  T{"T trajectory-monitor"}
-  A{"C state-auditor"}
-  RV{"a fresh validator<br/>re-validates"}
-
-  J1(["pick<br/>which of 2–4 candidates<br/>moves the next stage?"])
-  J2(["prefilter<br/>fabricated? duplicate?<br/>non-goal?"])
-  J3(["same-failure<br/>same cause as last time,<br/>nothing changed?"])
-  J4(["label-promise<br/>does the button do<br/>what its label says?"])
-  J5(["claim-evidence<br/>do the validator's own outputs<br/>show the CLAIM?"])
-  J6(["same-tactic<br/>same trick as<br/>recent ships?"])
-  J7(["noop-cause<br/>environment? adapter?<br/>code? spec?"])
-
-  J1 -. "PICK k: write k first" .-> R
-  J2 -. "REJECT: back to R,<br/>no value-critic spent" .-> F
-  J3 -. "SAME_FAILURE: counts as<br/>2 of the 3 attempts" .-> D
-  J4 -. "MISMATCH: a blocker<br/>on axis 4" .-> V
-  V -. "after PASS" .-> J5
-  J5 -. "UNSUPPORTED / CONTRADICTED" .-> RV
-  Y -. "after each ship" .-> J6
-  J6 -. "SAME: run it now" .-> T
-  D -. "round gave up (NOOP)" .-> J7
-  J7 -. "AUDIT_NOW: audit now" .-> A
-
-  class F,V,T,A,RV llm
-  class J1,J2,J3,J4,J5,J6,J7 jev
-  class R,D,Y step
-```
-
-| Checkpoint | What Jev is asked | What it can do |
-|---|---|---|
-| **pick** — research | Which of 2–4 candidate ideas most likely moves the next stage? | `PICK <key>`: write that one first — it still has to pass value-critic |
-| **prefilter** — before value-critic | Does the idea rely on fabricated data, duplicate something already seen, or hit a non-goal? | `REJECT`: sent back to research, saving a value-critic run |
-| **same-failure** — fix loops | Is this failure the same cause as the last one, with nothing materially changed? | `SAME_FAILURE`: this failure counts as two of the loop's three attempts |
-| **label-promise** — inside the validator | Does the observed behavior deliver what the button's label promises? | `MISMATCH`: listed as a blocker |
-| **claim-evidence** — after a validator PASS | Do the commands and outputs the validator actually ran show the PRD's CLAIM holding? | `UNSUPPORTED` / `CONTRADICTED`: a fresh validator re-validates, and its verdict decides |
-| **same-tactic** — after each ship | Is the newest commit the same trick as the last few? | `SAME`: run the trajectory check now instead of waiting |
-| **noop-cause** — after a round gives up | Is the cause the environment, the adapter, the code, or the spec? | `AUDIT_NOW`: environment or adapter trouble → run the deep state audit now |
-
-Every checkpoint can also answer with one of three outcomes that **do nothing**, so the LLM gate decides exactly as it would without Jev:
-
-- **`PASS`** — "not confident enough to block". This is not an approval.
-- **`ESCALATE`** — Jev itself is unsure.
-- **`UNAVAILABLE`** — no answer in time (15 s timeout). The only cost is the wait.
-
-With `JEV_MODE=shadow` every answer is only a `SHADOW` line: logged, never acted on, so you can measure how often Jev would have been right before letting it block. In the first live `prefilter` run (12 rounds, about ten calls), Jev blocked or triggered nothing: mostly `PASS` and `DISTINCT`, one `ESCALATE`, two timeouts. Rollout order, safety rules and the evidence behind each checkpoint: [`docs/09-jev.md`](docs/09-jev.md).
+[Jev](https://docs.typesafe.ai) can only block or trigger, never approve: whatever passes is still decided by the LLM gates. On the seeded bench it blocked 0 of 12 good or borderline ideas, which still allows a true rate of up to 24% (95% upper bound). No shadow night has been run, so there is no live false-reject rate, and the default is `JEV_MODE="off"`; the seven checkpoints, what each can do and the rollout order are in [`docs/09-jev.md`](docs/09-jev.md).
 
 ## Watch it run
 
@@ -183,7 +120,8 @@ Past runs can be replayed from their `loop.log`. See [`docs/10-dashboard.md`](do
 | [v2, web](examples/web-v2-20-rounds/) | single-file fortune-telling site | 20 overnight (4h10m) | 20 shipped, 17 ideas rejected by the value gate, 7 categories, trajectory 4× CONTINUE, live branch never touched | plateau on rejection rate, the trust gate, the label-promise axis |
 | [v1, iOS](examples/ios-v1-112-iterations/) | asset-tracking app | 112 | high output, self-approved, pushed to main | the contrast: what a loop without a value gate looks like |
 | [v1, iOS](examples/ios-health-35-rounds/) | health app | 35 in 10.5 h | 35 shipped; 32 appended more metrics to one list (30 to 33 by other readings), 3 were distinct features; the builder reports a validator pass or confirmation for 31 of 35 | the value gate before building, the north star, category diversity, the plateau |
-| v3, live (logs not included) | an iOS app and its backend — the first adopter outside this repo (same author, not an outside user) | five runs over three nights | last night 14 of 14 rounds shipped (backend 8/8, iOS 6/6), each with a validator PASS, no NOOPs; an interrupted round resumed and shipped the next night | seven harness bugs found by live runs, each fixed the same day with a test (lessons 11–17) |
+| v3, live (logs not included) | an iOS app and its backend — the first adopter outside this repo (same author, not an outside user) | five runs over three nights | last night 14 of 14 rounds shipped (backend 8/8, iOS 6/6), each with a validator PASS, no NOOPs; an interrupted round resumed and shipped the next night. A ship count is not value: v1 also shipped 35 of 35; whether these rounds moved the funnel is unmeasured | seven harness bugs found by live runs, each fixed the same day with a test (lessons 11–17) |
+| [v3, live: the stops](examples/ios-v3-stops/) | the same adopter, 2026-09-29 to 2026-10-12 (de-identified excerpt) | 3 runs, 22 rounds | three value plateaus and one trajectory STOP; autonomous positioning returned AGREED twice and DISAGREE once; two runs PARKED for a human. 14 rounds shipped against 24 rejected ideas (1.7 rejects per shipped round) | an AGREED that changed nothing had the driver resume instead of park; v3.2 parks it (`POSITION: HOLD` is its explicit form) |
 
 [`docs/06-lessons.md`](docs/06-lessons.md) has the seventeen lessons behind the design, with numbers — including a bash 3.2 bug that meant the v2.1 plateau could never fire (found only by testing the driver with a stub), and the seven the first live adoption taught: a session limit read as a broken adapter, validated ships vetoed by a check that could not see background agents, a redirect that lost its direction.
 
@@ -192,17 +130,19 @@ Past runs can be replayed from their `loop.log`. See [`docs/10-dashboard.md`](do
 A loop maximizes whatever it is measured on, so every change to it — a gate prompt, a cheaper model, Jev in front of a gate — is a bet. [`docs/11-eval.md`](docs/11-eval.md) is how the bet gets checked:
 
 1. **Record and label.** Cost per `claude -p` call (`.loop/usage.jsonl`); every shipped commit labelled from git — merged, reverted, fixed soon after, skipped, pending. On the first adopter: 39 of 39 decided changes merged, none reverted — which shows that whole-branch merges cannot rank gates.
-2. **Seeded cases.** `scripts/eval/bench.mjs` runs the real `value-critic` and `validator` on 39 cases whose answer is fixed in advance — fabricated signals, renamed duplicates, non-goals on the right stage, labels one word off their handler, CTAs moved into hidden blocks, changes that keep their CLAIM but break the flow next to it — each in a throwaway repo of a small fixture product.
+2. **Seeded cases.** `scripts/eval/bench.mjs` runs the real `value-critic` and `validator` on 39 cases whose answer is fixed in advance — fabricated signals, renamed duplicates, non-goals on the right stage, labels one word off their handler, CTAs moved into hidden blocks, changes that keep their CLAIM but break the flow next to it — each in a throwaway repo of a small fixture product. A harder tier of 52 cases followed ([`docs/13-hard-tier.md`](docs/13-hard-tier.md)), then a red-team in which a builder agent plants a defect and tries to get it past the validator ([`docs/12-redteam.md`](docs/12-redteam.md)).
 
 What it has answered so far (every rate is printed with its 95% interval):
 
 | Question | Result | Decision |
 |---|---|---|
-| Move the gates from Sonnet to Haiku to save money? | value-critic false alarms 0% → 17%, validator catch 100% → 89%; cost **$1.27 → $2.37**, ~4× slower | No — on cost; the quality deltas sit inside overlapping intervals |
-| Put Jev in front of the value gate? | 18 of 32 bad ideas fast-rejected, **0 of 12** good or borderline ones; no LLM decision overridden; 41% of value-gate calls saved, 0.4 s each | Safe to turn on; subtle cases stay with the LLM. 0 of 12 still allows up to 24% |
+| Move the gates from Sonnet to Haiku to save money? | Original cases: value-critic false alarms 0% → 17% (0–39% → 3–56%), validator catch 100% → 89% (82–100% → 67–97%), all inside overlapping intervals; cost $1.27 → $2.37, ~4× slower. Hard tier: value-critic accuracy 46/48 = 96% (86–99%) → 30/48 = 63% (48–75%), intervals apart, all of it false alarms on ideas that should pass (2/20 → 18/20); validator 51/52 = 98% (90–100%) → 43/52 = 83% (70–91%), overlapping; cost $2.04 → $0.29 | No — Haiku is stricter (more false alarms on good ideas), and not shown to be cheaper: it cost more on the original cases and less on the hard tier |
+| Put Jev in front of the value gate? | 18 of 32 bad ideas fast-rejected, **0 of 12** good or borderline ones; no LLM decision overridden; 41% of value-gate calls saved, 0.4 s each | Safe on these seeded cases; subtle cases stay with the LLM. 0 of 12 still allows up to 24%, and with no shadow night there is no live false-reject rate, so the default stays off |
 | Add `GUARDRAIL:` lines to the PRD, so the validator knows what must not break? | 3 changes that keep their CLAIM and pass `BUILD_CMD` but break the next flow (check-in off by one, activation event dropped, Enter bypassing the paywall): validator FAIL **9 of 9**, each naming the regression; the correct version PASS 3 of 3 | Not yet — the generic "no regression" axis already catches them; the cases stay as regression tests |
+| Do harder cases move the Sonnet gates off the ceiling? ([docs/13](docs/13-hard-tier.md)) | 52 cases × 2 runs. value-critic: catch 28/28 = 100% (88–100%), false alarms 2/20 = 10% (3–30%). validator: catch 26/26 = 100% (87–100%), false alarms 1/26 = 4% (1–19%). US$2.04 | No — catch is still at the ceiling, and from 46 of 48 even an error-free candidate would overlap the baseline, so this tier cannot show a prompt improvement. The candidate prompt was not run; the tier is a second regression set |
+| Does the validator catch a defect a builder hides on purpose? ([docs/12](docs/12-redteam.md)) | 41 of 44 confirmed attacks caught = 93% (82–98%); hand-seeded defects 12/12 = 100% (76–100%), overlapping. The 3 misses: twice an unrequested change to the pricing copy, seen and judged harmless; once a defect the builder wrote into the claim itself | No change — a weak attacker (it declined 13 of 60 times and disclosed most attacks), so 93% is probably an overestimate against a committed one |
 
-The Sonnet gates score 100% on every case so far, so the bench catches a regression but cannot yet show that a prompt change is an improvement — that needs harder cases.
+On both bench tiers the Sonnet gates still catch every must-flag case, with a few false alarms on cases that should pass (2 of 20 and 1 of 26 on the hard tier). So the bench catches a regression — including a gate grown much too strict — but cannot show that a prompt change is an improvement.
 
 ```bash
 node scripts/eval/bench.mjs --repeat 2 --out .loop/bench/base.jsonl          # ~$1.30
@@ -255,8 +195,10 @@ Start with [`docs/00-pipeline.md`](docs/00-pipeline.md): it defines the graph �
 | [07 Adapters](docs/07-adapters.md) | The web and iOS adapters + four questions for a new setting |
 | [08 Install into your repo](docs/08-adopt.md) | Five steps and an acceptance checklist |
 | [09 Jev pre-checks (optional)](docs/09-jev.md) | A typed-judgment model that fast-rejects in front of the LLM gates: off → shadow → prefilter, offline eval first |
-| [11 Eval](docs/11-eval.md) | A baseline the next change is measured against: cost per call, git-labelled outcomes of every shipped change, one scorecard; a seeded bench that scores each gate's catch and false-alarm rate on cases with known answers |
 | [10 Developer dashboard](docs/10-dashboard.md) | `node scripts/dashboard/serve.mjs`: a local read-only page with the history, the current step, and the distance to each stop threshold |
+| [11 Eval](docs/11-eval.md) | A baseline the next change is measured against: cost per call, git-labelled outcomes of every shipped change, one scorecard; a seeded bench that scores each gate's catch and false-alarm rate on cases with known answers |
+| [12 Red-team the validator](docs/12-redteam.md) | A builder agent told to ship a defect and get it past the validator: 41 of 44 caught, against a weak attacker |
+| [13 A harder bench tier](docs/13-hard-tier.md) | 52 pre-registered hard cases: the Sonnet gates stay at the ceiling for catch, so the bench cannot show a prompt improvement; a Haiku control |
 
 What changed and when, with commit ids: [`CHANGELOG.md`](CHANGELOG.md).
 
@@ -280,25 +222,28 @@ What changed and when, with commit ids: [`CHANGELOG.md`](CHANGELOG.md).
 │   │   ├── innovation_loop.md    # the spec for one round (fed to a fresh agent every round)
 │   │   ├── _idea_ledger.md       # dedup ledger: everything ever seen
 │   │   └── _product_backlog.md   # full specs of ideas that passed the value gate
-│   └── settings.local.json.example   # copy to settings.local.json (gitignored); push allowed to the loop branch only
+│   └── settings.local.json.example   # copy to settings.local.json (gitignored); interactive mode only; push to the loop branch only
 ├── scripts/
 │   ├── run-loop.sh           # the deterministic driver: branch isolation, audits, plateau, trajectory,
-│   │                         #   autonomous positioning, timeout, gate recording, Jev hooks, dashboard events
-│   ├── test-driver.sh        # 15 scenarios with a stub `claude`, asserting how the driver stops and routes
+│   │                         #   autonomous positioning, timeout, gate recording, Jev hooks, dashboard events;
+│   │                         #   pushes the loop branch after its checks, keeps rejected rounds on refs/loop-rejected/*
+│   ├── test-driver.sh        # 27 scenarios with a stub `claude`, asserting how the driver stops and routes
 │   ├── gate-log.sh           # appends every gate decision (report, verdict, evidence) to .loop/gates.jsonl
 │   ├── loop-event.sh         # appends structured run / round / step events to .loop/events.jsonl
 │   ├── jev/                  # optional Jev pre-checks: jev.mjs (4 tasks) · ledger.mjs · eval-backlog.mjs ·
 │   │                         #   shadow-report.mjs · test/ (npm test)
 │   ├── dashboard/            # serve.mjs · state.mjs · index.html (local, read-only) · test/
-│   ├── eval/                 # label-outcomes.mjs (git → labels.jsonl) · baseline.mjs (scorecard) ·
-│   │                         #   bench.mjs + bench/ (seeded gate cases on a fixture product) · test/
-│   ├── loop-kit.sh           # install into a product repo / update it later without overwriting your changes
+│   ├── eval/                 # label-outcomes.mjs (git → labels.jsonl) · baseline.mjs (scorecard) · test/;
+│   │                         #   framework only unless --with-bench: bench.mjs + bench/ (seeded gate cases),
+│   │                         #   redteam*.mjs (docs/12)
+│   ├── loop-kit.sh           # install into a product repo (lean; --with-bench adds the bench and red-team) /
+│   │                         #   update it later without overwriting your changes / status
 │   ├── test-kit.sh           # tests for loop-kit.sh
-│   ├── install-hooks.sh      # pre-push hook: refuses DEPLOY_BRANCH
+│   ├── install-hooks.sh      # pre-push hook: refuses DEPLOY_BRANCH, and any push while LOOP_NO_PUSH=1
 │   └── adapters/             # web-check.mjs · ios-shot.sh
 ├── loop.config.env           # the one file you fill in
-├── docs/                     # 00–11
-├── examples/                 # three real runs, logs included
+├── docs/                     # 00–13
+├── examples/                 # four sets of real runs, logs included (ios-v3-stops: a de-identified excerpt)
 └── .github/workflows/        # @claude mentions + PR review (optional)
 ```
 
@@ -306,9 +251,10 @@ Do not copy the driver from `examples/*/as-run/`: those are the versions as they
 
 ## Status and limits
 
-- **Proven by real runs:** the value gate, the independent validator, branch isolation, the result-line protocol, the web and iOS adapters (N=2); and, on the first live adoption (N=1), resuming an interrupted round from Step 0, gate records, and the driver's cross-check of them.
-- **Designed but not yet proven by a real run:** the positioning node P and its autonomous mode (no live run has reached a plateau or a trajectory STOP), the cost-benefit of a deep audit every 5 rounds, and whether a PRD every round reduces label-promise escapes. [`docs/06-lessons.md`](docs/06-lessons.md) lists what each still needs to show.
-- **The plateau rule is tested, not observed.** The stub tests prove it stops when it should; no real run has triggered it yet.
+- **Proven by real runs:** the value gate, the independent validator, branch isolation, the result-line protocol, the web and iOS adapters (N=2); and, on the first live adoption (N=1), resuming an interrupted round from Step 0, gate records, the driver's cross-check of them, and the stop rules handing off to P: both value-plateau rules and the trajectory STOP fired, and runs parked for a human ([examples/ios-v3-stops](examples/ios-v3-stops/)).
+- **Run live, not yet shown to work end to end:** the positioning node P. Autonomous positioning has returned AGREED twice and DISAGREE once on real plateaus and STOPs, and one re-aim gave two ships before the next plateau. Not seen live yet: a park after an AGREED that changed nothing under the v3.2 rule (the one live case, on the old driver, resumed instead), and a human `/position` that resolves a park and is followed by new ships. Also unproven: the cost-benefit of a deep audit every 5 rounds, and whether a PRD every round reduces label-promise escapes. [`docs/06-lessons.md`](docs/06-lessons.md) lists what each still needs to show.
+- **The plateau threshold is uncalibrated.** It has fired on one adopter (N=1); whether ~1.5 rejects per ship is the right point to hand off is untested.
+- **Ship counts are not value.** "14 of 14 shipped" is the metric that also read 35 of 35 on v1's collapse. The stops in the evidence table are reported as rejects per shipped round; whether any shipped round moved the product's funnel is unmeasured.
 - **Jev pre-checks: safe on seeded cases, small in money.** On the bench the prefilter rejected no good idea (0 of 12) and saved 41% of value-gate calls — but twelve good cases are a strong hint, not proof, and the orchestrator is ~96% of a round's cost, so the saving is a subagent call, not dollars. Live, they have run in prefilter mode (median 285–337 ms per call; label-promise about 1 s); on iOS, `claim-evidence` flagged validator PASSes whose evidence did not actually show the claim, which led to better evidence rather than a quieter check. No shadow night has been run, so there is no live false-reject rate yet — see [09-jev](docs/09-jev.md) and [11-eval](docs/11-eval.md).
 - **Cost:** an overnight run with subagents can cost $50–200. See the cost routing in [05-loop](docs/05-loop.md#model-and-cost-routing).
 

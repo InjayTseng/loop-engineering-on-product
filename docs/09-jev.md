@@ -1,6 +1,6 @@
 # 09 Jev pre-checks (optional): fast-reject in front of the LLM gates
 
-> Status: N=0. This layer is wired up and tested (stub + mock) but has not yet been shown to be worth it on a real run. The default is `JEV_MODE="off"`; while it is off, the loop behaves exactly as if this page did not exist.
+> Status: default off (`JEV_MODE="off"`); while it is off, the loop behaves exactly as if this page did not exist. On the seeded bench the prefilter blocked 0 of 12 good or borderline ideas, which still allows a true rate of up to 24% (95% upper bound), and fast-rejected 18 of 32 bad ones ([11-eval](11-eval.md)). Live, on the first adopter only (N=1), it has run in `prefilter` mode: in its first run (12 rounds, about ten calls) it blocked or triggered nothing (mostly `PASS` and `DISTINCT`, one `ESCALATE`, two timeouts), and on one iOS night `claim-evidence` raised three flags (see the hypotheses at the end). No shadow night has been run, so there is no live false-reject rate, and it has not yet been shown to be worth it on a real run.
 
 ## Why
 
@@ -24,6 +24,57 @@ Every judgment in this graph lands on a gate, and a gate's output is already one
 | In-round retry loops (spec Step 7b) | `same-failure`: is this build / validation failure the same root cause as the last, with no material change and nothing new? | `JEV: SAME_FAILURE` → this failure counts as two of the loop's 3 attempts | End the loop any other way, or skip Step 6 / 7. A material change or new evidence vetoes the flag |
 | The driver, after a NOOP round | `noop-cause`: from the round's last real command outputs, is the cause the environment, the adapter, the implementation, the spec, or unclear? | `JEV: AUDIT_NOW` (environment / adapter, confidence ≥ `JEV_TRIGGER_CONF`, default 0.75) → run the state audit **this round** instead of at the next multiple of `AUDIT_EVERY` | Touch the NOOP counters or the `MAX_NOOP` stop. The audit decides whether the state is BROKEN |
 | The driver, after a validator PASS | `claim-evidence`: does anything the validator actually ran (its tool outputs in `.loop/gates.jsonl`) show the PRP's CLAIM holding — or contradict it? | `JEV: UNSUPPORTED` / `CONTRADICTED` → a **fresh, independent re-validation**; the round counts as shipped only if that validator returns PASS | Fail a round by itself, or approve one. The verdict that decides is the new validator's `VERDICT:` |
+
+Jev is a cheap, fast judgment model — about 0.2 s and roughly $0.02 per thousand calls. It only answers narrow typed questions and never sees the code; what passes is always decided by the full LLM gates (value-critic, validator, trajectory-monitor, state-auditor). The seven checkpoints above, as they sit in the loop:
+
+```mermaid
+flowchart LR
+  classDef llm fill:#fff3cd,stroke:#b58900,color:#000
+  classDef jev fill:#e8f0fe,stroke:#1a56db,color:#000,stroke-dasharray:4 3
+  classDef step fill:#f6f8fa,stroke:#57606a,color:#000
+
+  subgraph ROUND["One round: the LLM gates decide"]
+    direction LR
+    R["R research"]
+    F{"F value-critic"}
+    D["D build + fix loop"]
+    V{"V validator"}
+    Y["Y ship"]
+    R --> F -- ACCEPT --> D --> V -- PASS --> Y
+  end
+  T{"T trajectory-monitor"}
+  A{"C state-auditor"}
+  RV{"a fresh validator<br/>re-validates"}
+
+  J1(["pick<br/>which of 2–4 candidates<br/>moves the next stage?"])
+  J2(["prefilter<br/>fabricated? duplicate?<br/>non-goal?"])
+  J3(["same-failure<br/>same cause as last time,<br/>nothing changed?"])
+  J4(["label-promise<br/>does the button do<br/>what its label says?"])
+  J5(["claim-evidence<br/>do the validator's own outputs<br/>show the CLAIM?"])
+  J6(["same-tactic<br/>same trick as<br/>recent ships?"])
+  J7(["noop-cause<br/>environment? adapter?<br/>code? spec?"])
+
+  J1 -. "PICK k: write k first" .-> R
+  J2 -. "REJECT: back to R,<br/>no value-critic spent" .-> F
+  J3 -. "SAME_FAILURE: counts as<br/>2 of the 3 attempts" .-> D
+  J4 -. "MISMATCH: a blocker<br/>on axis 4" .-> V
+  V -. "after PASS" .-> J5
+  J5 -. "UNSUPPORTED / CONTRADICTED" .-> RV
+  Y -. "after each ship" .-> J6
+  J6 -. "SAME: run it now" .-> T
+  D -. "round gave up (NOOP)" .-> J7
+  J7 -. "AUDIT_NOW: audit now" .-> A
+
+  class F,V,T,A,RV llm
+  class J1,J2,J3,J4,J5,J6,J7 jev
+  class R,D,Y step
+```
+
+Every checkpoint can also answer with one of three outcomes that **do nothing**, so the LLM gate decides exactly as it would without Jev:
+
+- **`PASS`** — "not confident enough to block". This is not an approval (see the misuse section below).
+- **`ESCALATE`** — Jev itself is unsure.
+- **`UNAVAILABLE`** — no answer in time (15 s timeout). The only cost is the wait.
 
 Where Jev is not allowed: the driver's stop logic (it must stay deterministically testable with `test-driver.sh`, lesson 10), the final ACCEPT / PASS, and the positioning node P.
 

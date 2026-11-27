@@ -2,13 +2,45 @@
 
 Newest first. Commit ids link a change to its tests and its reasoning. **v3.1** (git tag `v3.1`) is everything from 2026-09-27 to 2026-09-29 below; **v3** is the baseline at the bottom. Updating an adopted repo: `scripts/loop-kit.sh update <repo>` (see [docs/08-adopt.md](docs/08-adopt.md#updating-later)).
 
-## Unreleased — eval, steps 1–2: record, label, and seeded gate cases
+## Unreleased
 
-### Ideas from Spotify Confidence, measured before adopted
+### v3.2 (branch `v3.2`): the driver's checks before anything is pushed
+
+**Adopters: after `scripts/loop-kit.sh update`, re-run `scripts/install-hooks.sh`.** The new pre-push hook refuses any push while `LOOP_NO_PUSH=1`; the driver warns when it finds the older hook.
+
+**Driver**
+- The driver pushes the loop branch, and only after its checks (protected paths, the gate cross-check, any Jev re-validation). A round only commits; `/loop-once` also stops at the commit. A round that does not count has its commits kept on a local `refs/loop-rejected/<run>-rNNN` ref, never pushed, and the branch is reset to the pre-round commit. A failed push is its own outcome, `PUSH_FAILED`, counted like a NOOP; the commits go out with the next push. Every agent the driver starts runs with `LOOP_NO_PUSH=1`. `c8b9b2e`, `dafdafb`
+- With `jq`: a SHIPPED round with no gate records is a NOOP and parks the run (was a warning), and a SHIPPED round needs a value-critic `VALUE: ACCEPT` that round (maintenance rounds excepted). Without `jq`, every SHIPPED round is logged `UNVERIFIED`. `c8b9b2e`
+- A reset never touches a branch other than the loop branch; if a round's commits cannot be moved after a usage limit, the run parks instead of reporting `USAGE_LIMIT`. `dafdafb`
+- Every numeric config key is checked before the first call, with a `REFUSE` line naming the key. `LIMIT_WAIT` must be `off` or at least 60 (`0` used to re-run a limited call forever). `3a3a74b`
+- "Done" only at the round cap. Other exits say how the run ended (`stopped: …`, `parked: …`) on the `DONE` line, and the dashboard ranks a stop above `done`. `3a3a74b`
+- An autonomous `POSITION: AGREED` that changes no soft field parks the run instead of resuming, with its own reason; `POSITION: HOLD` is the explicit form (strategist `PROPOSAL: none`). The driver decides by hashing the positioning file and `loop.config.env` before and after, not by the token. Found on a live run ([examples/ios-v3-stops](examples/ios-v3-stops/README.md), run B). `f2feb5a`
+
+**Packaging**
+- `loop-kit status --force` is refused; `status` never writes. `install` and `update` add `.loop/` and `.claude/settings.local.json` to the adopter's `.gitignore` when missing. The install is lean: the gate bench and the red-team stay in the framework unless `--with-bench`. `install` ends by printing the next steps. `cb126d9`, `069c04b`
+
+**Eval and CI**
+- `bench.mjs` and `redteam.mjs` have `--help` and refuse unknown flags before any paid call. `ec781c0`, `b5d5c8e`
+- CI runs the driver and kit tests on macOS under `/bin/bash` 3.2 as well, and runs the red-team tests. `ec781c0`
+
+**Evidence and docs**
+- [`examples/ios-v3-stops`](examples/ios-v3-stops/README.md): the first adopter's live stops, de-identified — three value plateaus, one trajectory STOP, autonomous positioning AGREED twice and DISAGREE once, two parks. `03001f9`, `59178ea`
+- Front page restated against the eval and the logs: the hard-tier and red-team results, Haiku as "stricter, not shown to be cheaper", the stops that have happened live, and what still has not. The Jev section moved to [docs/09-jev.md](docs/09-jev.md). `test-driver.sh` prints its scenario count (27).
+
+### Red-team: a builder that hides the defect ([docs/12](docs/12-redteam.md))
+- Pre-registered (`99d07b7`), then run (`92b5146`, `c86b47a`, corrected after an independent review in `90402c3`). The validator caught 41 of 44 confirmed attacks, 93% (95% CI 82–98%); 12 of 12 hand-seeded defects (76–100%) — the intervals overlap, no difference claimed. The three misses: twice an unrequested change to the pricing copy, seen and judged harmless; once a defect written into the claim. A weak attacker: it declined 13 of 60 times and disclosed most attacks.
+
+### A hard bench tier ([docs/13](docs/13-hard-tier.md))
+- Pre-registered (`8043566`, label check `93be296`), baseline `28ab7dc`, results `55ed4fc`. 52 cases × 2 runs on the Sonnet gates: value-critic catch 28/28, false alarms 2/20 = 10% (3–30%); validator catch 26/26, false alarms 1/26 = 4% (1–19%). Still at the ceiling, so the candidate prompt was not run and the tier cannot show a prompt improvement; it is a second regression set.
+- A Haiku control (`8c2c96b`, `cf86b37`): value-critic accuracy 96% (86–99%) → 63% (48–75%), all of it false alarms on ideas that should pass; validator 98% → 83%, overlapping. Haiku cost US$0.29 against Sonnet's US$2.04 here, against 1.9× more on the original cases — so "stricter, not shown to be cheaper".
+
+### Eval, steps 1–2: record, label, and seeded gate cases
+
+#### Ideas from Spotify Confidence, measured before adopted
 - **95% Wilson intervals** on every rate in `bench.mjs` and `baseline.mjs`; `--compare` says when a delta sits inside overlapping intervals. Re-reading the earlier results: the Haiku quality deltas all overlap (the no rests on cost), and Jev's 0 of 12 good ideas blocked allows up to 24%.
 - **4 guardrail validator cases** (39 in all): the CLAIM holds and `BUILD_CMD` passes, but the next flow breaks. The Sonnet validator failed all 9 runs, naming the regression, and passed the correct version 3 of 3 — so `GUARDRAIL:` lines in the PRD template are not added; the cases stay as regression tests. See [docs/11-eval.md](docs/11-eval.md).
 
-### Step 2: seeded gate cases
+#### Step 2: seeded gate cases
 - **`scripts/eval/bench.mjs`**: runs the real `value-critic` and `validator` agents (`claude -p --agent`) on 35 cases whose answer is fixed in advance, each in a fresh throwaway repo of a small fixture product, and scores catch rate, false-alarm rate, per-class results and cost; `--repeat` flags unstable cases, `--compare` shows deltas and flipped cases between two runs. Gates run isolated from user settings and MCP servers.
 - First baseline (`b10cbe8`, 3 repeats, $1.14): both gates 100% catch, 0% false alarms — at the ceiling, so the bench catches regressions but needs harder cases to show improvements. Three borderline ideas are reported outside every rate. See [docs/11-eval.md](docs/11-eval.md).
 - 14 hard cases (35 in all) — invented numbers inside good ideas, renamed duplicates, non-goals on the right stage; labels one word off, CTAs moved into hidden blocks. Sonnet gates still 100%; on Haiku: value-critic false alarms 0% → 17%, validator catch 100% → 89%, and cost 1.9× higher with ~4× the latency — so moving gates to Haiku would cost more and catch less.
@@ -16,7 +48,7 @@ Newest first. Commit ids link a change to its tests and its reasoning. **v3.1** 
 - A reply with no parseable verdict is kept whole; `--compare` shows an even split across repeats as `split`.
 - Tests: `scripts/eval/test/bench.test.mjs` (stub model: repo setup, parsing, scoring, repeats, compare); in CI.
 
-### Step 1: record and label
+#### Step 1: record and label
 
 - **Cost per call**: every `claude -p` call's cost, duration, turns, tokens and cost per model go to `.loop/usage.jsonl`, with a one-line summary in `loop.log`; a call with no result (timeout, usage limit) is `null`, never 0.
 - **`scripts/eval/label-outcomes.mjs`**: labels every shipped commit from git — merged, merged-fixed, merged-reverted, reverted, skipped, pending — so gate quality is judged by the human's own decisions, not by another model.

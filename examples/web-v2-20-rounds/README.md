@@ -9,7 +9,7 @@ One real run, with the raw log and the files it ran on kept as they were. The pr
 ## Numbers
 
 - All 20 rounds SHIPPED, 01:15 → 05:25, 4h10m, 12.5 min/round on average, model sonnet-4-6
-- The value gate rejected 17 ideas inside rounds (the sum of `rejects=` in loop.log; `as-run/_backlog.md` has 18 `[REJECTED]` lines because one line can hold several ideas; the "8" in the comments of `as-run/run-loop.sh` was written mid-run), but no round was ever fully REJECTED → v2's plateau detection never fired. Even under v2.1's rejection-rate rule (rejects/ships ≥ 1.5), no 5-round window in this data exceeds 1.0 — the plateau rule still has no real positive case
+- The value gate rejected 17 ideas inside rounds (the sum of `rejects=` in loop.log; `as-run/_backlog.md` has 18 `[REJECTED]` lines because one line can hold several ideas; the "8" in the comments of `as-run/run-loop.sh` was written mid-run), but no round was ever fully REJECTED → v2's plateau detection never fired. Even under v2.1's rejection-rate rule (rejects/ships ≥ 1.5), no 5-round window in this data exceeds 1.0 — this run gives the plateau rule no positive case (its first live firings are in [ios-v3-stops](../ios-v3-stops/README.md))
 - Category distribution: monetization ×5, engagement ×4, virality ×3, trust-quality ×3, activation ×2, retention ×2, acquisition ×1
 - The trajectory monitor ran every 5 rounds: 4 checks, all CONTINUE
 - The driver's branch protection held: everything was pushed to `loop`; main (GitHub Pages → live) was never touched

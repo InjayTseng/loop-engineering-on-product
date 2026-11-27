@@ -692,4 +692,6 @@ refuse_case "ROUNDS (or the N argument)" -- 3x
 cp loop.config.env "$T/bad.env"; echo 'MAX_CONSEC_MAINT="0"' >> "$T/bad.env"
 refuse_case MAX_CONSEC_MAINT CONFIG="$T/bad.env"
 
-[ "$FAIL" = 0 ] && echo "ALL DRIVER TESTS PASSED" || { echo "DRIVER TESTS FAILED"; exit 1; }
+# The scenario count the docs cite: distinct top-level scenario numbers in this file (2a, 13b, ... are sub-cases).
+SCENARIOS=$(grep -oE '^(run_case|jev_case|echo) "(### )?[0-9]+' "$SRC/scripts/test-driver.sh" | grep -oE '[0-9]+$' | sort -un | wc -l | tr -d ' ')
+[ "$FAIL" = 0 ] && echo "ALL DRIVER TESTS PASSED ($SCENARIOS scenarios)" || { echo "DRIVER TESTS FAILED ($SCENARIOS scenarios)"; exit 1; }
