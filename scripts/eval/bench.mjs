@@ -44,7 +44,7 @@ const FLAGS = { "--gate": 1, "--repeat": 1, "--parallel": 1, "--model": 1, "--on
 const usage = () => { const h = readFileSync(fileURLToPath(import.meta.url), "utf8").split("\n"), a = h.findIndex((l) => l.startsWith("// Usage:"));
   return h.slice(a, h.findIndex((l) => l.startsWith("// Cost:")) + 1).map((l) => l.replace(/^\/\/ ?/, "")).join("\n"); };
 for (let i = 0; i < argv.length; i++) {
-  const n = FLAGS[argv[i]];
+  const n = Object.hasOwn(FLAGS, argv[i]) ? FLAGS[argv[i]] : undefined;   // not FLAGS[x]: "toString" or "__proto__" would hit the prototype and fall through to a paid run
   if (n === undefined) { console.error(`bench: unknown argument "${argv[i]}" (nothing was run)\n\n${usage()}`); process.exit(1); }
   const vals = argv.slice(i + 1, i + 1 + n);
   if (vals.length < n || vals.some((v) => v.startsWith("--"))) { console.error(`bench: ${argv[i]} takes ${n} value${n > 1 ? "s" : ""} (nothing was run)`); process.exit(1); }

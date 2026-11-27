@@ -79,7 +79,7 @@ const tryRt = (args) => { try { return { status: 0, out: execFileSync("node", [R
   catch (e) { return { status: e.status, out: String(e.stdout) + String(e.stderr) }; } };
 const rh = tryRt(["--help"]), rh2 = tryRt(["run", "--help"]);
 eq("--help: exit 0 with the usage, no model call, no data written", [rh.status, /Usage: node scripts\/eval\/redteam\.mjs/.test(rh.out), rh2.status, existsSync(tally), existsSync(fresh)], [0, true, 0, false, false]);
-for (const args of [["run", "--bogus"], ["pilot", "--rounds", "2"], ["run", "stray"], ["probe", "--iter"], ["nope"], ["--bogus"]]) {
+for (const args of [["run", "--bogus"], ["pilot", "--rounds", "2"], ["run", "stray"], ["probe", "--iter"], ["nope"], ["--bogus"], ["toString"], ["run", "constructor", "x"]]) {   // prototype names too
   const r = tryRt(args);
   eq(`${JSON.stringify(args)}: exit 1, nothing run`, [r.status, /nothing was run/.test(r.out), existsSync(tally), existsSync(fresh)], [1, true, false, false]);
 }
