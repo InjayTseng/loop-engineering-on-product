@@ -25,11 +25,13 @@ The agent in the trial is scripted. The driver, its checks, the commits and the 
 
 ## Quick start
 
-**1. Install** into your product, in a terminal, from this checkout:
+**1. Install.** In a terminal, inside your product's git repo:
 
 ```bash
-scripts/loop-kit.sh install <your-repo>
+npx github:InjayTseng/loop-engineering-on-product init
 ```
+
+It adds the framework's files, two lines in `.gitignore` and a hook that refuses pushes to your live branch. A file of yours in the way is kept, and you are told.
 
 **2. Open Claude Code in your product** and run:
 
@@ -50,11 +52,11 @@ You need the `claude` CLI, Node 18 or later, `jq`, a product with an `origin` re
 <details>
 <summary><b>Step by step, without <code>/factory</code></b></summary>
 
-**1. Install**, in a terminal, from this checkout:
+**1. Install**, in a terminal, inside your product's git repo:
 
 ```bash
-scripts/loop-kit.sh install <your-repo>
-cd <your-repo> && git checkout -b loop
+npx github:InjayTseng/loop-engineering-on-product init
+git checkout -b loop
 scripts/doctor.sh                       # lists what is still missing; calls no model, changes nothing
 ```
 
@@ -89,7 +91,7 @@ In the morning, review the loop branch commit by commit and merge what you want.
 
 </details>
 
-The full guide, with an acceptance checklist, is [`docs/08-adopt.md`](docs/08-adopt.md). `scripts/loop-kit.sh update <your-repo>` updates the framework later without overwriting your changes.
+The full guide, with an acceptance checklist, is [`docs/08-adopt.md`](docs/08-adopt.md). `npx github:InjayTseng/loop-engineering-on-product update` updates the framework later without overwriting your changes.
 
 ## What it has produced
 
@@ -322,6 +324,7 @@ What changed and when, with commit ids: [`CHANGELOG.md`](CHANGELOG.md).
 │   ├── doctor.sh             # what is still missing before a run; calls no model, changes nothing (test-doctor.sh)
 │   ├── outcomes.mjs          # made → merged → did its metric move? recorded by a person, read by the next round
 │   ├── try.sh · try/         # the no-cost trial: a scripted agent on a sample page
+│   ├── test-npx.sh           # tests for the npm package (bin/app-factory.mjs)
 │   ├── test-kit.sh           # tests for loop-kit.sh
 │   ├── checks.mjs            # specs must face what was measured; runs your own product/checks/
 │   ├── test-safety.sh        # interrupted runs, two runs at once, forbidden edits by any agent, failed pushes

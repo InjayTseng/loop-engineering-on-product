@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # loop-kit.sh — install this framework into a product repo, and update it later without losing local work.
 #
-# Run it from a checkout of loop-engineering-on-product:
+# Run it from a checkout of loop-engineering-on-product (the npm package runs it too, through bin/app-factory.mjs):
 #   scripts/loop-kit.sh install <repo> [--force] [--with-bench] copy the framework in, create your files, install the hook
 #   scripts/loop-kit.sh update  <repo> [--force] [--with-bench] bring framework files up to date
 #   scripts/loop-kit.sh status  <repo> [--with-bench]          what update would do; changes nothing (refuses --force)
@@ -40,8 +40,14 @@ DST="$(cd "$DST" && pwd)"
 [ "$DST" = "$SRC" ] && { echo "loop-kit: that is the framework checkout itself"; exit 2; }
 LOCK="$DST/.loop-kit.lock"
 if command -v sha256sum >/dev/null; then hashf() { sha256sum "$1" | cut -c1-64; }; else hashf() { shasum -a 256 "$1" | cut -c1-64; }; fi
-VERSION="$(git -C "$SRC" rev-parse --short HEAD 2>/dev/null || echo unknown)"
-git -C "$SRC" diff --quiet HEAD 2>/dev/null || VERSION="$VERSION+dirty"
+# From a checkout, the version is its commit. From the npm package there is no .git, and asking git anyway would
+# answer for whatever repo happens to be around the npm cache, so use the package's own version.
+if [ -e "$SRC/.git" ]; then
+  VERSION="$(git -C "$SRC" rev-parse --short HEAD 2>/dev/null || echo unknown)"
+  git -C "$SRC" diff --quiet HEAD 2>/dev/null || VERSION="$VERSION+dirty"
+else
+  VERSION="$(sed -n 's/^  "version": "\([^"]*\)".*/\1/p' "$SRC/package.json" 2>/dev/null | head -1)"; VERSION="${VERSION:-unknown}"
+fi
 
 # --- the framework's files (relative paths), listed from this checkout -------------------------------------
 framework_files() {
@@ -160,13 +166,14 @@ if [ "$cmd" != status ]; then
   cp "$NEWLOCK" "$LOCK"
   if [ "$cmd" = install ] && git -C "$DST" rev-parse --git-dir >/dev/null 2>&1; then
     # the framework's own copy: $DST may keep a different file under that name
-    hookout=$("$SRC/scripts/install-hooks.sh" "$DST" 2>&1) || hookfail=1
+    hookout=$(bash "$SRC/scripts/install-hooks.sh" "$DST" 2>&1) || hookfail=1
     printf '%s\n' "$hookout" | sed 's/^/  /'
   fi
 fi
 echo "loop-kit $cmd → $DST @ framework $VERSION: $new new, $updated ${DRY}updated, $same unchanged, $fixedmode executable bits ${DRY}restored, $kept kept (see .kit-new)$([ "$FORCE" = 1 ] && echo ", $forced forced")"
 if [ "$cmd" = install ]; then
   LB="$(sed -n "s/^LOOP_BRANCH=[\"']\{0,1\}\([^\"'[:space:]#]*\).*/\1/p" "$DST/loop.config.env" 2>/dev/null | head -1)"
+  GUIDE="$SRC/docs/08-adopt.md"; [ -f "$GUIDE" ] || GUIDE="https://github.com/InjayTseng/loop-engineering-on-product/blob/main/docs/08-adopt.md"   # the npm package has no docs/
   echo "next: open Claude Code in $DST and run /factory. It sets the rest up and asks you once before it starts."
   echo "or step by step, in $DST:"
   echo "  at any point: scripts/doctor.sh   (what is still missing; calls no model, changes nothing)"
@@ -177,7 +184,7 @@ if [ "$cmd" = install ]; then
   echo "  5. /loop-once   (one round by hand: check the gates behave)"
   echo "  6. commit, then: scripts/run-loop.sh --accept-local   (you reviewed the local commits)"
   echo "  7. scripts/run-loop.sh 5   (a short headless run; then overnight)"
-  echo "  optional: (cd scripts/jev && npm ci) if you use Jev; $SRC/docs/08-adopt.md has the details"
+  echo "  optional: (cd scripts/jev && npm ci) if you use Jev; $GUIDE has the details"
 elif [ "$cmd" = update ]; then
   echo "next: (cd scripts/jev && npm ci) if you use Jev; then bash scripts/test-driver.sh"
 fi
