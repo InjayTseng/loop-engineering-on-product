@@ -110,7 +110,8 @@ rejects this round, including retries, plus every Jev fast-reject → `rejects=N
 
 ## Step 4 — PRD (node S; every round)  →  artifact: PRP
 `/generate-prp research/briefs/<brief>.md` → `PRPs/<date>-<feature>.md`, depth by size. It must
-contain a one-sentence observable `Validator CLAIM` and executable validation commands.
+contain a one-sentence observable `Validator CLAIM`, one `Expected metric` line, and executable validation
+commands.
 - `PRP_SCORE ≥ 7` → Step 5.
 - `< 7` → back to Step 1 once for more context; still `< 7` → `LOOP_RESULT: REJECTED | rejects=<N>`.
 

@@ -12,7 +12,7 @@ import { createServer } from "node:http";
 import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { ALLOWED_FILE, buildState, hostAllowed } from "./state.mjs";
+import { ALLOWED_FILE, ALLOWED_SHOT, buildState, hostAllowed } from "./state.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const args = {};
@@ -40,6 +40,11 @@ const server = createServer((req, res) => {
       const p = url.searchParams.get("path") || "";
       if (!ALLOWED_FILE.test(p)) return send(res, 403, "text/plain; charset=utf-8", "not an allowed file");
       return send(res, 200, "text/plain; charset=utf-8", readFileSync(join(root, p)));
+    }
+    if (url.pathname === "/api/shot") {
+      const n = url.searchParams.get("name") || "";
+      if (!ALLOWED_SHOT.test(n)) return send(res, 403, "text/plain; charset=utf-8", "not an allowed file");
+      return send(res, 200, "image/png", readFileSync(join(root, ".loop/shots", n)));
     }
     send(res, 404, "text/plain", "not found");
   } catch (e) {

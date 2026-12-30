@@ -30,6 +30,8 @@ search; include or link every finding you relied on.
 Use `PRPs/templates/prp_base.md`. Must include:
 
 - Goal / Why / What — copied and sharpened from the brief; keep the funnel stage and hypothesis.
+- Expected metric — one line: the number, the direction, where it is read. Write "none" when nothing
+  measures it; never invent a source.
 - All needed context — URLs with sections, real code snippets from this codebase, gotchas.
 - Implementation blueprint — pseudocode, ordered task list, error-handling strategy.
 - Validation gates — EXECUTABLE commands (lint, unit, integration, and the adapter's `BUILD_CMD`

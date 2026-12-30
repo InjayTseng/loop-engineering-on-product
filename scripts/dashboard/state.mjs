@@ -6,11 +6,13 @@
 //   .loop/run.pid        running?        .loop/state   parked (WAITING_FOR_P)?
 //   loop.config.env      thresholds (run_start event values win: env overrides beat the file)
 //   the idea ledger      idea board      .loop/jev.jsonl   recent Jev calls
-//   git                  files each shipped commit touched (PRP / brief links)
+//   git                  files each shipped commit touched (PRP / brief links); what still waits for review (review.mjs)
+//   .loop/usage.jsonl    cost per call   .loop/shots/   the screenshot each shipped round was checked with
 // The stop-condition math mirrors scripts/run-loop.sh exactly; if you change one, change both.
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { buildReview, decision, pickMode } from "./review.mjs";
 
 const read = (p) => { try { return readFileSync(p, "utf8"); } catch { return ""; } };
 const git = (root, ...a) => { try { return execFileSync("git", a, { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim(); } catch { return ""; } };
@@ -215,11 +217,14 @@ function pidAlive(root) {
   try { process.kill(pid, 0); return true; } catch (e) { return e.code === "EPERM"; }
 }
 
-// Files a shipped commit touched that a human wants to open from the dashboard.
+// Files a shipped commit touched that a human wants to open from the dashboard. A commit never changes: ask git once.
+const filesOf = new Map();
 function commitFiles(root, commit) {
   if (!commit) return [];
-  return git(root, "show", "--name-only", "--format=", commit).split("\n")
-    .filter((f) => /^(PRPs|research\/briefs)\/.+\.md$/.test(f));
+  const key = `${root}\0${commit}`;
+  if (!filesOf.has(key)) filesOf.set(key, git(root, "show", "--name-only", "--format=", commit).split("\n")
+    .filter((f) => /^(PRPs|research\/briefs)\/.+\.md$/.test(f)));
+  return filesOf.get(key);
 }
 
 // DNS-rebinding guard: when bound to loopback, only answer requests addressed to a loopback name.
@@ -230,7 +235,8 @@ export function hostAllowed(hostHeader, bindHost, port) {
   return Boolean(m && LOOPBACK.has(m[1]) && (m[2] === undefined || Number(m[2]) === Number(port)));
 }
 
-export const ALLOWED_FILE = /^(PRPs\/[^/]+\.md|research\/briefs\/[^/]+\.md|product\/(state|positioning)\.md|\.loop\/(round|audit|traj|position)-\d{3}\.log)$/;
+export const ALLOWED_FILE = /^(PRPs\/[^/]+\.md|research\/briefs\/[^/]+\.md|product\/(state|positioning)\.md|\.loop\/(round|audit|traj|position)-\d{3}\.log|\.loop\/position-\d{3}\.diff)$/;
+export const ALLOWED_SHOT = /^[\w-]+-r\d{3}\.png$/;   // .loop/shots/<run>-rNNN.png
 
 export function buildState(root, opts = {}) {
   root = resolve(root);
@@ -281,20 +287,25 @@ export function buildState(root, opts = {}) {
   const ledgerPath = opts.ledger ? resolve(root, opts.ledger) : join(root, cfg.LEDGER || ".claude/tasks/_idea_ledger.md");
   const jev = parseEvents(replay ? "" : read(join(root, ".loop", "jev.jsonl"))).slice(-30).reverse();
 
+  const ideas = parseLedger(read(ledgerPath));
+
+  const run = {
+    status, n: NUM(runStart.n, NUM(cfg.ROUNDS, rounds.length)), startedAt: runStart.ts, endedAt: done?.ts || end?.ts || stop?.ts || park?.ts, version: runStart.version,
+    branch: eff.LOOP_BRANCH || (runStart.replayed ? "" : "loop"), model: eff.LOOP_MODEL || "", jev: eff.JEV_MODE || (runStart.replayed ? "" : "off"),
+    parkedReason: parkedFile.replace(/^WAITING_FOR_P:\s*/, "") || park?.reason || "", stopReason: stop?.reason || "",
+    product: cfg.PRODUCT && !cfg.PRODUCT.startsWith("<") ? cfg.PRODUCT : "",
+  };
+  const review = replay ? null : buildReview(root, { run, runId: runStart.run || "", events: runEvents, rounds, cfg, ideas });
+  const turn = run.status === "parked" ? { ...decision(run.parkedReason, run.branch), reason: run.parkedReason } : null;
+
   return {
     generatedAt: new Date().toISOString(),
-    source, replay,
-    run: {
-      status, n: NUM(runStart.n, NUM(cfg.ROUNDS, rounds.length)), startedAt: runStart.ts, endedAt: done?.ts || end?.ts || stop?.ts || park?.ts, version: runStart.version,
-      branch: eff.LOOP_BRANCH || (runStart.replayed ? "" : "loop"), model: eff.LOOP_MODEL || "", jev: eff.JEV_MODE || (runStart.replayed ? "" : "off"),
-      parkedReason: parkedFile.replace(/^WAITING_FOR_P:\s*/, "") || park?.reason || "", stopReason: stop?.reason || "",
-      product: cfg.PRODUCT && !cfg.PRODUCT.startsWith("<") ? cfg.PRODUCT : "",
-    },
+    source, replay, run, review, turn, mode: pickMode(run, review, turn, replay),
     current: currentActivity(runEvents, running),
     rounds, runGates,
     meters: stopMeters(runEvents, eff),
     thresholds: { trajEvery: NUM(eff.TRAJ_EVERY, 5), auditEvery: NUM(eff.AUDIT_EVERY, 5) },
-    ideas: parseLedger(read(ledgerPath)),
+    ideas,
     ledgerPath: ledgerPath.replace(root + "/", ""),
     jev,
     docs: ["product/positioning.md", "product/state.md"].filter((f) => existsSync(join(root, f))),

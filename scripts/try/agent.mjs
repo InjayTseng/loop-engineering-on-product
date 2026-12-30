@@ -24,16 +24,15 @@ function ledger(status, idea, why) { fs.appendFileSync('.claude/tasks/_idea_ledg
 
 const ROUNDS = {
   1: { category: 'activation', step: 'landing→start', title: 'Offer a 5-minute first session', slug: 'five-minute-start',
-    claim: 'A "Try 5 minutes" button under Start sets the timer to 05:00 and starts it.', metric: 'share of first visits that start a timer', rejects: [],
+    claim: 'A "Try 5 minutes" button under Start sets the timer to 05:00 and starts it.', metric: 'share of first visits that start a timer, up', rejects: [],
     edits: [['<!-- first-run -->', '<p><button class="quiet" id="five">Try 5 minutes</button></p>'],
       ['<!-- script -->', "<script>document.getElementById('five').onclick = () => { left = 5 * 60; show(); run(); };</script>\n<!-- script -->"]] },
-  2: { category: 'engagement', step: 'start→finish', title: 'Say something when a session ends', slug: 'finish-message',
-    claim: 'When the timer reaches zero, the page shows "Done. Take a short break."', metric: 'share of finished sessions followed by another',
+  2: { category: 'engagement', step: 'start→finish', title: 'Say what happens after the session', slug: 'what-comes-next',
+    claim: 'Under the buttons, the page says: "One task. Then a 5-minute break."', metric: 'share of started sessions that finish, up',
     rejects: [['Show "12,480 people are focusing now"', 'the number would be invented; this product may not fake signals. REDIRECT: use something true about this session']],
-    edits: [['<!-- finish -->', '<p id="done" hidden>Done. Take a short break.</p>'],
-      ['<!-- script -->', "<script>document.addEventListener('finished', () => { document.getElementById('done').hidden = false; });</script>\n<!-- script -->"]] },
+    edits: [['<!-- finish -->', '<p>One task. Then a 5-minute break.</p>']] },
   3: { category: 'retention', step: 'finish→return', title: "Count today's finished sessions", slug: 'today-count',
-    claim: 'After a session ends, the page shows how many were finished today, and still does after a reload.', metric: 'share of visitors who come back the next day', rejects: [],
+    claim: 'After a session ends, the page shows how many were finished today, and still does after a reload.', metric: 'share of visitors who come back the next day, up', rejects: [],
     edits: [['<!-- history -->', '<p id="today">Finished today: 0</p>'],
       ['<!-- script -->', `<script>
   const key = 'pomello-' + new Date().toDateString(), today = () => { document.getElementById('today').textContent = 'Finished today: ' + (localStorage.getItem(key) || 0); };
@@ -47,7 +46,7 @@ const ROUNDS = {
     ['A paid plan with more timers', 'the free timer has no returning users yet']] },
 };
 
-if (/state-auditor/.test(prompt)) { await sleep(pace); gate('state-auditor', 'audit the product', 'AUDIT: GAPS — no reason to finish or to return'); reply('AUDIT: GAPS — no reason to finish or to return'); process.exit(0); }
+if (/state-auditor/.test(prompt)) { execFileSync('node', ['check.mjs', process.env.TRY_SHOT || '']); await sleep(pace); gate('state-auditor', 'audit the product', 'AUDIT: GAPS — no reason to finish or to return'); reply('AUDIT: GAPS — no reason to finish or to return'); process.exit(0); }
 if (/trajectory-monitor/.test(prompt)) { await sleep(pace); gate('trajectory-monitor', 'last commits', 'TRAJ: CONTINUE — three different stages'); reply('TRAJ: CONTINUE — three different stages'); process.exit(0); }
 
 const r = ROUNDS[round];
@@ -63,15 +62,15 @@ gate('value-critic', r.title, `VALUE: ACCEPT — impact=4 novelty=4 effort_fit=5
 await step('S', `write the spec: ${r.title}`);
 const prp = `PRPs/round-${round}-${r.slug}.md`;
 fs.mkdirSync('PRPs', { recursive: true });
-fs.writeFileSync(prp, `# ${r.title}\n\n- Funnel step: ${r.step}\n- Expected metric: ${r.metric}\n- CLAIM: ${r.claim}\n`);
+fs.writeFileSync(prp, `# ${r.title}\n\n- Funnel step: ${r.step}\n- Expected metric: ${r.metric}\n- Validator CLAIM: ${r.claim}\n`);
 await step('D', r.title);
 let html = fs.readFileSync('index.html', 'utf8');
 for (const [from, to] of r.edits) { if (!html.includes(from)) throw new Error(`trial: ${from} not found`); html = html.replace(from, () => to); }
 fs.writeFileSync('index.html', html);
 await step('B', 'run the build check');
-execFileSync('node', ['check.mjs']);
+execFileSync('node', ['check.mjs', process.env.TRY_SHOT || '']);
 await step('V', `check the claim: ${r.claim}`);
-gate('validator', `CLAIM: ${r.claim}`, `Read index.html and ran the build check.\nVERDICT: PASS`);
+gate('validator', `CLAIM: ${r.claim}`, `VERDICT: PASS\nCLAIM: ${r.claim}\nEVIDENCE: scripted trial; the build check passed on the changed page`);
 ledger('COMPLETED', r.title, `round ${round}`);
 await step('Y', 'commit');
 git('add', 'index.html', prp, '.claude/tasks/_idea_ledger.md');

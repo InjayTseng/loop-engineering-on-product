@@ -40,6 +40,7 @@ LOOP_MODEL="scripted-trial"
 BUILD_CMD="node check.mjs"
 OBSERVE="index.html"
 C
+if [ "${TRY_PACE:-1}" != 0 ]; then export TRY_SHOT="$T/shot.png"; echo "SHOT_FILE=\"$TRY_SHOT\"" >> loop.config.env; fi
 cat > product/positioning.md <<'M'
 ---
 approved_by: human

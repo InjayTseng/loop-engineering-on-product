@@ -4,6 +4,13 @@ Newest first. Commit ids link a change to its tests and its reasoning. **v3.1** 
 
 ## Unreleased
 
+### v3.5 (branch `v3.5`): morning review
+
+- The dashboard has three states: Running, Your turn (decision, reason, suggestion) and Morning review (results, cost, commits not on the remote, next direction).
+- Each change shows its claim, the metric it should move, the validator's verdict, before and after pictures, and a link to the diff.
+- Cost says how many calls have no data. A call that reports no cost is recorded as `null`; it used to be recorded as 0.
+- The driver keeps the picture each shipped round was checked with (`SHOT_FILE`). Specs state an `Expected metric`.
+
 ### v3.4 (branch `v3.4`): from clone to first run
 
 - `scripts/doctor.sh` lists what is missing before a run and how to fix it. It calls no model and changes no files.

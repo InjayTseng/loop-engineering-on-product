@@ -50,7 +50,7 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"; cd "$ROOT"
 CONFIG="${CONFIG:-loop.config.env}"
 [ -f "$CONFIG" ] || { echo "REFUSE: $CONFIG not found. Copy and fill loop.config.env first."; exit 1; }
 # Environment overrides beat the config file (documented usage: LOOP_MODEL=... scripts/run-loop.sh).
-OVERRIDABLE="ROUNDS LOOP_MODEL POSITIONING_MODEL LOOP_BRANCH DEPLOY_BRANCH WINDOW PLATEAU_REJ PLATEAU_SHIP MAX_CONSEC_REJECTED MAX_NOOP MAX_CONSEC_MAINT TRAJ_EVERY AUDIT_EVERY AUTONOMOUS_POSITIONING MAX_AUTO_POSITIONING LOOP_SPEC POSITIONING STATE ROUND_TIMEOUT JEV_MODE JEV_REJECT_P PROTECTED_PATHS GATE_VALUE_AGENT GATE_VALIDATOR_AGENT LIMIT_WAIT LIMIT_MAX_WAIT CHECK_CMDS PUSH_UNVERIFIED"
+OVERRIDABLE="ROUNDS LOOP_MODEL POSITIONING_MODEL LOOP_BRANCH DEPLOY_BRANCH WINDOW PLATEAU_REJ PLATEAU_SHIP MAX_CONSEC_REJECTED MAX_NOOP MAX_CONSEC_MAINT TRAJ_EVERY AUDIT_EVERY AUTONOMOUS_POSITIONING MAX_AUTO_POSITIONING LOOP_SPEC POSITIONING STATE ROUND_TIMEOUT JEV_MODE JEV_REJECT_P PROTECTED_PATHS GATE_VALUE_AGENT GATE_VALIDATOR_AGENT LIMIT_WAIT LIMIT_MAX_WAIT CHECK_CMDS PUSH_UNVERIFIED SHOT_FILE"
 for v in $OVERRIDABLE; do eval "_env_$v=\${$v-__unset__}"; done
 # shellcheck disable=SC1090
 set -a; . "$CONFIG"; set +a
@@ -145,6 +145,14 @@ take_lock() {
   done
   HAVE_LOCK=1; proc_start $$ > "$LOCK/started"; echo "$RUN_ID" > "$LOCK/run"; echo $$ > "$LOCK/pid"; }
 CUR_PG=""
+# The picture BUILD_CMD leaves behind (SHOT_FILE, or the first .png named in BUILD_CMD / OBSERVE). The validator's
+# last check wrote it, so a copy taken when a round ships shows the product as it was checked: the dashboard's
+# "after". The driver takes no screenshot itself, and a picture older than the round is not used.
+SHOT_FILE="${SHOT_FILE:-$(printf '%s\n' "${BUILD_CMD:-} ${OBSERVE:-}" | tr -s ' \t"' '\n\n\n' | grep -m1 '\.png$')}"
+shot_mark() { : > "$LOGDIR/shot.mark"; }
+keep_shot() {  # $1 round (0 = the start audit)
+  [ -n "$SHOT_FILE" ] && [ -f "$SHOT_FILE" ] && [ ! "$LOGDIR/shot.mark" -nt "$SHOT_FILE" ] || return 0
+  mkdir -p "$LOGDIR/shots" && cp "$SHOT_FILE" "$LOGDIR/shots/$RUN_ID-r$(pad "$1").png" 2>/dev/null; return 0; }
 cleanup() {
   [ "$HAVE_LOCK" = 1 ] || return 0
   [ -n "$CUR_PG" ] && kill -TERM -- "-$CUR_PG" 2>/dev/null
@@ -210,7 +218,7 @@ record_usage() {  # $1 log
     | ($r | group_by(.session_id) | map(last)) as $l
     | def sum(f): ($l | map(f // 0) | add // 0);
     { run: $run, kind: $kind, round: ($round | tonumber? // null), ts: (now | todate), results: ($r | length),
-      cost_usd: (if ($l | length) == 0 then null else sum(.total_cost_usd) end),
+      cost_usd: (if ($l | length) == 0 or any($l[]; .total_cost_usd == null) then null else sum(.total_cost_usd) end),
       duration_ms: (if ($l | length) == 0 then null else sum(.duration_ms) end),
       turns: (if ($l | length) == 0 then null else sum(.num_turns) end),
       tokens: { input: sum(.usage.input_tokens), output: sum(.usage.output_tokens),
@@ -525,6 +533,7 @@ push_loop() {  # $1 round → 0 when origin has $LOOP_BRANCH at HEAD; sets PUSH_
 # and the push. The agent's own "-> LOOP_RESULT:" line above it is only its claim.
 end_round() {  # $1 verdict, $2 why (may be empty), then extra key=value fields
   local v="$1" why="$2"; shift 2
+  case "$v" in SHIPPED|UNVERIFIED|PUSH_FAILED) keep_shot "$i" ;; esac
   say "  == ROUND $i RESULT: $v${why:+ — $why}"
   emit round_end "round#=$i" "verdict=$v" "rejects#=$rj" "why=$why" "$@"; rm -f "$INFLIGHT"; }
 START=$(git rev-parse HEAD); PUSHED_HEAD=$START
@@ -532,7 +541,7 @@ consec_reject=0; consec_noop=0; consec_maint=0; reset_flag=0; redirect_line=""
 REJWIN=(); SHIPWIN=(); CATS=()
 rm -f "$LOGDIR/state"
 say "=== run-loop v3 START $(date '+%F %T') | N=$N model=$LOOP_MODEL branch=$LOOP_BRANCH window=$WINDOW plateau=${PLATEAU_REJ}/${PLATEAU_SHIP} audit_every=$AUDIT_EVERY traj_every=$TRAJ_EVERY auto_pos=$AUTONOMOUS_POSITIONING timeout=${ROUND_TIMEOUT}s jev=$JEV_MODE ==="
-emit run_start "n#=$N" "pid#=$$" "branch=$LOOP_BRANCH" "model=$LOOP_MODEL" "jev=$JEV_MODE" \
+emit run_start "run=$RUN_ID" "n#=$N" "pid#=$$" "branch=$LOOP_BRANCH" "model=$LOOP_MODEL" "jev=$JEV_MODE" \
   "window#=$WINDOW" "plateau_rej#=$PLATEAU_REJ" "plateau_ship#=$PLATEAU_SHIP" "max_consec_rejected#=$MAX_CONSEC_REJECTED" \
   "max_noop#=$MAX_NOOP" "max_consec_maint#=$MAX_CONSEC_MAINT" "traj_every#=$TRAJ_EVERY" "audit_every#=$AUDIT_EVERY"
 check_provenance 0
@@ -543,7 +552,7 @@ if [ -z "$END_HOW" ]; then
      && [ -n "$(git rev-list -1 HEAD --not --remotes=origin)" ]; then
     say "  · verified commits are not on origin yet: retrying the push"; push_loop 0
   fi
-  [ "${SKIP_START_AUDIT:-0}" = "1" ] || run_audit 0
+  [ "${SKIP_START_AUDIT:-0}" = "1" ] || { shot_mark; run_audit 0; keep_shot 0; }
 fi
 [ -n "$LIMIT_LINE" ] && stop_for_limit 0   # no round runs: END_HOW is set, so the loop below is skipped
 
@@ -566,7 +575,7 @@ while [ -z "$END_HOW" ] && [ "$i" -lt "$N" ]; do
   say "--- ROUND $i/$N @ $(date '+%T') (reset=$reset_flag maint=$maint_flag) -> $log"
   head_before=$(git rev-parse HEAD); guard_before=$(protected_fp "$head_before")
   echo "$RUN_ID $i $head_before $(echo "$guard_before" | tr -d ' ')" > "$INFLIGHT"
-  export LOOP_ROUND="$i"; emit round_start "round#=$i" "reset#=$reset_flag" "maint#=$maint_flag"
+  shot_mark; export LOOP_ROUND="$i"; emit round_start "round#=$i" "reset#=$reset_flag" "maint#=$maint_flag"
 
   run_claude "$log" "$LOOP_MODEL" "${note}Execute exactly ONE iteration of $LOOP_SPEC in this directory (git branch '$LOOP_BRANCH'). Read loop.config.env, $POSITIONING and $STATE first. Recently shipped categories (prefer a DIFFERENT one): ${recent:-none}. Rules: one small localized change; write a PRP every round; pass the value-critic gate (before building) AND the validator gate (after building, against the PRP) — both are independent subagents run in the foreground (never run_in_background), never self-approve; commit on $LOOP_BRANCH only and do NOT push (the driver pushes after its own checks); never touch $DEPLOY_BRANCH. End your reply with the LOOP_RESULT line exactly as the spec defines it."
   if [ -n "$LIMIT_LINE" ]; then

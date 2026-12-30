@@ -59,7 +59,7 @@ scripts/doctor.sh                       # should say Ready
 ```bash
 scripts/run-loop.sh 5                   # a short run first
 scripts/run-loop.sh 20                  # a night
-node scripts/dashboard/serve.mjs        # optional: watch at http://127.0.0.1:4400
+node scripts/dashboard/serve.mjs        # optional: watch at http://127.0.0.1:4400, review in the morning
 ```
 
 In the morning, review the loop branch commit by commit and merge what you want. The full guide, with an acceptance checklist, is [`docs/08-adopt.md`](docs/08-adopt.md). `scripts/loop-kit.sh update <your-repo>` updates the framework later without overwriting your changes.
@@ -175,7 +175,7 @@ How to read it: yellow diamonds are **gates** — each judgment goes to an indep
 
 ## Dashboard
 
-`node scripts/dashboard/serve.mjs` opens a local, read-only page at http://127.0.0.1:4400. It reads only the files the loop already writes and never steers it. **Your turn** says what needs you and why. Select a round to see its timeline, gate decisions and files. Past runs can be replayed from their `loop.log`. See [`docs/10-dashboard.md`](docs/10-dashboard.md).
+`node scripts/dashboard/serve.mjs` opens a local, read-only page at http://127.0.0.1:4400. It reads only the files the loop already writes and never steers it. While the loop runs it shows the current step. **Your turn** gives the decision, the reason and a suggestion when something needs you. **Morning review** lists each change with before and after pictures, the metric it should move, its check result and a link to the diff, plus what the run cost. Select a round to see its timeline, gate decisions and files. Past runs can be replayed from their `loop.log`. See [`docs/10-dashboard.md`](docs/10-dashboard.md).
 
 ## Evidence from real runs
 

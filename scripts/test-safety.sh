@@ -135,6 +135,12 @@ R; STUB='gate value-critic ACCEPT; gate validator FAIL; ship; echo "LOOP_RESULT:
 R; STUB='ship; echo "You'"'"'ve hit your session limit · resets 12:30am"' run 1; same "usage limit after a commit" LIMIT
 R; STUB='echo x >> .claude/agents/validator.md; git commit -qam tamper; echo "LOOP_RESULT: SHIPPED | category=a | step=s | rejects=0"' run 1; same "protected path" GUARD
 R; STUB='echo "LOOP_RESULT: REJECTED | rejects=2"' run 1; same "rejected" REJECTED
+R; echo old > "$T/shot.png"; touch -t 202001010000 "$T/shot.png"; export SHOT_FILE="$T/shot.png"; run 1
+check "a picture older than the round is not shown as its result" '[ -z "$(ls .loop/shots 2>/dev/null)" ]'
+R; STUB='echo "pic$LOOP_ROUND" > "$SHOT_FILE"; if [ "$LOOP_ROUND" = 1 ]; then echo "LOOP_RESULT: NOOP | rejects=0"; else clean; fi' run 2; unset SHOT_FILE
+check "only a shipped round keeps its picture" '[ "$(ls .loop/shots | sed "s/.*-r/r/")" = r002.png ] && grep -q pic2 .loop/shots/*-r002.png'
+R; STUB='clean; echo "{\"type\":\"result\",\"result\":\"LOOP_RESULT: SHIPPED | category=a | step=s | rejects=0\"}"' run 1
+check "a call that reports no cost is recorded as unknown, not as free" '[ "$(jq -c .cost_usd .loop/usage.jsonl)" = null ]'
 R; mkdir -p .loop; printf '=== run-loop v3 START 2026-11-27 10:00:00 | N=1 model=x branch=loop jev=off ===\n--- ROUND 1/1 @ 10:00:05 (reset=0 maint=0) -> x\n  -> LOOP_RESULT: SHIPPED | category=a | step=s | rejects=0\n' > old.log
 check "an old log cut off after the agent's claim: UNCONFIRMED" '[ "$(view old.log)" = UNCONFIRMED ]'; rm old.log
 fi
