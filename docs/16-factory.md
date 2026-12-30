@@ -40,9 +40,16 @@ It does not count a script that only prints a message. It stops at uncommitted w
 
 **What it runs without asking.** Only commands from a short list of build and test tools (`next build`, `vite build`, `tsc`, `vitest run`, `jest`,
 `eslint` and the like), also when they are reached through other scripts, `pre` and `post` scripts, or `run-s`. One part it does not know, and it runs
-none of it: it prints everything the command would run and a code, and runs it when that code comes back (`setup --agreed <code>`). The
-code covers that text and the project's files named in it, so a later change is asked about again. This holds for a command you name with
-`--build` too. The install scripts of your project (`preinstall`, `install`, `postinstall`, `prepare`) are shown in the same way before anything is installed.
+none of it. The same goes for a flag it does not know, because some flags take a command. It then prints what it can see: the scripts, the scripts
+of your other packages when the command goes there, and the names of the files the command points to. It also says what it **cannot** see, such as what an unknown
+tool does or which further files a script loads. With that comes a code, and the command runs when the code comes back (`setup --agreed <code>`).
+
+A yes counts for **one run**. The code changes when anything on that list changes, and after each use. Later setups do not run the command again. They
+ask again only if something they can see has changed. This holds for a command you name with `--build` too. The loop itself does run `BUILD_CMD` in every round,
+without asking.
+
+Before anything is installed, it shows the install scripts of your own project in the same way (`preinstall`, `install`, `postinstall`, `prepare`, npm's `dependencies`, `pnpm:devPreinstall`),
+also those of workspaces and of packages given as a folder (`./libs/x`).
 
 **Which branch is live.** If `main` exists but GitHub's default branch is another one, it asks (`setup --live <branch>`): the push protection covers
 only the live branch.
@@ -68,7 +75,7 @@ node scripts/dashboard/factory.mjs stop
 Limits: a build that passes shows that the code compiles, not that a page works. For a framework app the validator is told how
 to open it, but no before/after pictures are taken unless your build check writes one ([adapters](07-adapters.md)). A known
 build or test command still runs your project's own configuration and tests, and setup does not read what those do. When it asks, it names the script files but does not
-show what is in them, and it cannot follow a command into another folder. The packages you install have install scripts of their own, which it does not list. The run stops if the computer sleeps or shuts down. Direction counts as "decided" after a stop when
+show what is in them. A tool's name can stand for something else if the project replaces it (a package of its own named `tsc`, `script-shell` in `.npmrc`). The packages you install have install scripts of their own, which it does not list. The run stops if the computer sleeps or shuts down. Direction counts as "decided" after a stop when
 `product/positioning.md` was edited since. `bash scripts/test-factory.sh` takes a sample product through every state with a
 scripted agent, and `scripts/test-factory-guards.sh` tries the ways past its checks; neither tests how well a model follows `.claude/commands/factory.md`. That was tried by hand with Sonnet, once
 each, with the expected result written down first: a real product with no users and an owner's rule to wait got `NOT YET` with the

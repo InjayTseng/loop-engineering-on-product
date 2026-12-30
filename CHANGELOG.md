@@ -7,7 +7,7 @@ Newest first. Commit ids link a change to its tests and its reasoning. **v3.1** 
 ### One command: `/factory` ([docs/16](docs/16-factory.md))
 
 - `/factory` finds which state the repo is in and takes the next step: set up, start, watch, decide, review or recover. `/audit`, `/position` and `/loop-once` stay.
-- `setup` recognises web projects and runs their own build and tests; only what passes becomes `BUILD_CMD`. It does not run scripts that look as if they deploy, publish or change a database.
+- `setup` recognises web projects and runs their own build and tests; only what passes becomes `BUILD_CMD`. What it runs without asking is described below.
 - One card to confirm, always with the cost and the access. Starting accepts unreviewed commits only at the exact commit a person was shown.
 - It can say **not yet**: when the target user is a guess and nobody uses the product, or the owner's own documents say to wait. `product/positioning.md` has three new lines for this; older files keep working without them.
 - A run started this way ends in one pull request, which it never merges.
@@ -15,7 +15,7 @@ Newest first. Commit ids link a change to its tests and its reasoning. **v3.1** 
 
 **Fixed after an independent review of `/factory`:**
 
-- `setup` could run a deploy or a database command hidden behind another script (`npm run -s ship`, `run-s build:*`, a plain `vercel`), and write it into `BUILD_CMD`. It now runs only build and test commands it knows. Anything else, and the project's own install scripts, it shows in full and runs only after a yes, given back as a code (`--agreed`).
+- `setup` could run a deploy or a database command hidden behind another script (`npm run -s ship`, `run-s build:*`, a plain `vercel`), and write it into `BUILD_CMD`. It now runs only build and test commands it knows. A flag it does not know counts as unknown too (`tsup --on-success` runs a command). For anything else it shows what it can see, the scripts of other packages and the files a command names included, and says what it cannot see. A yes is given back as a code (`--agreed`) and counts for one run. The project's own install scripts, also those of local packages, are shown before an install.
 - An uncommitted change to a protected file, such as `.github` after an interrupted round, was not shown, and starting accepted it. `status` and `start` now name each one and refuse. The card and the start also list the protected files that unreviewed commits change.
 - `setup` moved the push protection from `main` to GitHub's default branch when the two differed. It now asks (`--live`).
 - `start` skipped the check for missing evidence that `status` makes, and took a rewritten draft for approved when an older date was still in the file. Both now use one list, and `approved_by: draft` is always a draft.
@@ -23,7 +23,7 @@ Newest first. Commit ids link a change to its tests and its reasoning. **v3.1** 
 - A pull request from a fork with the same branch name could be edited as if it were the loop's own.
 - After a second run, changes of earlier runs that were not merged yet disappeared from the card, and what was checked about them from the pull request.
 
-**Adopters:** if you ran `/factory` setup before this, run `setup` again and read what it asks: it looks again at the build check it wrote. Check that `DEPLOY_BRANCH` is still the branch you mean. A `BUILD_CMD` of your own is asked about once. Scripts that call `start` need the line that `status` prints.
+**Adopters:** if you ran `/factory` setup before this, run `setup` again and read what it asks: it looks again at the build check it wrote. Check that `DEPLOY_BRANCH` is still the branch you mean. A `BUILD_CMD` of your own is asked about once, and again when something `setup` can see of it changes. Scripts that call `start` need the line that `status` prints.
 
 ### Agents between rounds, and local main (after an independent review of v4.0)
 

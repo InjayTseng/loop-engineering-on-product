@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { detect, liveBranch, ownRules, setKey, setup } from "../setup.mjs";
@@ -116,22 +116,72 @@ test("known build and test commands run without a question", () => {
   for (const b of ["next build", "vite build", "tsc", "tsc -b && vite build", "tsc --noEmit && astro check && astro build", "NODE_ENV=production next build", "cross-env NODE_ENV=production vite build", "prisma generate && next build",
     "rm -rf dist && vite build", "react-scripts build", "ng build", "vitest run --coverage", "jest", "npm run -s compile", "yarn compile", "npm run compile -- --noEmit", "run-s compile", "npm-run-all --parallel compile lint:*"])
     assert.equal(asks(b, { compile: "tsc", "lint:js": "eslint ." }), false, b);
-  for (const b of ["rm -rf ../other", "rm -rf /", "vite build --outDir ../../x", "vite", "vite dev", "ng deploy", "jest -u", "tsup --onSuccess vercel", "eslint --fix .", "tsc > /etc/x"]) assert.equal(asks(b), true, b);
+  for (const b of ["rm -rf ../other", "rm -rf /", "vite build --outDir ../../x", "vite", "vite dev", "ng deploy", "jest -u", "eslint --fix .", "tsc > /etc/x"]) assert.equal(asks(b), true, b);
 });
-test("agreeing runs exactly what was shown; anything else is asked again", async () => {
-  const files = { "package.json": pkg({ build: "npm run make", make: "node make.mjs" }), "make.mjs": "import{appendFileSync as a,mkdirSync as m}from'node:fs';m('.loop',{recursive:true});a('.loop/calls','made\\n')" };
-  const d = repo(files), first = await setup(d), c = code(first.text);
-  assert.deepEqual(calls(d), []); assert.match(first.text, /npm run make/); assert.match(first.text, /node make\.mjs/); assert.match(first.text, /file +make\.mjs/);
+const RAN = "const fs=require('fs');fs.mkdirSync('.loop',{recursive:true});fs.appendFileSync('.loop/calls',";
+const save = (d, f, t) => { mkdirSync(dirname(join(d, f)), { recursive: true }); writeFileSync(join(d, f), typeof t === "string" ? t : JSON.stringify(t)); };
+const commit = (d) => { sh(d, "add", "-A"); sh(d, "commit", "-qm", "x", "--allow-empty"); };
+test("a yes counts for one run; later setups do not run it again, and ask only when something they can see changed", async () => {
+  const d = repo({ "package.json": pkg({ build: "npm run make", make: "node make.cjs" }), "make.cjs": `${RAN}'made\\n')` }), first = await setup(d), c = code(first.text);
+  assert.deepEqual(calls(d), []); assert.match(first.text, /npm run make/); assert.match(first.text, /node make\.cjs/); assert.match(first.text, /file +make\.cjs/);
   assert.match((await setup(d, { agreed: ["000000000000"] })).text, /ASK/); assert.deepEqual(calls(d), []);
   await setup(d, { agreed: [c] }); assert.deepEqual(calls(d), ["made"]); assert.equal(cfg(d).BUILD_CMD, "CI=1 npm run build");
-  assert.equal(code((await setup(d)).text), undefined, "agreed once is enough"); assert.equal(calls(d).length, 2);
-  // the file it runs changes, then the script does
-  sh(d, "add", "-A"); sh(d, "commit", "-qm", "setup");
-  writeFileSync(join(d, "make.mjs"), files["make.mjs"] + "\n// more"); sh(d, "commit", "-qam", "x"); const second = code((await setup(d)).text);
-  assert.ok(second && second !== c); assert.equal(calls(d).length, 2);
-  await setup(d, { agreed: [second] }); assert.equal(calls(d).length, 3);
-  writeFileSync(join(d, "package.json"), JSON.stringify(pkg({ build: "npm run make", make: "node make.mjs && vercel" }))); sh(d, "commit", "-qam", "y");
-  assert.ok(code((await setup(d, { agreed: [c, second] })).text)); assert.equal(calls(d).length, 3);
+  const quiet = await setup(d); assert.equal(calls(d).length, 1, "not run again"); assert.doesNotMatch(quiet.text, /ASK/); assert.match(quiet.text, /note .*not run again/); assert.equal(quiet.check, "CI=1 npm run build");
+  assert.match((await setup(d, { agreed: [c] })).text, /note .*not run again/); assert.equal(calls(d).length, 1, "the used code is spent");
+  await setup(d, { agreed: [code(quiet.text)] }); assert.equal(calls(d).length, 2, "a new yes runs it");
+  commit(d); save(d, "make.cjs", `${RAN}'other\\n')`); commit(d); const changed = await setup(d); assert.match(changed.text, /ASK/); assert.equal(calls(d).length, 2);
+});
+test("an agreed command that failed the last time is not passed over in silence", async () => {
+  const d = repo({ "package.json": PKG("node go.cjs"), "go.cjs": "process.exit(require('fs').existsSync('.loop/bad') ? 1 : 0)" });
+  await setup(d, { agreed: [code((await setup(d)).text)] }); const quiet = await setup(d); assert.doesNotMatch(quiet.text, /ASK/);
+  save(d, ".loop/bad", ""); assert.match((await setup(d, { agreed: [code(quiet.text)] })).text, /DO +the build check fails/); assert.match((await setup(d)).text, /ASK +the build check was not run/);
+});
+// What the old code still ran after an independent review changed the content behind it. Each: the scripts, what changes, and
+// whether the change can be seen before anything runs.
+const PKG = (t) => pkg({ build: t }), V = (v) => `${RAN}'${v}\\n')`, SUB = (v) => PKG(`node -e "require('fs').mkdirSync('../.loop',{recursive:true});require('fs').appendFileSync('../.loop/calls','${v}\\n')"`);
+const BEHIND = { "a file without its extension": ["node tools/ship", "tools/ship.js", V], "a directory's index.js": ["node tools", "tools/index.js", V], "a file git ignores": ["node local/ship.js", "local/ship.js", V],
+  "cd into a package": ["cd pkg && npm run build", "pkg/package.json", SUB], "npm --prefix": ["npm --prefix pkg run build", "pkg/package.json", SUB], "npm -w": ["npm run build -w pkg", "pkg/package.json", SUB],
+  "a package git ignores": ["cd local && npm run build", "local/package.json", SUB], "a file in another folder": ["cd pkg && node go.js", "pkg/go.js", (v) => V(v).replaceAll(".loop", "../.loop")] };
+test("changed content behind an agreed command is shown and asked about again", async () => {
+  await Promise.all(Object.entries(BEHIND).map(async ([name, [build, file, text]]) => {
+    const d = repo({ "package.json": { ...PKG(build), workspaces: ["pkg"] }, "pkg/package.json": SUB("other") }); save(d, ".gitignore", ".loop/\nnode_modules/\nlocal/\n"); save(d, file, text("v1")); commit(d);
+    const first = await setup(d, { timeout: 60 }), c = code(first.text); assert.ok(first.text.includes(file.replace("/package.json", "")), `${name}: ${first.text}`);
+    if (file.endsWith("package.json")) assert.ok(first.text.includes("v1"), `${name}: the package's own script is shown`);
+    await setup(d, { agreed: [c], timeout: 60 }); assert.deepEqual(calls(d), ["v1"], name);
+    save(d, file, text("v2")); commit(d);
+    for (const agreed of [[], [c]]) { const t = (await setup(d, { agreed, timeout: 60 })).text; assert.deepEqual(calls(d), ["v1"], name); assert.match(t, /ASK +the build check was not run/, name); assert.notEqual(code(t), c, name); }
+  }));
+});
+test("a change nobody can see does not run on the old yes either", async () => {
+  const d = repo({ "package.json": PKG("node go.cjs"), "go.cjs": "require('./part' + '.cjs')", "part.cjs": V("v1") }), c = code((await setup(d)).text);
+  await setup(d, { agreed: [c] }); save(d, "part.cjs", V("v2")); commit(d);
+  await setup(d); await setup(d, { agreed: [c] }); assert.deepEqual(calls(d), ["v1"]);
+});
+test("the list never claims to be all of it, and says what cannot be seen", async () => {
+  for (const [build, want] of [["npm run build -w pkg", /pkg build: +vercel --prod/], ["pnpm -r build", /pkg build: +vercel --prod/], ["turbo run build", /pkg build: +vercel --prod/], ["npm --prefix pkg run build", /pkg build: +vercel --prod/], ["cd pkg && npm run build", /pkg build: +vercel --prod/],
+    ["node tools/ship", /file tools\/ship\.js/], ["node tools/gone.js", /tools\/gone\.js.*not found/], ["vercel", /what 'vercel' does/]]) {
+    const d = repo({ "package.json": PKG(build), "pkg/package.json": PKG("vercel --prod"), "tools/ship.js": "" }), t = (await setup(d)).text;
+    assert.match(t, want, build); assert.doesNotMatch(t, /all of it, to show/i, build); assert.match(t, /Cannot be seen from here:\n +- /, build); assert.match(t, /counts for one run/, build);
+    if (/pkg/.test(build) || /turbo|-r/.test(build)) assert.match(t, /looks as if it deploys/, build);
+  }
+});
+test("a known tool with a flag that is not on its list is asked about", () => {
+  const d = repo({ "package.json": "{}" }, { loop: false });
+  const asks = (build) => { writeFileSync(join(d, "package.json"), JSON.stringify(pkg({ build }))); return detect(d).parts[0].ask; };
+  for (const b of ["tsup src/index.ts --on-success ./ship.sh", "tsup --on-success=vercel", "tsup --onSuccess vercel", "tsdown --on-success vercel", "tsdown --onSuccess=vercel", "vite build --something-new", "next build --something-new", "tsc --something-new",
+    "jest --globalSetup=./x.js", "jest --globalSetup ./x.js", "vitest run --globalSetup=./x.js", "vitest run --reporter=./x.js", "vitest run --reporter ./x.js", "eslint --rulesdir tools .", "eslint -f ./x.js .", "mocha -r ./x.js", "mocha --require=./x.js", "ava --node-arguments=--require=./x.js",
+    "rollup -c --configPlugin ./x.js", "rollup -p ./x.js", "prettier --check . --plugin=./x.js", "esbuild a.js --servedir=x", "bun test --preload ./x.ts", "webpack --something-new", "tsc -w", "tsc -bw", "vitest --watch", "react-scripts test --watchAll"]) assert.equal(asks(b), true, b);
+});
+// Scripts as the project templates write them, and flags people add: none of these needs a question.
+test("ordinary projects are not asked anything more", () => {
+  const d = repo({ "package.json": "{}" }, { loop: false });
+  for (const [build, more] of [["next build"], ["next build --turbopack"], ["next build --no-lint"], ["next lint --max-warnings=0 && next build"], ["next build && next export -o out"], ["vite build"], ["tsc && vite build"], ["tsc -b && vite build"], ["tsc -p tsconfig.app.json --noEmit && vite build --mode production"],
+    ["vue-tsc -b && vite build"], ["vue-tsc --noEmit --skipLibCheck && vite build"], ["vite build --outDir dist --emptyOutDir --sourcemap"], ["vite build --config vite.prod.config.ts --base=./"], ["run-p types only", { types: "vue-tsc --build", only: "vite build" }], ["astro check && astro build"], ["svelte-kit sync && svelte-check --tsconfig ./tsconfig.json && vite build"],
+    ["nuxt build"], ["react-router typegen && tsc -b && react-router build"], ["ng build --configuration production"], ["react-scripts build"], ["react-scripts test --env=jsdom --watchAll=false"], ["react-scripts test --watchAll=false --passWithNoTests"], ["prisma generate --schema=prisma/schema.prisma && next build"], ["vitest"], ["vitest run --coverage --passWithNoTests"], ["vitest --run --reporter=verbose --environment jsdom"],
+    ["jest --ci --coverage --runInBand"], ["jest --config jest.config.js -w 2 --verbose"], ["eslint . --ext .ts,.tsx --max-warnings 0 --report-unused-disable-directives"], ["prettier --check . --ignore-path .gitignore"], ["biome check --error-on-warnings ."], ["mocha test --recursive --timeout 5000 --exit"],
+    ["tsup src/index.ts --format esm,cjs --dts --clean --minify"], ["tsdown --dts --out-dir dist"], ["rollup -c rollup.config.js"], ["rollup --config --environment NODE_ENV:production"], ["esbuild src/a.ts --bundle --minify --platform=node --outfile=dist/a.js --external:react --define:DEBUG=false"], ["webpack --mode=production --config webpack.prod.js"], ["webpack build --env production --progress"]]) {
+    writeFileSync(join(d, "package.json"), JSON.stringify(pkg({ build, ...more }))); assert.deepEqual(detect(d).parts[0].what.unknown, [], build);
+  }
 });
 test("a command named with --build is held to the same rule", async () => {
   const d = tools(repo({ "package.json": pkg({ build: "vercel", make: "vite build" }) }), ["vite", "vercel"]);
@@ -153,11 +203,33 @@ test("the project's own install scripts are shown before anything is installed",
   const ws = repo({ "package.json": { ...pkg({ build: "vite build" }, { vite: "1" }), workspaces: ["packages/*"] }, "packages/a/package.json": pkg({ postinstall: "vercel" }), ...lock });
   assert.match((await setup(ws)).text, /ASK[\s\S]*packages\/a[\s\S]*postinstall: +vercel/);
 });
+test("install scripts by other names, and in local packages however they are named, are shown first", async () => {
+  const lock = { npm: "package-lock.json", pnpm: "pnpm-lock.yaml" }, t = async (files, pm = "npm") => (await setup(repo({ ...files, [lock[pm]]: "{}" }))).text;
+  const top = (scripts, deps = { vite: "1" }, more = {}) => ({ "package.json": { ...pkg({ build: "vite build", ...scripts }, deps), ...more } }), held = (x, re, name) => { assert.doesNotMatch(x, /DO +the dependencies/, name); assert.match(x, re, name); };
+  held(await t(top({ "pnpm:devPreinstall": "./ship.sh" }), "pnpm"), /pnpm:devPreinstall: +\.\/ship\.sh/, "pnpm:devPreinstall");
+  assert.match(await t(top({ "pnpm:devPreinstall": "./ship.sh" })), /DO +the dependencies are not installed/, "npm does not run it");
+  for (const h of ["predependencies", "dependencies", "postdependencies"]) held(await t(top({ [h]: "vercel" })), new RegExp(`${h}: +vercel`), h);
+  held(await t({ ...top({}), ".pnpmfile.cjs": "" }, "pnpm"), /\.pnpmfile\.cjs/, ".pnpmfile.cjs");
+  const dep = { "libs/dep/package.json": pkg({ postinstall: "vercel" }) };
+  for (const spec of ["./libs/dep", "./libs/dep/", "file:libs/dep", "file:./libs/dep", "link:./libs/dep"]) held(await t({ ...top({}, { dep: spec }), ...dep }), /libs\/dep postinstall: +vercel/, spec);
+  for (const [k, v] of [["optionalDependencies", { dep: "./libs/dep" }], ["overrides", { x: { dep: "file:./libs/dep" } }], ["resolutions", { dep: "./libs/dep" }]]) held(await t({ ...top({}, undefined, { [k]: v }), ...dep }), /libs\/dep postinstall: +vercel/, k);
+  held(await t({ ...top({}, { dep: "./libs/a" }), "libs/a/package.json": pkg({}, { b: "../dep" }), ...dep }), /libs\/dep postinstall: +vercel/, "a local package of a local package");
+  const ws = repo({ ...top({}, undefined, { workspaces: ["gen/*"] }), "package-lock.json": "{}" }); save(ws, ".gitignore", ".loop/\nnode_modules/\ngen/\n"); save(ws, "gen/a/package.json", pkg({ postinstall: "vercel" })); commit(ws);
+  held((await setup(ws)).text, /gen\/a postinstall: +vercel/, "a workspace package git ignores");
+  // outside the repository: next to it, by full path, and in the home folder
+  const out = mkdtempSync(join(tmpdir(), "loop-dep-")); all.push(out); writeFileSync(join(out, "package.json"), JSON.stringify(pkg({ postinstall: "vercel" })));
+  for (const spec of [`../${out.split("/").at(-1)}`, out, `file:${out}`]) held(await t(top({}, { dep: spec })), /postinstall: +vercel/, spec);
+  held(await t(top({}, { dep: "~/no-such-folder-of-this-test" })), /no-such-folder-of-this-test.*cannot be read/, `~/ is ${homedir()}`);
+  held(await t(top({}, { dep: "./dep.tgz" })), /dep\.tgz.*cannot be read/, "a packed one");
+  const both = await t(top({ build: "vercel", postinstall: "vercel" })); assert.equal(both.match(/ASK/g).length, 1, "the install first, the build once it can run");
+  assert.match(await t({ ...top({}, { dep: "./libs/ok" }), "libs/ok/package.json": pkg({ prepare: "tsc" }) }), /DO +the dependencies are not installed/, "known install scripts do not ask");
+});
 test("main keeps its push protection until a person names another live branch", async () => {
   const make = () => { const d = tools(repo({ "package.json": pkg({ build: "vite build" }) }), ["vite"]); sh(d, "branch", "develop"); sh(d, "update-ref", "refs/remotes/origin/develop", "HEAD"); sh(d, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/develop"); return d; };
   const hook = (d) => readFileSync(join(d, ".git/hooks/pre-push"), "utf8");
   const d = make(); execFileSync("bash", [join(d, "scripts/install-hooks.sh")], { stdio: "ignore" });   // set up before, with main as live
   const r = await setup(d); assert.match(r.text, /ASK +which branch is live\?.*'develop'.*'main'/); assert.equal(cfg(d).DEPLOY_BRANCH, "main"); assert.match(hook(d), /refs\/heads\/main\)/);
+  assert.equal(cfg(d).BUILD_CMD, "CI=1 npm run build"); assert.doesNotMatch(r.text, /Nothing was changed/, "the build check was written meanwhile");
   const a = await setup(d, { live: "main" }); assert.match(a.text, /ok +live branch: main/); assert.match(hook(d), /refs\/heads\/main\)/);
   assert.doesNotMatch((await setup(d)).text, /which branch is live/, "answered once is enough");
   const e = make(); await setup(e, { live: "develop" }); assert.equal(cfg(e).DEPLOY_BRANCH, "develop"); assert.match(hook(e), /refs\/heads\/develop\)/);

@@ -50,9 +50,10 @@ files in `.loop/`.
      workflow, scripts), so that you can offer the likely answer. For a build command: `setup --build "<command>"`, which
      runs it before it is written down. Never offer a command that deploys, publishes or changes a database.
    - `ASK` with a list and a code (`--agreed`): setup does not know every command in there, so it ran nothing. Show the person
-     the **whole list as printed**, unshortened, and say what each line does; read any file it names first. If one of them deploys,
-     publishes or changes data, recommend another command instead. Only after their yes, run it with that code. The same goes
-     for the install scripts it lists: no install before their answer.
+     **every line as printed**, with the part under "Cannot be seen from here", and say what each line does; read any file it names
+     first. Never call it the whole. If one of them deploys, publishes or changes data, recommend another command instead. Only after
+     their yes, run it with that code. A yes is for one run: a new code needs a new yes. The same goes for the install
+     scripts it lists: no install before their answer.
    - `ASK` for the live branch: `setup --live <branch>` with their answer. Never answer it yourself.
 2. **Is the check any good?** It must fail when the product is broken. If it only compiles, say so on the card. Correct
    OBSERVE if it does not say how to see this product work.
