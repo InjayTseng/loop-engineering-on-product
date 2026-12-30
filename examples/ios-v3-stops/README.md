@@ -5,7 +5,8 @@
 > are renamed `live-session` and `second-mode`; the other stage names and every category, `rejects=` count, value-critic score, timestamp and driver line are as
 > logged. [`loop.log`](loop.log) is an excerpt of the three runs below; its header lists every edit. The gate records,
 > round logs, positioning and trajectory logs are not published; what they say is paraphrased here, with short quotes
-> only where they name nothing about the product.
+> only where they name nothing about the product. This withholds the name; it does not make the product
+> unidentifiable: someone who reads this repo's commit history can work out which app it is.
 
 These are the first live runs in which the driver's stop rules fired on value rather than on a broken build: three
 value plateaus (two in run A, one in run C) and one trajectory STOP (run B). The autonomous positioning node

@@ -134,7 +134,7 @@ const e2e = { tool: "Bash", input: '{"command":"scripts/e2e-ios.sh 2>&1 | tail -
 expect("a command listed in CHECK_CMDS counts as the check", ceRun([vrec([e2e])], seen, { CHECK_CMDS: "scripts/e2e-ios.sh" }), /^JEV: PASS/);
 expect("… and without CHECK_CMDS it does not", ceRun([vrec([e2e])], null), /^JEV: UNSUPPORTED — the validator ran none/);
 // BUILD_CMD counts by its script, not its output path: the validator may write its screenshot elsewhere
-const iosBuild = "scripts/adapters/ios-check.sh /tmp/captionfly-ios-screenshot-output.png";
+const iosBuild = "scripts/adapters/ios-check.sh /tmp/myapp-ios-screenshot-output.png";
 const iosRan = { tool: "Bash", input: '{"command":"scripts/adapters/ios-check.sh /tmp/val-shot.png 2>&1 | tail -5"}', output: '{"ok":true}' };
 expect("BUILD_CMD matched by its script even with a different output path", ceRun([vrec([iosRan])], seen, { BUILD_CMD: iosBuild }), /^JEV: PASS/);
 expect("no validator record for the round → ESCALATE", ceRun([{ ...vrec([built]), round: 3 }], seen), /^JEV: ESCALATE — no validator record/);

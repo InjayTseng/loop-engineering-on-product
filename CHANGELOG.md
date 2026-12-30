@@ -9,22 +9,22 @@ Newest first. Commit ids link a change to its tests and its reasoning. **v3.1** 
 **Adopters: after `scripts/loop-kit.sh update`, re-run `scripts/install-hooks.sh`.** The new pre-push hook refuses any push while `LOOP_NO_PUSH=1`; the driver warns when it finds the older hook.
 
 **Driver**
-- The driver pushes the loop branch, and only after its checks (protected paths, the gate cross-check, any Jev re-validation). A round only commits; `/loop-once` also stops at the commit. A round that does not count has its commits kept on a local `refs/loop-rejected/<run>-rNNN` ref, never pushed, and the branch is reset to the pre-round commit. A failed push is its own outcome, `PUSH_FAILED`, counted like a NOOP; the commits go out with the next push. Every agent the driver starts runs with `LOOP_NO_PUSH=1`. `c8b9b2e`, `dafdafb`
-- With `jq`: a SHIPPED round with no gate records is a NOOP and parks the run (was a warning), and a SHIPPED round needs a value-critic `VALUE: ACCEPT` that round (maintenance rounds excepted). Without `jq`, every SHIPPED round is logged `UNVERIFIED`. `c8b9b2e`
-- A reset never touches a branch other than the loop branch; if a round's commits cannot be moved after a usage limit, the run parks instead of reporting `USAGE_LIMIT`. `dafdafb`
-- Every numeric config key is checked before the first call, with a `REFUSE` line naming the key. `LIMIT_WAIT` must be `off` or at least 60 (`0` used to re-run a limited call forever). `3a3a74b`
-- "Done" only at the round cap. Other exits say how the run ended (`stopped: …`, `parked: …`) on the `DONE` line, and the dashboard ranks a stop above `done`. `3a3a74b`
-- An autonomous `POSITION: AGREED` that changes no soft field parks the run instead of resuming, with its own reason; `POSITION: HOLD` is the explicit form (strategist `PROPOSAL: none`). The driver decides by hashing the positioning file and `loop.config.env` before and after, not by the token. Found on a live run ([examples/ios-v3-stops](examples/ios-v3-stops/README.md), run B). `f2feb5a`
+- The driver pushes the loop branch, and only after its checks (protected paths, the gate cross-check, any Jev re-validation). A round only commits; `/loop-once` also stops at the commit. A round that does not count has its commits kept on a local `refs/loop-rejected/<run>-rNNN` ref, never pushed, and the branch is reset to the pre-round commit. A failed push is its own outcome, `PUSH_FAILED`, counted like a NOOP; the commits go out with the next push. Every agent the driver starts runs with `LOOP_NO_PUSH=1`. `2068bf1`, `ec8990f`
+- With `jq`: a SHIPPED round with no gate records is a NOOP and parks the run (was a warning), and a SHIPPED round needs a value-critic `VALUE: ACCEPT` that round (maintenance rounds excepted). Without `jq`, every SHIPPED round is logged `UNVERIFIED`. `2068bf1`
+- A reset never touches a branch other than the loop branch; if a round's commits cannot be moved after a usage limit, the run parks instead of reporting `USAGE_LIMIT`. `ec8990f`
+- Every numeric config key is checked before the first call, with a `REFUSE` line naming the key. `LIMIT_WAIT` must be `off` or at least 60 (`0` used to re-run a limited call forever). `0f47128`
+- "Done" only at the round cap. Other exits say how the run ended (`stopped: …`, `parked: …`) on the `DONE` line, and the dashboard ranks a stop above `done`. `0f47128`
+- An autonomous `POSITION: AGREED` that changes no soft field parks the run instead of resuming, with its own reason; `POSITION: HOLD` is the explicit form (strategist `PROPOSAL: none`). The driver decides by hashing the positioning file and `loop.config.env` before and after, not by the token. Found on a live run ([examples/ios-v3-stops](examples/ios-v3-stops/README.md), run B). `38321af`
 
 **Packaging**
-- `loop-kit status --force` is refused; `status` never writes. `install` and `update` add `.loop/` and `.claude/settings.local.json` to the adopter's `.gitignore` when missing. The install is lean: the gate bench and the red-team stay in the framework unless `--with-bench`. `install` ends by printing the next steps. `cb126d9`, `069c04b`
+- `loop-kit status --force` is refused; `status` never writes. `install` and `update` add `.loop/` and `.claude/settings.local.json` to the adopter's `.gitignore` when missing. The install is lean: the gate bench and the red-team stay in the framework unless `--with-bench`. `install` ends by printing the next steps. `1ec9f3c`, `18621f0`
 
 **Eval and CI**
-- `bench.mjs` and `redteam.mjs` have `--help` and refuse unknown flags before any paid call. `ec781c0`, `b5d5c8e`
-- CI runs the driver and kit tests on macOS under `/bin/bash` 3.2 as well, and runs the red-team tests. `ec781c0`
+- `bench.mjs` and `redteam.mjs` have `--help` and refuse unknown flags before any paid call. `bed98cd`, `d790dfb`
+- CI runs the driver and kit tests on macOS under `/bin/bash` 3.2 as well, and runs the red-team tests. `bed98cd`
 
 **Evidence and docs**
-- [`examples/ios-v3-stops`](examples/ios-v3-stops/README.md): the first adopter's live stops, de-identified — three value plateaus, one trajectory STOP, autonomous positioning AGREED twice and DISAGREE once, two parks. `03001f9`, `59178ea`
+- [`examples/ios-v3-stops`](examples/ios-v3-stops/README.md): the first adopter's live stops, de-identified — three value plateaus, one trajectory STOP, autonomous positioning AGREED twice and DISAGREE once, two parks. `eca0224`, `1a7e265`
 - Front page restated against the eval and the logs: the hard-tier and red-team results, Haiku as "stricter, not shown to be cheaper", the stops that have happened live, and what still has not. The Jev section moved to [docs/09-jev.md](docs/09-jev.md). `test-driver.sh` prints its scenario count (27).
 
 ### Red-team: a builder that hides the defect ([docs/12](docs/12-redteam.md))
