@@ -4,6 +4,11 @@ Newest first. Commit ids link a change to its tests and its reasoning. **v3.1** 
 
 ## Unreleased
 
+### Version comparison (branch `verify-compare`, [docs/15](docs/15-version-comparison.md))
+
+- `scripts/verify/compare.mjs` puts two versions through the same 14 situations with a scripted agent, and the `verify-loop` skill says how to use it.
+- `scripts/doctor.sh` lists an unfilled `BUILD_CMD` once; it used to list it twice.
+
 ### v4.0 (branch `v4.0`): did it help?
 
 - `scripts/outcomes.mjs` follows each change from made, to merged or reverted, to whether its metric moved. The first two come from git. The last comes only from a person's record with figures, source and period, in `product/outcomes.jsonl`.

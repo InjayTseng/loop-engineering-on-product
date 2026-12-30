@@ -12,7 +12,7 @@ The method follows Lauren Tan's (poteto) pstack skills `create-verification-skil
 Commit first: both sides come from git, so uncommitted changes are not compared.
 
 ```bash
-node scripts/verify/compare.mjs                                   # origin/main against HEAD, 3 runs per side, about a minute
+node scripts/verify/compare.mjs                                   # origin/main against HEAD, 3 runs per side, about two minutes
 node scripts/verify/compare.mjs --base v3.1 --head HEAD           # any two commits
 node scripts/verify/compare.mjs --only interrupted,two-runs       # some situations, no timing
 ```
@@ -33,7 +33,7 @@ In `.loop/verify/<base>-<head>/` (git-ignored): `report.md`, `results.json`, and
 
 Before you report:
 
-1. Open the evidence of every row that says **no**, on both sides. Suspect the check before the version. The first comparison had two such mistakes.
+1. Open the evidence of every row that says **no**, on both sides. Suspect the check before the version. The first comparison had four such mistakes.
 2. "could not run" says nothing about a version. Fix the scenario and run again.
 3. If a result differs from `expect`, report it. Do not edit `expect` to match.
 4. Report the `cost` rows and the time per round next to the improvements.

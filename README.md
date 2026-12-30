@@ -251,6 +251,7 @@ Start with [`docs/00-pipeline.md`](docs/00-pipeline.md): it defines the graph â€
 | [12 Red-team the validator](docs/12-redteam.md) | A builder agent told to ship a defect and get it past the validator: 41 of 44 caught, against a weak attacker |
 | [13 A harder bench tier](docs/13-hard-tier.md) | 52 pre-registered hard cases: the Sonnet gates stay at the ceiling for catch, so the bench cannot show a prompt improvement; a Haiku control |
 | [14 Outcomes](docs/14-outcomes.md) | Made, merged, and whether the metric moved: how real numbers get back into the next round |
+| [15 Version comparison](docs/15-version-comparison.md) | Two versions of the loop through the same 14 situations: what got better, what it costs, what it cannot show |
 
 What changed and when, with commit ids: [`CHANGELOG.md`](CHANGELOG.md).
 
