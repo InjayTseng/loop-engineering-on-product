@@ -116,8 +116,8 @@ flowchart TB
   subgraph SLOW["Slow node P: positioning (the only place the objective can change)"]
     direction LR
     P["P product/positioning.md<br/>hard fields: user / problem / trust rules<br/>soft fields: funnel / categories / next stage"]:::slow
-    H(("Human<br/>/position, multi-round questions")):::human
-    A(("strategist +<br/>positioning-critic<br/>change soft fields only if both agree")):::slow
+    H(["You<br/>/position"]):::human
+    A(["strategist + positioning-critic<br/>soft fields, only if both agree"]):::slow
   end
 
   Y --> STOP
