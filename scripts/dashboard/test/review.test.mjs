@@ -5,7 +5,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { decision, githubRepo, prpFacts } from "../review.mjs";
+import { decision, evidenceLine, githubRepo, prpFacts } from "../review.mjs";
 import { buildState } from "../state.mjs";
 
 let fail = 0;
@@ -74,6 +74,8 @@ console.log("### decisions and small parsers");
 eq("each kind of stop asks its own question", ["round 2 left the loop branch (now on 'x')", "protected files changed around an interrupted round (a)", "round 1 changed protected paths (a)", "round 1 claimed SHIPPED but recorded no gate hand-backs", `${plateau} — autonomous positioning was refused: it changed`, plateau]
   .map((r) => decision(r).kind), ["branch", "protected", "protected", "gates", "positioning", "positioning"]);
 eq("GitHub remotes", ["git@github.com:a/b.git", "https://github.com/a/b", "ssh://git@github.com/a/b.git", "https://tok@github.com/a/b.git", "https://github.com.evil.example/a/b", "/tmp/origin.git"].map(githubRepo), ["a/b", "a/b", "a/b", "a/b", "", ""]);
+eq("evidence: a Markdown report shows how the claim was checked, not the build command", evidenceLine('VERDICT: PASS\n\nEVIDENCE:\n- **Build gate:** `x` exited 0.\n- **Method:** I drove `index.html` in Chrome.\n\nSCORECARD: 1:Pass'), "Method: I drove index.html in Chrome.");
+eq("evidence: only a build line, one plain line, none", [evidenceLine("EVIDENCE:\n- **Gate:** ok"), evidenceLine("EVIDENCE: saw one\nBLOCKERS: x"), evidenceLine("VERDICT: PASS")], ["Gate: ok", "saw one", ""]);
 eq("no PRP", prpFacts(""), { claim: "", metric: "", notVerified: "", differs: "", removes: "", category: "" });
 
 console.log("### server: pictures");

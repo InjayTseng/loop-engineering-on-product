@@ -28,6 +28,15 @@ export function prpFacts(text) {
     category: (text.match(/\bcategory\s*:[\s*`]*([\w-]+)/i) || [])[1] || "" };
 }
 
+// One line on how the claim was checked. Real reports are Markdown lists that open with the build command, which says
+// nothing about the claim: take the first point after it.
+export function evidenceLine(report) {
+  const body = ((report.match(/^\s*EVIDENCE:([\s\S]*?)(?=^\s*(?:SCORECARD|BLOCKERS|NICE_TO_HAVE):|(?![\s\S]))/m) || [])[1] || "").trim();
+  const points = body.split("\n").filter((l) => /^[-*]\s+\S/.test(l)).map((l) => l.replace(/^[-*]\s+/, "").replace(/\*\*|`/g, "").trim());
+  const line = points.find((l) => !/^(build|gate|correctness)\b[^:]{0,20}:/i.test(l)) || points[0] || body.split("\n")[0].replace(/\*\*|`/g, "");
+  return line.length > 300 ? `${line.slice(0, 297)}…` : line;
+}
+
 const facts = new Map();   // commits never change
 function commitFacts(root, base, commit) {
   const key = `${root}\0${base}\0${commit}`;
@@ -92,6 +101,7 @@ export function buildReview(root, { run, runId, events, rounds, cfg, ideas }) {
 
   const gates = jsonl(join(root, ".loop/gates.jsonl")).filter((g) => runId && g.run === runId && ["round", "reval"].includes(g.kind) && g.agent === (cfg.GATE_VALIDATOR_AGENT || "validator"));
   const shot = (n) => { const f = `${runId}-r${pad(n)}.png`; return runId && existsSync(join(root, ".loop/shots", f)) ? f : ""; };
+  const same2 = (a, b) => { try { return readFileSync(join(root, ".loop/shots", a)).equals(readFileSync(join(root, ".loop/shots", b))); } catch { return false; } };
   let before = shot(0);
   const changes = [];
   for (const r of rounds) {
@@ -103,8 +113,8 @@ export function buildReview(root, { run, runId, events, rounds, cfg, ideas }) {
       round: r.n, commit: r.commit, verdict: r.verdict, category: r.category || "", step: r.step || "",
       title: (r.subject || "").replace(/^loop\([^)]*\):\s*/, "").replace(/\s+—\s+moves .*$/, "") || r.commit,
       claim: f.claim, metric: f.metric, notVerified: f.notVerified, prp: f.prp || "", files: f.files.slice(0, 8), fileCount: f.files.length,
-      check: { verdict: g?.verdict?.token || "", evidence: ((report.match(/^\s*EVIDENCE:\s*(.+)$/m) || [])[1] || "").slice(0, 300) },
-      before: after ? before : "", after,
+      check: { verdict: g?.verdict?.token || "", evidence: evidenceLine(report) },
+      before: after ? before : "", after, samePicture: Boolean(after && before && same2(before, after)),
       found: Boolean(f.full), waiting: waiting.has(f.full), pushed,
       url: repo && pushed ? (r.base ? `https://github.com/${repo}/compare/${r.base}...${r.commit}` : `https://github.com/${repo}/commit/${r.commit}`) : "",
       show: `git diff ${r.base || `${r.commit}^`} ${r.commit}`,
