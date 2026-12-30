@@ -11,7 +11,7 @@
 // numbers: `record` refuses to run for an agent the loop started, and product/outcomes.jsonl is a protected path, so
 // a round that edits it is stopped. A number that moved after a change is evidence, not proof that the change did it.
 import { execFileSync } from "node:child_process";
-import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -42,10 +42,11 @@ export function outcomes(root, now = Date.now()) {
     } catch { /* no commits, or no loop branch yet */ }
     const made = jsonl(read(out)).filter((r) => r.short).map((r) => {
       const prp = git(root, "show", "--name-only", "--format=", r.commit).split("\n").find((f) => /^PRPs\/[^/]+\.md$/.test(f));
+      const facts = prp ? prpFacts(git(root, "show", `${r.commit}:${prp}`)) : {};
       return { commit: r.commit, short: r.short, date: r.date, label: r.label,
         category: (r.subject.match(/^loop\(([^)]*)\)/) || [])[1] || "",
         title: line(r.subject.replace(/^loop\([^)]*\):\s*/, "").replace(/\s+—\s+moves .*$/, ""), 160),
-        metric: prp ? line(prpFacts(git(root, "show", `${r.commit}:${prp}`)).metric) : "",
+        metric: line(facts.metric), removes: facts.removes || "",
         mergedAt: /^merged/.test(r.label) ? mergedAt(root, r.commit, branches[0]) : "" };
     });
     rmSync(tmp, { recursive: true, force: true });
@@ -56,10 +57,16 @@ export function outcomes(root, now = Date.now()) {
   const changes = cache.made.map((c) => {
     const o = seen.get(c.commit) || null; seen.delete(c.commit);
     const live = c.label === "merged" || c.label === "merged-fixed";
-    return { ...c, outcome: o, due: live && !o && c.category !== "maintenance" && c.metric.toLowerCase() !== "none" && now - Date.parse(c.mergedAt || c.date) >= days * 86400e3 };
+    return { ...c, outcome: o, due: live && !o && c.category !== "maintenance" && !/^none\b/i.test(c.metric) && now - Date.parse(c.mergedAt || c.date) >= days * 86400e3 };
   });
   // measured changes whose commit is gone from the loop branch (it was restarted) still count
   for (const o of seen.values()) changes.push({ commit: o.commit, short: o.commit.slice(0, 7), date: o.on, label: "merged", category: o.category || "", title: line(o.title, 160), metric: line(o.metric), outcome: o, due: false });
+  // code is what the next agent copies: a change that did not help stays an example until something removes it
+  for (const c of changes) {
+    const by = changes.find((x) => x !== c && !/reverted$/.test(x.label) && (x.removes?.match(/\b[0-9a-f]{7,40}\b/g) || []).some((s) => c.commit.startsWith(s)));
+    if (by) c.removedBy = by.short;
+    c.stale = c.outcome?.result === "worse" && !c.removedBy && /^merged(-fixed)?$/.test(c.label);
+  }
   const n = (f) => changes.filter(f).length, result = (r) => n((c) => c.outcome?.result === r);
   const totals = { made: changes.length, merged: n((c) => /^merged/.test(c.label)), reverted: n((c) => /reverted$/.test(c.label)),
     measured: n((c) => c.outcome), due: n((c) => c.due), ...Object.fromEntries(RESULTS.map((r) => [r, result(r)])) };
@@ -82,6 +89,7 @@ export function brief(root) {
     for (const k of cats) { const m = changes.filter((c) => c.outcome && c.category === k); out.push(`By category: ${k}: ${m.length} measured, ${RESULTS.map((r) => `${m.filter((c) => c.outcome.result === r).length} ${r}`).join(", ")}`); }
     out.push("Measured by a person from real numbers; other things changed in the same period, so treat it as evidence, not proof. The unmeasured changes say nothing either way.");
   }
+  for (const c of changes.filter((x) => x.stale)) out.push(`- STILL IN THE PRODUCT: ${c.short} "${c.title}" made its metric worse. Removing it is the first candidate ("- Removes: ${c.short}" in the spec).`);
   for (const c of changes.filter((x) => /reverted$/.test(x.label))) out.push(`- REVERTED [${c.category}] ${c.title}`);
   return out.join("\n");
 }
@@ -109,11 +117,14 @@ function list(root) {
   const state = (c) => c.outcome ? `measured: ${c.outcome.result}` : /reverted$/.test(c.label) ? "reverted" : c.due ? "on live, measure now" : /^merged/.test(c.label) ? "on live, not measured" : c.label === "skipped" ? "passed over" : "not merged";
   const out = changes.map((c) => `  ${c.short}  ${state(c).padEnd(22)} ${c.title}${c.metric ? `\n           should move: ${c.metric}` : ""}${c.outcome ? `\n           ${figures(c.outcome)}` : ""}`);
   out.push("", `Made ${t.made}, on the live branch ${t.merged}, reverted ${t.reverted}, measured ${t.measured}: ${t.moved} moved their metric, ${t.flat} did not, ${t.worse} made it worse, ${t.unclear} unclear.`);
+  for (const c of changes.filter((x) => x.stale)) out.push(`${c.short} made its metric worse and is still in the product. Remove it, or agents will keep building on it.`);
+  if (t.reverted) out.push(`You took ${t.reverted} back. If a script could have caught it, put one in product/checks/ and try it on that commit: node scripts/checks.mjs prove product/checks/<file> <commit>`);
   if (t.due) out.push(`${t.due} ${t.due === 1 ? "has" : "have"} been live for ${days} days or more without a look at the numbers: node scripts/outcomes.mjs record <commit> --result ...`);
   return out.join("\n");
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+// realpath: started through a symlinked path (macOS /var, /tmp) the plain comparison is false and nothing would run
+if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
   const root = resolve(HERE, ".."), [cmd, ...rest] = process.argv.slice(2);
   try {
     if (!cmd || cmd === "list") console.log(list(root));

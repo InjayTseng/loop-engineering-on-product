@@ -491,6 +491,7 @@ function renderReview() {
   const change = (c) => `<article class="change"><div><h3>${esc(c.title)}</h3>${c.claim ? `<p>${esc(c.claim)}</p>` : ""}
       <dl><dt>Should move</dt><dd>${c.metric ? esc(c.metric) : `<span class="muted">no metric stated${c.step ? `; aims at ${esc(c.step)}` : ""}</span>`}</dd>
       <dt>Checked</dt><dd>${c.check.verdict === "PASS" ? '<span class="good">Passed</span>' : c.check.verdict ? `<span class="warnt">${esc(c.check.verdict)}</span>` : '<span class="warnt">No check on record</span>'}${c.check.evidence ? `. ${esc(c.check.evidence)}` : ""}</dd>
+      ${c.notVerified ? `<dt>Not checked</dt><dd>${esc(c.notVerified)}</dd>` : ""}
       <dt>Status</dt><dd>${c.waiting ? "waiting for your review" : c.found ? `on ${esc(v.live)}` : "commit no longer found"}${c.found && !c.pushed ? '; <span class="warnt">only on this machine</span>' : ""}</dd></dl>
       <div class="links">${c.url ? `<a class="ghost" href="${esc(c.url)}" target="_blank" rel="noopener noreferrer">View the diff on GitHub ↗</a>` : copyButton(c.show)}
       ${c.prp ? `<button class="ghost" data-file="${esc(c.prp)}">Read the spec</button>` : ""}<button class="ghost" data-round="${c.round}">Round ${c.round}</button></div></div>

@@ -62,7 +62,7 @@ gate('value-critic', r.title, `VALUE: ACCEPT — impact=4 novelty=4 effort_fit=5
 await step('S', `write the spec: ${r.title}`);
 const prp = `PRPs/round-${round}-${r.slug}.md`;
 fs.mkdirSync('PRPs', { recursive: true });
-fs.writeFileSync(prp, `# ${r.title}\n\n- Funnel step: ${r.step}\n- Expected metric: ${r.metric}\n- Validator CLAIM: ${r.claim}\n`);
+fs.writeFileSync(prp, `# ${r.title}\n\n- Funnel step: ${r.step}\n- Expected metric: ${r.metric}, read in the page's own analytics (sample)\n- Validator CLAIM: ${r.claim}\n- Not verified: a real phone, and whether anyone uses it\n`);
 await step('D', r.title);
 let html = fs.readFileSync('index.html', 'utf8');
 for (const [from, to] of r.edits) { if (!html.includes(from)) throw new Error(`trial: ${from} not found`); html = html.replace(from, () => to); }

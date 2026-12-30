@@ -50,7 +50,7 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"; cd "$ROOT"
 CONFIG="${CONFIG:-loop.config.env}"
 [ -f "$CONFIG" ] || { echo "REFUSE: $CONFIG not found. Copy and fill loop.config.env first."; exit 1; }
 # Environment overrides beat the config file (documented usage: LOOP_MODEL=... scripts/run-loop.sh).
-OVERRIDABLE="ROUNDS LOOP_MODEL POSITIONING_MODEL LOOP_BRANCH DEPLOY_BRANCH WINDOW PLATEAU_REJ PLATEAU_SHIP MAX_CONSEC_REJECTED MAX_NOOP MAX_CONSEC_MAINT TRAJ_EVERY AUDIT_EVERY AUTONOMOUS_POSITIONING MAX_AUTO_POSITIONING LOOP_SPEC POSITIONING STATE ROUND_TIMEOUT JEV_MODE JEV_REJECT_P PROTECTED_PATHS GATE_VALUE_AGENT GATE_VALIDATOR_AGENT LIMIT_WAIT LIMIT_MAX_WAIT CHECK_CMDS PUSH_UNVERIFIED SHOT_FILE"
+OVERRIDABLE="ROUNDS LOOP_MODEL POSITIONING_MODEL LOOP_BRANCH DEPLOY_BRANCH WINDOW PLATEAU_REJ PLATEAU_SHIP MAX_CONSEC_REJECTED MAX_NOOP MAX_CONSEC_MAINT TRAJ_EVERY AUDIT_EVERY AUTONOMOUS_POSITIONING MAX_AUTO_POSITIONING LOOP_SPEC POSITIONING STATE ROUND_TIMEOUT JEV_MODE JEV_REJECT_P PROTECTED_PATHS GATE_VALUE_AGENT GATE_VALIDATOR_AGENT LIMIT_WAIT LIMIT_MAX_WAIT CHECK_CMDS PUSH_UNVERIFIED SHOT_FILE SPEC_CHECK"
 for v in $OVERRIDABLE; do eval "_env_$v=\${$v-__unset__}"; done
 # shellcheck disable=SC1090
 set -a; . "$CONFIG"; set +a
@@ -80,8 +80,9 @@ PUSH_UNVERIFIED="${PUSH_UNVERIFIED:-false}"
 LIMIT_WAIT="${LIMIT_WAIT:-off}"; LIMIT_MAX_WAIT="${LIMIT_MAX_WAIT:-28800}"
 # What a round may never change: its own judges, the harness, and the objective (node P owns positioning).
 # Only the loop's own files under scripts/ — the product this is copied into may keep its code there too.
-LOOP_SCRIPTS="scripts/run-loop.sh scripts/gate-log.sh scripts/loop-event.sh scripts/install-hooks.sh scripts/test-driver.sh scripts/test-safety.sh scripts/doctor.sh scripts/outcomes.mjs scripts/adapters scripts/jev scripts/dashboard scripts/eval"
-PROTECTED_PATHS="${PROTECTED_PATHS:-.claude/agents .claude/commands $LOOP_SPEC $LOOP_SCRIPTS .github $CONFIG $POSITIONING product/outcomes.jsonl}"
+LOOP_SCRIPTS="scripts/run-loop.sh scripts/gate-log.sh scripts/loop-event.sh scripts/install-hooks.sh scripts/test-driver.sh scripts/test-safety.sh scripts/doctor.sh scripts/outcomes.mjs scripts/checks.mjs scripts/adapters scripts/jev scripts/dashboard scripts/eval"
+PROTECTED_PATHS="${PROTECTED_PATHS:-.claude/agents .claude/commands $LOOP_SPEC $LOOP_SCRIPTS .github $CONFIG $POSITIONING product/outcomes.jsonl product/checks}"
+SPEC_CHECK="${SPEC_CHECK:-warn}"   # enforce | warn | off: a shipped round's spec against scripts/checks.mjs
 # The subagent names the driver cross-checks in .loop/gates.jsonl (they must match .claude/agents/*.md `name:`).
 GATE_VALUE_AGENT="${GATE_VALUE_AGENT:-value-critic}"; GATE_VALIDATOR_AGENT="${GATE_VALIDATOR_AGENT:-validator}"
 JEV_MODE="${JEV_MODE:-off}"; JEV_REJECT_P="${JEV_REJECT_P:-0.85}"; JEV_BIN="${JEV_BIN:-$ROOT/scripts/jev/jev.mjs}"
@@ -103,6 +104,7 @@ need_int ROUND_TIMEOUT "$ROUND_TIMEOUT" 1; need_int LIMIT_MAX_WAIT "$LIMIT_MAX_W
 [ -z "${GATE_EVIDENCE_CHARS:-}" ] || need_int GATE_EVIDENCE_CHARS "$GATE_EVIDENCE_CHARS" 0
 printf '%s' "$JEV_REJECT_P" | grep -Eq '^(0?\.[0-9]+|0|1|1\.0+)$' \
   || { echo "REFUSE: JEV_REJECT_P must be a probability from 0 to 1, e.g. 0.85 (got '$JEV_REJECT_P')."; exit 1; }
+case "$SPEC_CHECK" in enforce|warn|off) ;; *) echo "REFUSE: SPEC_CHECK must be enforce, warn or off (got '$SPEC_CHECK')."; exit 1 ;; esac
 [ "$CHECK_CONFIG" = 1 ] && exit 0   # scripts/doctor.sh: the numbers are valid, and nothing was written
 LOGDIR="$ROOT/.loop"; mkdir -p "$LOGDIR"
 RUN_ID="$(date '+%Y%m%dT%H%M%S')-$$"; export LOOP_RUN_ID="$RUN_ID"   # unique even for two runs in one second; Jev rows carry it
@@ -651,6 +653,21 @@ EOF
     end_round LIMIT "a usage limit cut the re-validation short"; stop_for_limit "$i"; break
   fi
 
+  # --- what was learned, as checks: the human's own product checks, then the round's spec (docs/14-outcomes.md) ---
+  check_why=""
+  if [ "$V" = SHIPPED ] || [ "$V" = UNVERIFIED ]; then
+    # Passed = it says so. An exit code of 0 from a script that never ran must not let a round through.
+    clog="$LOGDIR/checks-$(pad "$i").log"; : > "$clog"
+    checks() { LOOP_NO_PUSH=1 node "$ROOT/scripts/checks.mjs" "$@" >"$clog" 2>&1 </dev/null && grep -q '^CHECK: ok' "$clog"; }
+    if [ -d product/checks ] && ! checks product; then
+      check_why="a product check failed: $(grep '^CHECK: FAIL' "$clog" | cut -c13-200)"
+    elif [ "$SPEC_CHECK" != off ] && ! checks round "$head_before" "${cat:-}"; then
+      if [ "$SPEC_CHECK" = enforce ]; then check_why="the spec check failed: $(grep -m1 '^- ' "$clog" | cut -c3-200)"
+      else say "     note: the spec check found something ($clog); SPEC_CHECK=enforce would stop this round"; fi
+    fi
+    [ -z "$check_why" ] || { say "     $check_why — counting as NOOP (all of it: $clog)"; V="NOOP"; }
+  fi
+
   # --- D1: push only what passed every check above; anything else leaves the loop branch ---------
   push_why=""; kept=()
   if { [ "$V" = SHIPPED ] || [ "$V" = UNVERIFIED ]; } \
@@ -680,7 +697,7 @@ EOF
   # Why a round ended without a result: a timeout reads differently depending on how far the round got.
   # Labels only — the round still counts as a NOOP toward MAX_NOOP. A failed push is its own outcome
   # (PUSH_FAILED), counted the same way: a push that keeps failing is structural.
-  noop_why="$push_why"; [ "$V" = UNVERIFIED ] && noop_why="$noop_note"
+  noop_why="${push_why:-$check_why}"; [ "$V" = UNVERIFIED ] && noop_why="$noop_note"
   if [ "$V" != "SHIPPED" ] && [ "$V" != UNVERIFIED ] && [ "$V" != "REJECTED" ] && grep -q '^TIMEOUT after' "$log" 2>/dev/null; then
     if [ "$g_val" -gt 0 ] && [ "$g_pass" -ne 1 ]; then
       noop_why="timeout mid-fix: the $GATE_VALIDATOR_AGENT had failed the slice and ROUND_TIMEOUT=${ROUND_TIMEOUT}s cut the fix loop off"

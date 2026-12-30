@@ -40,14 +40,48 @@ The tool does not read your analytics. It asks you for the figures, because conn
 - **`/position`** shows you the outcomes, and what is still unmeasured, before it asks for a direction.
 - **The state audit** copies the totals into `product/state.md`.
 
-These are instructions to agents, not checks the driver enforces. The value gate's prompt is unchanged on purpose: a change to a gate has to be measured on the seeded bench first ([11-eval](11-eval.md)), and that has not been done for this.
+Those four are advice, and an agent can skip advice. What matters most is therefore a check (next section). The value gate's prompt is unchanged on purpose: a change to a gate has to be measured on the seeded bench first ([11-eval](11-eval.md)), and that has not been done for this.
 
 No round can write an outcome: `record` refuses for agents the driver started, and `product/outcomes.jsonl` is a protected path, so a round that edits it is stopped.
+
+## A lesson becomes a check
+
+The order of trust here follows Lauren Tan (poteto, author of [pstack](https://github.com/cursor/plugins/tree/main/pstack)): fix the code so the mistake cannot be made; else catch it with a script; else verify the running product; written rules come after that, and a person's review last, because it scales worst. When you correct an agent twice, the second correction should be a script.
+
+**What was measured has to be faced.** `scripts/checks.mjs spec` reads each spec before anything is built, and the driver reads it again before it pushes:
+
+| The spec must have | Why |
+|---|---|
+| `Validator CLAIM` | something observable to test |
+| `Expected metric: <number>, up\|down, read in <where>`, or `none` | a bet somebody can look up later |
+| `Differs from: <commit> — <why>` when a change in the same category was measured flat or worse | the loop may try again, but not by accident |
+| `Not verified: <what no check covered>` | you see the gap in the morning review instead of finding it later |
+
+A failure says what to write, because the agent that made the mistake is the one reading it. The check sees that a reason is given, not that it is a good one: that is still for the value gate and for you. `SPEC_CHECK` is `enforce` in a new install. A config without the setting gets `warn`, so updating does not stop a running loop.
+
+**Your corrections go in `product/checks/`.** Any executable file there runs in every round, during the build step and again in the driver before the push. Exit 0 is fine; anything else stops the round, and what it prints should say what to do instead:
+
+```bash
+#!/bin/sh
+grep -qi 'people are focusing now' index.html || exit 0
+echo "The page shows a live count. We have no such number: remove it, or say something true about this session."; exit 1
+```
+
+A check nobody has seen fail proves nothing, so try it on the commit you corrected:
+
+```bash
+node scripts/checks.mjs prove product/checks/no-invented-counts.sh 1a2b3c4     # must fail there and pass today
+```
+
+Rounds cannot edit the folder. Commit your check on the loop branch, then `scripts/run-loop.sh --accept-local`.
+
+**A change that made things worse should leave the product.** Agents copy what is already there. Until a later change says `Removes: <commit>`, or you revert it, it is listed as still in the product, and research is told to consider removing it first.
 
 ## Limits
 
 - **A number that moved is evidence, not proof.** Several changes usually go live together, and other things change in the same weeks. To know that one change caused it you need an experiment, such as an A/B test.
 - **Small products have noisy numbers.** With few visits, `unclear` is the honest result.
+- **Grouping is by category, and coarse.** One failed idea asks every later spec in that category for a sentence, related or not.
 - **Not yet tried on a real product.** The mechanism is tested; whether feeding outcomes back leads to better ideas is unknown.
 
 Next: back to [00-pipeline](00-pipeline.md)

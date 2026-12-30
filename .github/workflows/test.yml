@@ -26,6 +26,8 @@ jobs:
         run: bash scripts/test-kit.sh
       - name: doctor and the no-cost trial
         run: bash scripts/test-doctor.sh
+      - name: learned checks (specs, product checks)
+        run: bash scripts/test-checks.sh
       - name: eval (labels, baseline)
         run: node scripts/eval/test/eval.test.mjs
       - name: dashboard
@@ -65,3 +67,5 @@ jobs:
         run: /bin/bash scripts/test-kit.sh
       - name: doctor and the no-cost trial under bash 3.2
         run: /bin/bash scripts/test-doctor.sh
+      - name: learned checks under bash 3.2
+        run: /bin/bash scripts/test-checks.sh

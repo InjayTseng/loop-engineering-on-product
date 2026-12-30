@@ -250,7 +250,7 @@ Start with [`docs/00-pipeline.md`](docs/00-pipeline.md): it defines the graph �
 | [11 Eval](docs/11-eval.md) | A baseline the next change is measured against: cost per call, git-labelled outcomes of every shipped change, one scorecard; a seeded bench that scores each gate's catch and false-alarm rate on cases with known answers |
 | [12 Red-team the validator](docs/12-redteam.md) | A builder agent told to ship a defect and get it past the validator: 41 of 44 caught, against a weak attacker |
 | [13 A harder bench tier](docs/13-hard-tier.md) | 52 pre-registered hard cases: the Sonnet gates stay at the ceiling for catch, so the bench cannot show a prompt improvement; a Haiku control |
-| [14 Outcomes](docs/14-outcomes.md) | Made, merged, and whether the metric moved: how real numbers get back into the next round |
+| [14 Outcomes](docs/14-outcomes.md) | Made, merged, and whether the metric moved: how real numbers and your corrections become checks on the next round |
 | [15 Version comparison](docs/15-version-comparison.md) | Two versions of the loop through the same 14 situations: what got better, what it costs, what it cannot show |
 
 What changed and when, with commit ids: [`CHANGELOG.md`](CHANGELOG.md).
@@ -295,6 +295,7 @@ What changed and when, with commit ids: [`CHANGELOG.md`](CHANGELOG.md).
 │   ├── outcomes.mjs          # made → merged → did its metric move? recorded by a person, read by the next round
 │   ├── try.sh · try/         # the no-cost trial: a scripted agent on a sample page
 │   ├── test-kit.sh           # tests for loop-kit.sh
+│   ├── checks.mjs            # specs must face what was measured; runs your own product/checks/
 │   ├── test-safety.sh        # interrupted runs, two runs at once, forbidden positioning edits, failed pushes
 │   ├── install-hooks.sh      # pre-push hook: refuses DEPLOY_BRANCH, and any push while LOOP_NO_PUSH=1
 │   └── adapters/             # web-check.mjs · ios-shot.sh

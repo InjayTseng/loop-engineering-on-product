@@ -2,7 +2,7 @@
 # doctor.sh — is this repo ready to run the loop? Lists what is missing and how to fix it.
 #
 #   scripts/doctor.sh            check everything; calls no model and changes no files
-#   scripts/doctor.sh --build    also run BUILD_CMD once (your own command: it may write files)
+#   scripts/doctor.sh --build    also run BUILD_CMD and product/checks once (your own commands: they may write files)
 #   scripts/doctor.sh --offline  skip the checks that contact the git remote
 #
 # Exit code: 0 = ready, 1 = something needs you, 2 = wrong usage.
@@ -141,6 +141,10 @@ if [ -n "$cmd" ]; then
     else fix "BUILD_CMD failed: $(echo "$out" | grep -v '^[[:space:]]*$' | tail -3 | tr '\n' ' ' | cut -c1-200)" "make this pass by hand: $cmd"; fi
   else ok "BUILD_CMD has what it needs (not run; --build runs it)"; fi
 else echo "  --    no BUILD_CMD to check"; fi
+if [ -d product/checks ] && [ "$BUILD" = 1 ]; then
+  if out=$(node scripts/checks.mjs product 2>&1); then ok "$(echo "$out" | tail -1 | sed 's/^CHECK: ok //') pass"
+  else fix "a product check fails on today's product, so no round could ship: $(echo "$out" | tail -1 | sed 's/^CHECK: FAIL //')" "fix the product or the check: node scripts/checks.mjs product"; fi
+fi
 
 # --- positioning -----------------------------------------------------------------------------------
 echo "Positioning"

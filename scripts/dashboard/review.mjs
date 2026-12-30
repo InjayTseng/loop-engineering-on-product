@@ -22,8 +22,10 @@ export function prpFacts(text) {
     const m = text.match(re); const v = m ? m[1].replace(/[*`]/g, "").trim() : "";
     return /^[[<].*[\]>]$/.test(v) ? "" : v.slice(0, 400);
   };
+  const named = (k) => field(new RegExp(`^\\s*(?:[-*]\\s*)?(?:\\*\\*)?${k}(?:\\*\\*)?\\s*:(?:\\*\\*)?\\s*(.+)$`, "im"));
   return { claim: field(/^\s*(?:[-*]\s*)?(?:\*\*)?(?:Validator )?CLAIM(?:\*\*)?\s*:(?:\*\*)?\s*(.+)$/im),
-    metric: field(/^\s*(?:[-*]\s*)?(?:\*\*)?Expected metric(?:\*\*)?\s*:(?:\*\*)?\s*(.+)$/im) };
+    metric: named("Expected metric"), notVerified: named("Not verified"), differs: named("Differs from"), removes: named("Removes"),
+    category: (text.match(/\bcategory\s*:[\s*`]*([\w-]+)/i) || [])[1] || "" };
 }
 
 const facts = new Map();   // commits never change
@@ -100,7 +102,7 @@ export function buildReview(root, { run, runId, events, rounds, cfg, ideas }) {
     changes.push({
       round: r.n, commit: r.commit, verdict: r.verdict, category: r.category || "", step: r.step || "",
       title: (r.subject || "").replace(/^loop\([^)]*\):\s*/, "").replace(/\s+—\s+moves .*$/, "") || r.commit,
-      claim: f.claim, metric: f.metric, prp: f.prp || "", files: f.files.slice(0, 8), fileCount: f.files.length,
+      claim: f.claim, metric: f.metric, notVerified: f.notVerified, prp: f.prp || "", files: f.files.slice(0, 8), fileCount: f.files.length,
       check: { verdict: g?.verdict?.token || "", evidence: ((report.match(/^\s*EVIDENCE:\s*(.+)$/m) || [])[1] || "").slice(0, 300) },
       before: after ? before : "", after,
       found: Boolean(f.full), waiting: waiting.has(f.full), pushed,

@@ -19,7 +19,10 @@ Template optimized for AI agents to implement features with sufficient context a
 - Size: S | M | L (sets depth — see /generate-prp)
 - Positioning: `product/positioning.md` v<n> — funnel stage: <stage>, category: <category>
 - Research brief: `research/briefs/<file>.md` (funnel stage, hypothesis, value-critic verdict)
-- Expected metric: [the number this change should move, in which direction, and where a human can read it; or "none"]
+- Expected metric: [<number>, up|down, read in <where a human can see it>; or "none"]
+- Differs from: [only if an earlier change in this category was measured flat or worse: <commit>, <commit> — why this one should do better]
+- Removes: [only if this change takes an earlier one out: <commit>]
+- Not verified: [filled in before the commit: what no check covered, or "none, because <reason>"]
 - Validator CLAIM: [one observable sentence the `validator` subagent will test after implementation]
 
 ## Goal

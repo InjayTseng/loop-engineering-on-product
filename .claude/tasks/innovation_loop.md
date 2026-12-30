@@ -111,7 +111,7 @@ rejects this round, including retries, plus every Jev fast-reject → `rejects=N
 ## Step 4 — PRD (node S; every round)  →  artifact: PRP
 `/generate-prp research/briefs/<brief>.md` → `PRPs/<date>-<feature>.md`, depth by size. It must
 contain a one-sentence observable `Validator CLAIM`, one `Expected metric` line, and executable validation
-commands.
+commands. Run `node scripts/checks.mjs spec PRPs/<file>.md`; `CHECK: FAIL` lists what to write.
 - `PRP_SCORE ≥ 7` → Step 5.
 - `< 7` → back to Step 1 once for more context; still `< 7` → `LOOP_RESULT: REJECTED | rejects=<N>`.
 
@@ -119,7 +119,8 @@ commands.
 `/execute-prp PRPs/<file>.md`. Mirror existing patterns. Touch only what the PRP lists.
 
 ## Step 6 — Correctness gate (node B; mandatory)
-Run `BUILD_CMD`. `BUILD: ok` → Step 7. `BUILD: fail` → Step 6b.
+Run `BUILD_CMD`, then `node scripts/checks.mjs product` (checks a person wrote after correcting earlier rounds; do not edit
+them). `BUILD: ok` and `CHECK: ok` → Step 7. `CHECK: FAIL` is treated like `BUILD: fail`. `BUILD: fail` → Step 6b.
 
 ## Step 6b — Fix loop (red)
 Read the error, fix, re-run Step 6. More than 3 failures → revert the touched files
@@ -153,6 +154,8 @@ Jev can only cost one extra attempt. It never ends the loop any other way, never
 Step 7, and a Step 7 re-run still spawns a fresh validator.
 
 ## Step 8 — Deploy (node Y)
+Fill in the PRP's `Not verified` line: what neither the checks nor the validator covered (a device, a real account, a
+25-minute wait). Be plain; the person reads it in the morning. Then `node scripts/checks.mjs spec PRPs/<file>.md --final`.
 Mark `[COMPLETED]` in ledger and backlog, then commit. Do not push.
 ```bash
 git add <specific files> PRPs/<file>.md research/briefs/<brief>.md \
@@ -160,7 +163,7 @@ git add <specific files> PRPs/<file>.md research/briefs/<brief>.md \
 git commit -m "loop(<category>): <one line> — moves <funnel stage>"
 ```
 The driver pushes `origin <LOOP_BRANCH>` only if the round counts. A round it does not count
-(no gate records, no value-critic ACCEPT, no validator PASS, a protected path changed, a failed
+(no gate records, no value-critic ACCEPT, no validator PASS, a failed product or spec check, a protected path changed, a failed
 re-validation) has its commits moved to a local `refs/loop-rejected/…` ref that is never pushed.
 Run interactively (`/loop-once`, no driver), stop after the commit: the human pushes. Emit the last line:
 `LOOP_RESULT: SHIPPED | category=<category> | step=<funnel stage> | rejects=<N>`

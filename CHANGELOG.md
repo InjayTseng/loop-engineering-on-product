@@ -15,6 +15,10 @@ Newest first. Commit ids link a change to its tests and its reasoning. **v3.1** 
 - Research, the strategist, `/position` and the state audit read those outcomes. The value gate's prompt is unchanged: that needs a bench run first.
 - A round cannot record an outcome; the file is a protected path.
 - The dashboard has an Outcomes tab, and the morning review says when earlier changes are due for a look.
+- `scripts/checks.mjs` turns lessons into checks. A spec must state its claim, metric and what was not verified, and must name earlier changes in its category that were measured flat or worse. The driver runs it before it pushes (`SPEC_CHECK`: `enforce` in new installs, `warn` when unset).
+- `product/checks/`: a person's corrections as scripts that every round must pass; `checks.mjs prove` shows that one stops the commit it was written for. Rounds cannot edit them.
+- A change measured as worse is listed as still in the product until something removes it.
+- Fixed: a metric written as `none (nothing measures it)` was listed as due for measuring. A real-model run showed it.
 - Not yet tried on a real product.
 
 ### v3.5 (branch `v3.5`): morning review
