@@ -74,7 +74,7 @@ check "the lock has the new version" 'head -1 "$A/.loop-kit.lock" | grep -q "^fr
 echo "### 5 where it refuses, it says why and writes nothing"
 APP="node $SRC/bin/app-factory.mjs"
 mkdir -p "$T/plain"; out=$(cd "$T/plain" && $APP init 2>&1); rc=$?
-check "not a git repo" '[ $rc = 2 ] && echo "$out" | grep -q "git init" && [ -z "$(ls -A "$T/plain")" ]'
+check "not a git repo; the hint does not lead to committing a .env" '[ $rc = 2 ] && echo "$out" | grep -q "git init" && echo "$out" | grep -q "\.env" && ! echo "$out" | grep -q "git add -A" && [ -z "$(ls -A "$T/plain")" ]'
 H="$T/home"; newrepo "$H"; mkdir -p "$H/project"; out=$(cd "$H/project" && HOME="$H" $APP init 2>&1); rc=$?
 check "the only repo around is the home folder" '[ $rc = 2 ] && [ ! -e "$H/loop.config.env" ] && echo "$out" | grep -q "home folder"'
 E1="$T/fresh"; newrepo "$E1"; out=$(cd "$E1" && $APP update 2>&1); rc=$?
@@ -98,12 +98,58 @@ N="$T/outer"; newrepo "$N"; tar -xzf "$TGZ1" -C "$N"; I="$T/inner"; newrepo "$I"
 ( cd "$I" && node "$N/package/bin/app-factory.mjs" init >/dev/null 2>&1 )
 check "version is the package's" '[ "$(head -1 "$I/.loop-kit.lock")" = "framework $VER" ]'
 
-echo "### 8 straight from a git repo, as in npx github:owner/repo"
+echo "### 8 a file that cannot be written is a failure: said, with the reason, and never recorded as installed"
+inlock() { grep -q "  $2\$" "$1/.loop-kit.lock" 2>/dev/null; }
+lockhash() { awk -v p="$2" '$2 == p { print $1 }' "$1/.loop-kit.lock"; }
+K="$T/k1"; newrepo "$K"; echo hi > "$K/scripts"
+out=$(cd "$K" && $APP init 2>&1); rc=$?
+check "scripts is a file: exit 1, the reason, no Installed, no /factory" '[ $rc = 1 ] && echo "$out" | grep -qi "X scripts/.*could not be written: .*\(not a directory\|exists\)" && ! echo "$out" | grep -qE "^Installed|^  /factory$"'
+check "… none of those files is in the lock, which does not claim this version" '! grep -q "  scripts/" "$K/.loop-kit.lock" && inlock "$K" .claude/agents/validator.md && ! head -1 "$K/.loop-kit.lock" | grep -qF "$VER"'
+check "… and the message stays short" '[ "$(echo "$out" | wc -l)" -lt 14 ]'
+rm "$K/scripts"; out=$(cd "$K" && $APP init 2>&1); rc=$?
+check "… with the cause gone, init finishes" '[ $rc = 0 ] && inlock "$K" scripts/run-loop.sh && [ -x "$K/scripts/run-loop.sh" ] && ! head -1 "$K/.loop-kit.lock" | grep -q incomplete'
+if [ "$(id -u)" = 0 ]; then echo "  skip read-only cases: root can write anywhere"; else
+  K="$T/k2"; newrepo "$K"; mkdir "$K/.claude"; chmod 555 "$K/.claude"
+  out=$(cd "$K" && $APP init 2>&1); rc=$?; chmod 755 "$K/.claude"
+  check "a read-only folder: exit 1, nothing of it in the lock" '[ $rc = 1 ] && echo "$out" | grep -qi "X \.claude/.*denied" && ! grep -q "  \.claude/" "$K/.loop-kit.lock"'
+
+  # update with one read-only file, from the newer package
+  mkdir -p "$T/x1" "$T/x2"; tar -xzf "$TGZ1" -C "$T/x1"; tar -xzf "$TGZ2" -C "$T/x2"
+  old() { node "$T/x1/package/bin/app-factory.mjs" "$@"; }; new() { node "$T/x2/package/bin/app-factory.mjs" "$@"; }
+  K="$T/k3"; newrepo "$K"; ( cd "$K" && old init >/dev/null 2>&1 ); was=$(lockhash "$K" scripts/run-loop.sh); chmod 444 "$K/scripts/run-loop.sh"
+  out=$(cd "$K" && new update 2>&1); rc=$?
+  check "update over a read-only file: exit 1, named" '[ $rc = 1 ] && echo "$out" | grep -q "X scripts/run-loop.sh could not be written" && ! echo "$out" | grep -q "^Updated"'
+  check "… the lock keeps the old version for it, and overall" '[ -n "$was" ] && [ "$(lockhash "$K" scripts/run-loop.sh)" = "$was" ] && [ "$(head -1 "$K/.loop-kit.lock")" = "framework $VER" ]'
+  chmod 755 "$K/scripts/run-loop.sh"; out=$(cd "$K" && new update 2>&1); rc=$?
+  check "… writable again: updated, not mistaken for your change" '[ $rc = 0 ] && [ ! -e "$K/scripts/run-loop.sh.kit-new" ] && tail -1 "$K/scripts/run-loop.sh" | grep -q "# v2 change" && [ "$(head -1 "$K/.loop-kit.lock")" = "framework 99.0.0" ]'
+
+  K="$T/k4"; newrepo "$K"; ( cd "$K" && old init >/dev/null 2>&1 ); echo "# mine" >> "$K/.claude/agents/validator.md"; cp "$K/.claude/agents/validator.md" "$T/mine"; chmod 555 "$K/.claude/agents"
+  out=$(cd "$K" && new update --force 2>&1); rc=$?; chmod 755 "$K/.claude/agents"
+  check "--force with a backup that cannot be made: yours is not replaced" '[ $rc = 1 ] && cmp -s "$K/.claude/agents/validator.md" "$T/mine" && echo "$out" | grep -q "X .*validator.md.kit-bak"'
+
+  K="$T/k5"; newrepo "$K"; ( cd "$K" && old init >/dev/null 2>&1; g add -A; g commit -qm kit ); chmod 444 "$K/.loop-kit.lock"
+  out=$(cd "$K" && new update 2>&1); rc=$?
+  check "a lock that cannot be written: exit 1 before anything changes" '[ $rc = 1 ] && echo "$out" | grep -q "loop-kit.lock cannot be written" && [ -z "$(git -C "$K" status --porcelain)" ]'
+
+  K="$T/k6"; newrepo "$K"; mkdir "$T/ro"; chmod 555 "$T/ro"
+  out=$(cd "$K" && TMPDIR="$T/ro" $APP init 2>&1); rc=$?
+  check "no temporary folder to build the lock in: exit 1 before anything changes" '[ $rc = 1 ] && echo "$out" | grep -q "temporary folder" && [ -z "$(git -C "$K" status --porcelain)" ]'
+fi
+
+echo "### 9 what it changes besides adding files is said"
+K="$T/own"; newrepo "$K"; printf '#!/bin/sh\nexit 0\n' > "$K/.git/hooks/pre-push"; chmod +x "$K/.git/hooks/pre-push"
+out=$(cd "$K" && $APP init 2>&1); rc=$?
+check "a pre-push hook of yours that was moved, and the .gitignore lines" '[ $rc = 0 ] && echo "$out" | grep -q "kept your pre-push hook as .*pre-push.before-loop" && echo "$out" | grep -q "+ .gitignore: .loop/"'
+
+echo "### 10 straight from a git repo, as in npx github:owner/repo"
 ( cd "$FW" && git checkout -q -- . )
 J="$T/fromgit"; newrepo "$J"
-out=$(cd "$J" && npx --yes "git+file://$FW#main" init 2>&1); rc=$?
+out=$(cd "$J" && npx --yes --allow-git=root "git+file://$FW#main" init 2>&1); rc=$?
 check "same files as from the checkout" '[ $rc = 0 ] && same <(tree "$J") "$T/b"'
 [ $rc = 0 ] || echo "$out"
+
+# npm 12 fetches nothing from git without the flag, so a documented command must carry it
+check "every documented npx github: command has --allow-git=root" '[ "$(cat "$SRC/README.md" "$SRC"/docs/*.md | grep -c "npx --allow-git=root github:")" -ge 4 ] && ! grep -nE "npx (--yes )?github:" "$SRC/README.md" "$SRC"/docs/*.md'
 
 [ $FAIL = 0 ] && echo "test-npx: all pass" || echo "test-npx: FAILURES"
 exit $FAIL

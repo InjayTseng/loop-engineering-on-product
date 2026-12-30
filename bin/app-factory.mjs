@@ -46,7 +46,7 @@ for (const tool of ["git", "bash"]) if (!onPath(tool)) stop(`needs ${tool}, whic
 const asked = resolve(dir);
 if (!existsSync(asked)) stop(`no such folder: ${asked}`);
 const top = run("git", ["-C", asked, "rev-parse", "--show-toplevel"]);
-if (top.status !== 0) stop(`${asked} is not a git repo. The loop works through commits, so it needs one:\n  git init && git add -A && git commit -m "first commit"`);
+if (top.status !== 0) stop(`${asked} is not a git repo. The loop works through commits, so it needs one:\n  1. git init\n  2. list what must stay private or out of git, such as .env, in .gitignore\n  3. git status, then commit the rest`);
 const repo = top.stdout.replace(/\n$/, "");
 // A home folder kept in git would otherwise swallow every folder below it that is not a repo itself.
 if (repo === realpathSync(homedir())) stop(`the git repo around ${asked} is your home folder. Run "git init" in the product's own folder first.`);
@@ -60,20 +60,25 @@ const out = `${kit.stdout || ""}${kit.stderr || ""}`;
 const summary = out.match(/^loop-kit \w+ → .* @ framework (.+?): (.+)$/m);
 // 0 = done, 3 = done but something needs the person. Anything else, or no summary line, is a failure: show it all.
 if (![0, 3].includes(kit.status) || !summary) {
-  console.error(out);
+  // the kit marks what it could not write with an X; a long list usually has one cause, so the first few will do
+  const lines = out.split("\n"), lost = lines.filter((l) => /^ {2}X /.test(l));
+  if (lost.length && !flags.includes("--verbose")) {
+    console.error([...lost.slice(0, 8), ...(lost.length > 8 ? [`  … and ${lost.length - 8} more (--verbose shows all)`] : []), ...lines.filter((l) => /^FAILED/.test(l))].join("\n"));
+  } else console.error(out);
   stop(`${cmd} did not finish${kit.error ? ` (${kit.error.message})` : ""}; the output is above`, 1);
 }
 // a hook that could not be installed explains itself over several lines, so show those in full too
 if (flags.includes("--verbose") || /pre-push hook was not installed/.test(out)) process.stdout.write(out);
 else {
   const lines = out.split("\n");
-  // what needs a person: files of theirs in the way or replaced, and config keys that are new
-  const notable = lines.filter((l) => /^ {2}[?!] /.test(l) || /^NOT READY/.test(l));
+  // what a person should know: files of theirs in the way, replaced, moved (a hook) or added to, and new config keys
+  const notable = lines.filter((l) => /^ {2}([?!]|kept|\+ \.gitignore:) /.test(l) || /^NOT READY/.test(l));
   const keys = lines.findIndex((l) => /config keys to consider/.test(l));
   if (keys >= 0) { notable.push(lines[keys]); for (let i = keys + 1; /^ {4}\S/.test(lines[i] || ""); i++) notable.push(lines[i]); }
   console.log(`${{ init: "Installed in", update: "Updated", status: "Checked (nothing changed)" }[cmd]} ${repo}`);
   console.log(`  framework ${summary[1]}: ${summary[2]}`);
   if (notable.length) console.log(notable.join("\n"));
+  if (kit.stderr) console.error(kit.stderr.trimEnd());
 }
 
 if (cmd === "init") {
