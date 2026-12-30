@@ -42,7 +42,7 @@ The tool does not read your analytics. It asks you for the figures, because conn
 
 Those four are advice, and an agent can skip advice. What matters most is therefore a check (next section). The value gate's prompt is unchanged on purpose: a change to a gate has to be measured on the seeded bench first ([11-eval](11-eval.md)), and that has not been done for this.
 
-No round can write an outcome: `record` refuses for agents the driver started, and `product/outcomes.jsonl` is a protected path, so a round that edits it is stopped.
+A round is not allowed to write an outcome: `record` refuses for agents the driver started, and `product/outcomes.jsonl` is a protected path, so a round that edits it is stopped.
 
 ## A lesson becomes a check
 
@@ -73,7 +73,7 @@ A check nobody has seen fail proves nothing, so try it on the commit you correct
 node scripts/checks.mjs prove product/checks/no-invented-counts.sh 1a2b3c4     # must fail there and pass today
 ```
 
-Rounds cannot edit the folder. Commit your check on the loop branch, then `scripts/run-loop.sh --accept-local`.
+If an agent edits the folder, the run stops and waits for you ([what that comparison can miss](05-loop.md#run-it)). Commit your check on the loop branch, then `scripts/run-loop.sh --accept-local`.
 
 **A change that made things worse should leave the product.** Agents copy what is already there. Until a later change says `Removes: <commit>`, or you revert it, it is listed as still in the product, and research is told to consider removing it first.
 
