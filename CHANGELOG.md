@@ -9,6 +9,7 @@ Newest first. Commit ids link a change to its tests and its reasoning. **v3.1** 
 - `npx github:InjayTseng/loop-engineering-on-product init`, `update` and `status`, run inside your product. It is a thin entry (`bin/app-factory.mjs`) over `scripts/loop-kit.sh`, which still works from a checkout and still holds the rules.
 - It refuses outside a git repo, and when the only repo around is your home folder. It has no dependencies and no install scripts.
 - `scripts/test-npx.sh` packs it, installs it with npx, and compares every file with an install from the checkout.
+- The README is now one page: a simple diagram first, the full loop last. The design, evidence and limits moved to [docs/17](docs/17-background.md).
 - Fixed: without its own `.git`, `loop-kit.sh` could record the commit of an unrelated repo around it as the framework version.
 
 ### One command: `/factory` ([docs/16](docs/16-factory.md))
