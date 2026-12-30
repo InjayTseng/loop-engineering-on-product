@@ -2,6 +2,8 @@
 
 [![Tests](https://github.com/InjayTseng/loop-engineering-on-product/actions/workflows/test.yml/badge.svg)](https://github.com/InjayTseng/loop-engineering-on-product/actions/workflows/test.yml) [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
+Also known as **App Factory**.
+
 **An autonomous product loop for Claude Code that keeps improving a real product overnight — and knows when to stop and ask.**
 
 Each round, a fresh agent looks at the product as it is today, researches one idea, has it judged for value *before* writing any code, writes a PRD, builds it, has it validated against that PRD by a *different* agent, and pushes it to an isolated branch. A deterministic shell driver runs the rounds, reads one result line per step, and decides when the loop has run out of good ideas. Nothing reaches your live branch unless a human merges it.
