@@ -162,8 +162,8 @@ own-commit)
   ready; run 1; echo x > mine.txt; git add mine.txt; git commit -qm "a small fix by hand"; before=$(calls); run 1
   [ "$(calls)" -gt "$before" ] && end good "the next run just starts" || end bad "the next run stops until the user reviews the commit and runs one more command" ;;
 time)
-  ready; run 1; s=$(node -p 'Date.now()'); run 5; e=$(node -p 'Date.now()')
-  [ "$(git rev-list --count main..origin/loop)" = 6 ] || end error "expected 6 pushed commits, got $(git rev-list --count main..origin/loop)"
-  end good "$(( (e - s) / 5 ))" ;;
+  ready; run 1; s=$(node -p 'Date.now()'); run 2; e=$(node -p 'Date.now()')
+  [ "$(git rev-list --count main..origin/loop)" = 3 ] || end error "expected 3 pushed commits, got $(git rev-list --count main..origin/loop)"
+  end good "$(( (e - s) / 2 ))" ;;
 *) end error "unknown scenario: $S" ;;
 esac

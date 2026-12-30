@@ -42,7 +42,7 @@ one "loop branch = live branch" 'FIX .*are both'                    'echo "LOOP_
 one "no hook"                   'FIX .*no pre-push hook'            'mv .git/hooks/pre-push "$T/hook"' 'mv "$T/hook" .git/hooks/pre-push'
 one "a hook for another branch" 'FIX .*does not refuse .live.'      'echo "DEPLOY_BRANCH=live" >> loop.config.env' "$good"
 one "origin unreachable"        'FIX .*origin does not answer'      'git remote set-url origin "$T/gone.git"' 'git remote set-url origin "$T/origin.git"'
-one "BUILD_CMD not filled in: one action, not two" '^1 action needed' 'echo "BUILD_CMD=\"<your build command>\"" >> loop.config.env' "$good"
+echo 'BUILD_CMD="<your build command>"' >> loop.config.env; doc; check "BUILD_CMD not filled in: listed once" '[ $rc = 1 ] && [ "$(grep -c "FIX .*BUILD_CMD" "$T/out")" = 1 ]'; eval "$good"
 one "a bad number"              'FIX .*REFUSE: WINDOW'              'echo "WINDOW=0" >> loop.config.env' "$good"
 one "broken config syntax"      'FIX .*not valid shell'             'echo "X=\"" >> loop.config.env' "$good"
 one "a renamed judge"           'FIX .*missing from .claude/: judge' 'echo "GATE_VALIDATOR_AGENT=judge" >> loop.config.env' "$good"

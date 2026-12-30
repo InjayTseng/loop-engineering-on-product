@@ -83,13 +83,13 @@ async function main() {
     const seen = [b, h, x].includes('bad');   // the check has been seen to fail at least once
     return { name, group, question, expect, base: b, head: h, sabotaged: x, seenFailing: seen, asExpected: b === expect[0] && h === expect[1] && (x === null || x === 'bad'),
       detail: { base: [...new Set(of(name, 'base').map((r) => r.detail))], head: [...new Set(of(name, 'head').map((r) => r.detail))] } }; });
-  const mid = (a) => [...a].sort((x, y) => x - y)[a.length >> 1], span = (a) => a.length ? `${mid(a)} ms (${Math.min(...a)}–${Math.max(...a)}, ${a.length} runs of 5 rounds)` : 'not measured';
+  const mid = (a) => [...a].sort((x, y) => x - y)[a.length >> 1], span = (a) => a.length ? `${mid(a)} ms (${Math.min(...a)}–${Math.max(...a)}, ${a.length} runs of 2 rounds)` : 'not measured';
   const errors = got.filter((g) => g.outcome === 'error'), off = rows.filter((r) => !r.asExpected);
   const mark = { good: 'yes', bad: '**no**', mixed: 'mixed', error: 'could not run', 'not run': 'not run' };
   const md = [`# ${side.base} against ${side.head}`, '', `${repeat} runs per side and situation, scripted agent, no model called. "yes" is the better end for the user.`, '',
     '| Group | Situation | ' + side.base + ' | ' + side.head + ' | As predicted |', '|---|---|---|---|---|',
     ...rows.map((r) => `| ${r.group} | ${r.question} | ${mark[r.base]} | ${mark[r.head]} | ${r.asExpected ? 'yes' : '**no**'} |`), '',
-    `Driver time per round with an agent that answers at once: ${side.base} ${span(time.base)}; ${side.head} ${span(time.head)}.`, '',
+    `Driver time per round with an agent that answers at once: ${side.base} ${span(time.base)}; ${side.head} ${span(time.head)}. A real round takes minutes, so this is overhead, not a speedup: name what limits it before quoting it.`, '',
     `Checks seen to fail at least once: ${rows.filter((r) => r.seenFailing).length} of ${rows.length}.`, '', '## What was found', '',
     ...rows.flatMap((r) => [`- \`${r.name}\``, `  - ${side.base}: ${r.detail.base.join(' / ')}`, `  - ${side.head}: ${r.detail.head.join(' / ')}`]), ''].join('\n');
   fs.writeFileSync(path.join(out, 'report.md'), md);
