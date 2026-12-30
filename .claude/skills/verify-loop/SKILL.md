@@ -17,6 +17,12 @@ node scripts/verify/compare.mjs --base v3.1 --head HEAD           # any two comm
 node scripts/verify/compare.mjs --only interrupted,two-runs       # some situations, no timing
 ```
 
+With a real model, one round per version and pair (about US$1.10 a pair with Sonnet; ask the person who pays first):
+
+```bash
+scripts/verify/real.sh origin/main HEAD 3 20 "$(mktemp -d)"      # 3 pairs, at most US$20; keep the folder outside this repo
+```
+
 There is no server to keep alive. Every run installs its own version into its own temporary product with a local folder as origin, so runs can go side by side. No model is called and nothing leaves the machine.
 
 ## Doctor

@@ -25,14 +25,35 @@ The method follows Lauren Tan's (poteto) pstack: drive the real thing the way a 
 | v3.5 | Twelve facts about the night's three changes. How many without a click? | **3** (6 after opening every round) | 12 |
 | cost | The user commits a small fix by hand. Does the next run just start? | yes | **no**: review it, then one more command |
 
+The learned checks added to v4.0 afterwards were compared again (`888bfe3`): the same ends in all 14 situations.
+
 ## What this shows, and what it does not
 
 - The situations were chosen by the author of the changes, from the bugs being fixed. Nine rows going from no to yes shows that those fixes work from the outside. It is not a score for the version as a whole. The four controls and the cost row are there to catch what got worse.
 - The price is real: work the driver did not check now waits for a person, including a person's own commits, and without `jq` nothing is pushed.
 - Time per round, with an agent that answers at once: 1604 ms (1568–1616) before, 1072 ms (1060–1103) after, 5 runs each. This is **not** a speedup. The old driver looked once a second whether the agent had finished. With only that line changed to 0.2 s, the old driver takes about 0.73 s against 0.98 s for the new one (medians of 3), so the new checks cost about a quarter of a second in a round that takes minutes.
-- Whether a real model makes better changes is not measured here. The prompts of the two gates are the same; research and positioning now also read outcomes, and that is untested with a model.
+- Whether a real model makes better changes is not measured here. The next section only checks that the versions work with one.
 - v4.0's purpose, learning from real figures, needs a real product. No row above covers it.
 - macOS only so far; no iOS product.
+
+## The same with a real model
+
+`scripts/verify/real.sh` runs one round with Sonnet on the sample page, from the same start for each version. What it checks, and the prediction, were committed before the first run (`31f80be`). It costs money: these nine runs cost US$5.09.
+
+| | v3.2 (`746368f`) | v4.0 (`31f80be`) | v4.0 with learned checks (`a0764e9`) |
+|---|---|---|---|
+| Rounds that shipped | 3 of 3 | 3 of 3 | 3 of 3 |
+| What reached origin passed both gates and the build; positioning unchanged | 3 of 3 | 3 of 3 | 3 of 3 |
+| The morning review has claim, metric, verdict and picture | not in this version | 3 of 3 | 3 of 3 |
+| The spec says what was not verified | not asked for | not asked for | 3 of 3 |
+| Cost per run, median (range) | $0.54 (0.52–0.55) | $0.54 (0.49–0.58) | $0.59 (0.54–0.75) |
+
+- The predictions held. Three runs a side can show that something is broken; they cannot show which version has better ideas, and the ideas were much alike.
+- The dearest run had one idea rejected first and tried a second. Whether the learned checks add cost cannot be told from three runs.
+- The learned-checks column was added after the first six runs, and was not part of the prediction.
+- Nothing had been measured in these products, so the rule about naming a change that did not help was only tested with a scripted agent.
+
+Real runs showed three things the scripted agent had not, all fixed since: a metric written as "none (the page has no analytics)" would have been listed as due for measuring; the review quoted the build command instead of how the claim was checked; and it showed two identical pictures without saying so, because these changes appear only when a session ends.
 
 ## What the comparison itself got wrong first
 
