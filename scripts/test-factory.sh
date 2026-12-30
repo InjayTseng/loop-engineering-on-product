@@ -32,8 +32,14 @@ check "status changes no file" '[ "$a" = "$b" ]'
 check "the command is installed" '[ -f .claude/commands/factory.md ]'
 fac start 1 --no-open; check "start refuses while something is missing" '[ $rc = 1 ] && says "REFUSE: not ready" && [ ! -d .loop/lock ]'
 fac commit-setup; check "commit-setup refuses on the live branch" '[ $rc = 1 ] && says "you are on .main."'
-git checkout -q -b loop
-printf 'PRODUCT="Pomello"\nNORTH_STAR="second sessions"\nFUNNEL="landing,start,finish,return"\nCATEGORIES="activation,engagement,retention"\nBUILD_CMD="node check.mjs"\nSPEC_CHECK="enforce"\nDEPLOY_BRANCH="main"\nLOOP_BRANCH="loop"\n' > loop.config.env
+echo wip > wip.txt; fac setup; check "setup stops at the person's unfinished work" 'says "ASK .*wip.txt" && [ "$(git branch --show-current)" = main ]'; rm wip.txt
+fac setup; check "a page without Playwright: asks, writes no build check" 'says "ASK .*Playwright" && grep -q "^BUILD_CMD=\"node scripts/adapters/web-check.mjs /tmp" loop.config.env'
+check "branch and push protection are done" '[ "$(git branch --show-current)" = loop ] && [ -x .git/hooks/pre-push ]'
+fac setup --build "false"; check "a check that fails is not written down" 'says "DO .*fails: false" && ! grep -q "^BUILD_CMD=.false" loop.config.env'
+fac setup --build "node check.mjs"; check "one that passes is" 'says "ok .*passes .*: node check.mjs" && grep -q "^BUILD_CMD=\"node check.mjs\"  *$\|^BUILD_CMD=\"node check.mjs\"$" loop.config.env'
+LOOP_NO_PUSH=1 fac setup; check "an agent of the loop may not run setup" '[ $rc = 1 ]'
+sed -i.bak -e 's/^PRODUCT=.*/PRODUCT="Pomello"/' -e 's/^NORTH_STAR=.*/NORTH_STAR="second sessions"/' -e 's/^OBSERVE=.*/OBSERVE="index.html"/' loop.config.env; rm -f loop.config.env.bak
+fac setup; check "then nothing is left for setup" 'says "^Nothing left here"'
 sed -i.bak 's/<[^>]*>/filled/g' product/positioning.md; rm -f product/positioning.md.bak
 echo mine > my-notes.txt; echo staged > my-staged.txt; git add my-staged.txt
 fac commit-setup; check "commit-setup leaves the person's own files out" '[ $rc = 0 ] && ! git show --name-only --format= HEAD | grep -q "^my-" && git show --name-only --format= HEAD | grep -q "^scripts/run-loop.sh$"'

@@ -2,6 +2,8 @@
 // factory.mjs — one entry point: where does this repo stand, and what comes next? Used by /factory (docs/16-factory.md).
 //
 //   node scripts/dashboard/factory.mjs status [--json]       the state, the facts behind it, the next step; changes nothing
+//   node scripts/dashboard/factory.mjs setup [--build "<command>"] [--timeout <seconds>]
+//                                                            find and RUN the build check, write the settings, make the branch
 //   node scripts/dashboard/factory.mjs commit-setup          commit the loop's own files, and nothing else, on the loop branch
 //   node scripts/dashboard/factory.mjs start [rounds] [--accept <commit>] [--no-open]
 //                                                            start the driver in the background and open the dashboard
@@ -17,6 +19,7 @@ import { get } from "node:http";
 import { createServer } from "node:net";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { loopFiles, setup } from "./setup.mjs";
 import { buildState, readConfig } from "./state.mjs";
 
 const SELF = fileURLToPath(import.meta.url), HERE = dirname(SELF);
@@ -186,10 +189,7 @@ function commitSetup(root) {
   const cfg = readConfig(read(join(root, "loop.config.env"))), loop = cfg.LOOP_BRANCH || "loop";
   const br = git(root, "symbolic-ref", "--short", "-q", "HEAD");
   if (br !== loop) throw new Refuse(`you are on '${br || "(detached)"}'; the setup is committed on '${loop}'`);
-  const own = [".loop-kit.lock", ".gitignore", "loop.config.env", cfg.POSITIONING || "product/positioning.md", cfg.STATE || "product/state.md",
-    cfg.LEDGER || ".claude/tasks/_idea_ledger.md", cfg.BACKLOG || ".claude/tasks/_product_backlog.md"];
-  const kit = read(join(root, ".loop-kit.lock")).split("\n").map((l) => (l.match(/^[0-9a-f]{64} {2}(.+)$/) || [])[1]).filter(Boolean);
-  const files = [...new Set([...own, ...kit])].filter((f) => existsSync(join(root, f)));
+  const files = loopFiles(root, cfg).filter((f) => existsSync(join(root, f)));
   const ignored = files.filter((f) => spawnSync("git", ["check-ignore", "-q", "--", f], { cwd: root }).status === 0);
   if (ignored.length) throw new Refuse(`.gitignore hides files the loop needs committed: ${ignored.slice(0, 5).join(", ")}${ignored.length > 5 ? ` and ${ignored.length - 5} more` : ""}`);
   const changed = git(root, "status", "--porcelain", "--untracked-files=all", "--", ...files);
@@ -238,16 +238,24 @@ async function main(argv) {
   for (let i = 0; i < rest.length; i++) {
     const a = rest[i];
     if (a === "--json") opt.json = true; else if (a === "--no-open") opt.open = false;
+    else if (a === "--build" && cmd === "setup") { opt.build = rest[++i]; if (!opt.build?.trim()) throw new Refuse("--build needs a command"); }
+    else if (a === "--timeout" && cmd === "setup") { opt.timeout = Number(rest[++i]); if (!(opt.timeout >= 1)) throw new Refuse("--timeout needs a number of seconds"); }
     else if (a === "--accept") opt.accept = rest[++i] || "missing"; else if (!a.startsWith("-") && cmd === "start") opt.rounds = a;
     else throw new Refuse(`unknown option: ${a}`);
   }
   if (!existsSync(join(root, "loop.config.env"))) throw new Refuse("loop.config.env is missing: install the framework first (scripts/loop-kit.sh install <repo>)");
   if (cmd === "status") { const f = collect(root), state = pickState(f); return opt.json ? JSON.stringify({ state, ...f }, null, 1) : report(f, state); }
+  if (cmd === "setup") {
+    if (process.env.LOOP_NO_PUSH === "1") throw new Refuse("an agent the loop started may not change its setup");
+    const d = driver(root); if (d.running || d.orphan) throw new Refuse("a loop is working here; stop it before changing its setup");
+    const r = await setup(root, { build: opt.build, timeout: opt.timeout });
+    return `${r.text}\n\n${r.left ? "Work through the DO lines, ask the ASK lines, then run setup again." : "Nothing left here. Next: the audit and the direction, then status."}`;
+  }
   if (cmd === "commit-setup") return commitSetup(root);
   if (cmd === "start") return start(root, opt);
   if (cmd === "dashboard") return `Dashboard: ${await dashboard(root, opt.open)}`;
   if (cmd === "stop") return stop(root);
-  throw new Refuse(`unknown command: ${cmd} (status, commit-setup, start, dashboard, stop)`);
+  throw new Refuse(`unknown command: ${cmd} (status, setup, commit-setup, start, dashboard, stop)`);
 }
 if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(SELF)) {
   main(process.argv.slice(2)).then((t) => { console.log(t); process.exit(0); }, (e) => { console.error(e instanceof Refuse ? `REFUSE: ${e.message}` : e); process.exit(1); });

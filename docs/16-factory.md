@@ -18,16 +18,25 @@ commands without asking. Until a round has been measured in your repository, the
 **What "Start" approves.** The card, and the commits listed with it. The script checks that the commit you were shown is still
 the current one. If anything arrived in between, it refuses to start.
 
+**How the setup finds your build check.** `setup` reads the project, picks its own build and test scripts, and **runs them**.
+Only what passes is written to `loop.config.env`. It recognises web projects: a `package.json` with a build or test script
+(Next.js, Vite, Astro and others) and a plain `index.html`. For anything else it asks for the command and runs that first.
+It does not run a script that looks as if it deploys, publishes or changes a database, and it does not count one that only
+prints a message. It stops at uncommitted work of yours, and it asks when the live branch is not clear.
+
 **What it does not do.** Merge, push your live branch, or skip a check. The driver's own checks all still run.
 
 The states and the start come from a script, not from the model's judgement. You can use it without Claude Code:
 
 ```bash
 node scripts/dashboard/factory.mjs status
+node scripts/dashboard/factory.mjs setup        # or: setup --build "make check"
 node scripts/dashboard/factory.mjs start 3      # refuses, with the reason, when something is missing
 node scripts/dashboard/factory.mjs stop
 ```
 
-Limits: the run stops if the computer sleeps or shuts down. Direction counts as "decided" after a stop when
+Limits: a build that passes shows that the code compiles, not that a page works. For a framework app the validator is told how
+to open it, but no before/after pictures are taken unless your build check writes one ([adapters](07-adapters.md)). The
+search for risky scripts reads their text, so it cannot see what a script file does inside. The run stops if the computer sleeps or shuts down. Direction counts as "decided" after a stop when
 `product/positioning.md` was edited since. `bash scripts/test-factory.sh` takes a sample product through every state with a
 scripted agent; it does not test how well a model follows `.claude/commands/factory.md`.

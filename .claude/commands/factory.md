@@ -26,16 +26,21 @@ Act on its `STATE:` line. If the person said "stop", run the same script with `s
 
 ## Set up
 
-Work through the `To set up:` list yourself:
+1. **The mechanical part.** Run it with a 10-minute timeout, since it runs the product's own build and tests:
 
-1. **Branch.** Create the loop branch from the current commit (`git checkout -b loop`). If the person has uncommitted
-   work of their own, tell them and ask first.
-2. **Build check.** Read the project (package.json scripts, lockfile, Xcode project, README) and set `BUILD_CMD` in
-   `loop.config.env` to a command that proves it builds. **Run it and see it pass** before you write that it works. Set
-   `OBSERVE` to how a reviewer can see the result. The default web adapter needs Playwright and Chrome: use it if they
-   are there. Otherwise prefer the project's own build and test commands. Ask before you add a dependency.
-3. **Settings.** Fill PRODUCT, NORTH_STAR, FUNNEL and CATEGORIES from what the product really is. If the live branch is
-   not `main`, set DEPLOY_BRANCH. Then run `scripts/install-hooks.sh`.
+   ```bash
+   node scripts/dashboard/factory.mjs setup
+   ```
+
+   It finds the project type, **runs** the build and the tests, writes what passed to `loop.config.env`, installs the push
+   protection and makes the loop branch. Then act on its lines and run it again until only settled lines are left:
+   - `DO`: do it yourself. Installing the dependencies the lockfile names is fine; a new dependency is not, ask first.
+   - `ASK`: a person's choice. Ask it with `AskUserQuestion`, in plain words. Look in the project first (README, CI
+     workflow, scripts), so that you can offer the likely answer. For a build command: `setup --build "<command>"`, which
+     runs it before it is written down. Never offer a command that deploys, publishes or changes a database.
+2. **Is the check any good?** It must fail when the product is broken. If it only compiles, say so on the card. Correct
+   OBSERVE if it does not say how to see this product work.
+3. **Settings.** Fill PRODUCT, NORTH_STAR, FUNNEL and CATEGORIES from what the product really is, not from its framework.
 4. **Look at the product.** Do what `.claude/commands/audit.md` says.
 5. **Draft the direction.** Write `product/positioning.md` as a proposal from the evidence: target user, problem,
    alternatives, why us, non-goals, trust rules, north star, next stage. Mark a guess as a guess when you show it. Leave
