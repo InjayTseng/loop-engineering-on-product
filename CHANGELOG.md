@@ -13,6 +13,18 @@ Newest first. Commit ids link a change to its tests and its reasoning. **v3.1** 
 - A run started this way ends in one pull request, which it never merges.
 - The dashboard shows the setup before the first run.
 
+**Fixed after an independent review of `/factory`:**
+
+- `setup` could run a deploy or a database command hidden behind another script (`npm run -s ship`, `run-s build:*`, a plain `vercel`), and write it into `BUILD_CMD`. It now runs only build and test commands it knows. Anything else, and the project's own install scripts, it shows in full and runs only after a yes, given back as a code (`--agreed`).
+- An uncommitted change to a protected file, such as `.github` after an interrupted round, was not shown, and starting accepted it. `status` and `start` now name each one and refuse. The card and the start also list the protected files that unreviewed commits change.
+- `setup` moved the push protection from `main` to GitHub's default branch when the two differed. It now asks (`--live`).
+- `start` skipped the check for missing evidence that `status` makes, and took a rewritten draft for approved when an older date was still in the file. Both now use one list, and `approved_by: draft` is always a draft.
+- `start` needs the code of the card (`--confirm`): rounds, model, commit and direction. It shows that nothing changed since `status`, not that a person agreed.
+- A pull request from a fork with the same branch name could be edited as if it were the loop's own.
+- After a second run, changes of earlier runs that were not merged yet disappeared from the card, and what was checked about them from the pull request.
+
+**Adopters:** if you ran `/factory` setup before this, run `setup` again and read what it asks: it looks again at the build check it wrote. Check that `DEPLOY_BRANCH` is still the branch you mean. A `BUILD_CMD` of your own is asked about once. Scripts that call `start` need the line that `status` prints.
+
 ### Agents between rounds, and local main (after an independent review of v4.0)
 
 - Fixed: the state audit, the trajectory check and the re-validation could change protected files (human-only positioning fields, the judges, `product/checks/`) without a commit. The next round took the edit as its starting point, so it could be used, run and pushed. The driver now compares before and after each of these calls, and parks.

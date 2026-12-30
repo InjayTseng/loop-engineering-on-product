@@ -15,6 +15,9 @@ fac() { node scripts/dashboard/factory.mjs "$@" >"$T/out" 2>&1; rc=$?; }
 says() { grep -qE -- "$1" "$T/out"; }
 state() { fac status; [ "$rc" = 0 ] && [ "$(head -1 "$T/out")" = "STATE: $1" ]; }
 ended() { local i=0; while [ -d .loop/lock ] && [ "$i" -lt 600 ]; do sleep 0.1; i=$((i+1)); done; [ ! -d .loop/lock ]; }
+line() { sed -n -e 's/^START: node [^ ]* //p' -e 's/^ONLY IF THE PERSON INSISTS: node [^ ]* //p' "$T/out"; }   # what status says to run
+# shellcheck disable=SC2046
+go() { fac status --rounds "$1"; fac $(line) --no-open; }   # start as the card says
 sum() { find "$P" -type f -exec cksum {} + | sort; }
 
 mkdir -p "$P" "$T/bin"; git init -q --bare "$T/origin.git"; cp "$SRC/scripts/try/index.html" "$SRC/scripts/try/check.mjs" "$P/"; cd "$P" || exit 1
@@ -30,7 +33,7 @@ echo "\$*" >> "$T/gh.log"
 [ "\$1 \$2" = "api repos/t/app/branches/main" ] && { echo true; exit 0; }
 while [ \$# -gt 0 ]; do case "\$1" in list) m=list ;; create) m=create ;; edit) m=edit ;; --body) printf '%s' "\$2" > "$T/body.new"; shift ;; esac; shift; done
 case "\$m" in
-  list) [ -f "$T/body" ] && jq -Rsc '[{number:7,url:"https://github.com/t/app/pull/7",body:.}]' < "$T/body" || echo "[]" ;;
+  list) [ -f "$T/body" ] && jq -Rsc '[{number:7,url:"https://github.com/t/app/pull/7",body:.,isCrossRepository:false}]' < "$T/body" || echo "[]" ;;
   create|edit) mv "$T/body.new" "$T/body"; echo https://github.com/t/app/pull/7 ;; esac
 GH
 chmod +x "$T/bin/gh"; export PATH="$T/bin:$PATH"
@@ -50,7 +53,9 @@ echo wip > wip.txt; fac setup; check "setup stops at the person's unfinished wor
 fac setup; check "a page without Playwright: asks, writes no build check" 'says "ASK .*Playwright" && grep -q "^BUILD_CMD=\"node scripts/adapters/web-check.mjs /tmp" loop.config.env'
 check "branch and push protection are done" '[ "$(git branch --show-current)" = loop ] && [ -x .git/hooks/pre-push ]'
 fac setup --build "false"; check "a check that fails is not written down" 'says "DO .*fails: false" && ! grep -q "^BUILD_CMD=.false" loop.config.env'
-fac setup --build "node check.mjs"; cp "$T/out" "$T/keep"; fac progress; check "setup marks its own steps" 'says "^✓ Find a check.*node check.mjs"'; cp "$T/keep" "$T/out"; check "one that passes is" 'says "ok .*passes .*: node check.mjs" && grep -q "^BUILD_CMD=\"node check.mjs\"  *$\|^BUILD_CMD=\"node check.mjs\"$" loop.config.env'
+fac setup --build "node check.mjs"; code=$(sed -n 's/.*--agreed \([0-9a-f]*\).*/\1/p' "$T/out")
+check "a command it does not know is shown, not run" 'says "ASK .*Not recognised: node check.mjs" && says "file check.mjs" && [ -n "$code" ] && ! grep -q "^BUILD_CMD=.node check" loop.config.env'
+fac setup --build "node check.mjs" --agreed "$code"; cp "$T/out" "$T/keep"; fac progress; check "setup marks its own steps" 'says "^✓ Find a check.*node check.mjs"'; cp "$T/keep" "$T/out"; check "one that passes is" 'says "ok .*passes .*: node check.mjs" && grep -q "^BUILD_CMD=\"node check.mjs\"  *$\|^BUILD_CMD=\"node check.mjs\"$" loop.config.env'
 LOOP_NO_PUSH=1 fac setup; check "an agent of the loop may not run setup" '[ $rc = 1 ]'
 sed -i.bak -e 's/^PRODUCT=.*/PRODUCT="Pomello"/' -e 's/^NORTH_STAR=.*/NORTH_STAR="second sessions"/' -e 's/^OBSERVE=.*/OBSERVE="index.html"/' loop.config.env; rm -f loop.config.env.bak
 fac setup; check "then nothing is left for setup" 'says "^Nothing left here"'
@@ -72,7 +77,7 @@ fac start 1 --no-open --accept "$(now)"; check "start refuses" '[ $rc = 1 ] && s
 field "Real users today" "some, 340 visits a week"; fac commit-setup; check "a guess with real users is not held up" 'state ready'
 field "Real users today" none; field "Evidence for user and problem" "interviews, notes.md"; fac commit-setup; check "interviews without users are enough" 'state ready && says "^  Based on  interviews, notes.md; users today: none"'
 field "Own rules that say not yet" "docs/plan.md: no code before 5 interviews"; fac commit-setup; check "the owner's own rule comes first" 'state ask-first && says "NOT YET   your own rule says not yet: docs/plan.md"'
-touch "$T/hang"; fac start 1 --no-open --on-a-guess --accept "$(now)"; check "a person may still insist" '[ $rc = 0 ] && [ -d .loop/lock ]'; fac stop; rm -f "$T/hang" "$T/env"
+touch "$T/hang"; go 1; check "a person may still insist" '[ $rc = 0 ] && [ -d .loop/lock ]'; fac stop; rm -f "$T/hang" "$T/env"
 field "Own rules that say not yet" none; fac commit-setup; git update-ref -d refs/loop-verified/loop; rm -rf .loop/events.jsonl .loop/loop.log .loop/state .loop/inflight
 
 echo "### 2 ready, and the one confirmation"
@@ -86,7 +91,7 @@ for n in 0 -1 x 1.5; do fac start "$n" --no-open --accept "$(git rev-parse --sho
 LOOP_NO_PUSH=1 fac start 1 --no-open --accept "$(git rev-parse --short=12 HEAD)"; check "an agent of the loop may not start one" '[ $rc = 1 ] && says "may not start a loop"'
 
 echo "### 3 running"
-touch "$T/hang"; CLAUDECODE=1 CLAUDE_CODE_SESSION_ID=s fac start 3 --no-open --accept "$(git rev-parse --short=12 HEAD)"
+touch "$T/hang"; export CLAUDECODE=1 CLAUDE_CODE_SESSION_ID=s; go 3; unset CLAUDECODE CLAUDE_CODE_SESSION_ID
 url=$(sed -n 's/^Dashboard: //p' "$T/out"); node -p 'JSON.parse(require("fs").readFileSync(".loop/dashboard.json")).pid' > "$T/dash.pid"
 check "started, with a dashboard that shows this run" '[ $rc = 0 ] && says "^Started: 3 rounds" && curl -fsS "$url/api/state" | jq -e ".run.status == \"running\" and .run.n == 3 and .setup == null" >/dev/null'
 i=0; while [ ! -s "$T/env" ] && [ "$i" -lt 50 ]; do sleep 0.1; i=$((i+1)); done
@@ -103,14 +108,14 @@ check "agent gone: still interrupted, can start" 'state interrupted && says "^ST
 echo "x 1 $(git rev-parse HEAD) 0" > .loop/inflight; echo "// left by an agent" >> scripts/checks.mjs   # as a round cut short would leave it
 fac start 1 --no-open; check "a rule file changed by a cut-off round blocks the start" '[ $rc = 1 ] && says "setup is not committed" && [ "$(cat .loop/lock/pid)" = "$pid" ]'
 fac commit-setup; check "kept: it is listed for a person" 'state interrupted && says "START: .* --accept"'
-fac start 1 --no-open --accept "$(sed -n 's/^START:.*--accept //p' "$T/out")"; sleep 0.5; check "accepted: the driver goes on" '[ $rc = 0 ] && [ -d .loop/lock ] && [ ! -s .loop/state ]'
+go 1; sleep 0.5; check "accepted: the driver goes on" 'says "^Accepting as reviewed" && says "scripts/checks\.mjs" && [ $rc = 0 ] && [ -d .loop/lock ] && [ ! -s .loop/state ]'
 fac stop
-fac start 1 --no-open; fac stop; check "stop ends the run" '[ $rc = 0 ] && says "^Stopped" && [ ! -d .loop/lock ]'
+go 1; fac stop; check "stop ends the run" '[ $rc = 0 ] && says "^Stopped" && [ ! -d .loop/lock ]'
 rm -f "$T/hang"
 
 echo "### 5 a whole run, a decision, results"
 check "a stopped run opened no pull request" '! grep -qE "pr (create|edit)" "$T/gh.log"'
-fac start 6 --no-open; check "starts again" '[ $rc = 0 ]'; ended; i=0; while [ ! -s .loop/pr ] && [ "$i" -lt 100 ]; do sleep 0.1; i=$((i+1)); done
+go 6; check "starts again" '[ $rc = 0 ]'; ended; i=0; while [ ! -s .loop/pr ] && [ "$i" -lt 100 ]; do sleep 0.1; i=$((i+1)); done
 check "the run ends in one pull request, never a merge" '[ "$(grep -c "^pr create" "$T/gh.log")" = 1 ] && ! grep -q "^pr merge" "$T/gh.log" && [ "$(cat .loop/pr)" = https://github.com/t/app/pull/7 ]'
 check "it says what was checked and what was not, for each change" '[ "$(grep -c "^### .*(" "$T/body")" = 3 ] && [ "$(grep -c "Not checked:" "$T/body")" = 3 ] && grep -q "Checked by a separate agent" "$T/body"'
 fac pr; check "again: the same one is updated" '[ $rc = 0 ] && says "^Pull request updated" && [ "$(grep -c "^pr create" "$T/gh.log")" = 1 ]'

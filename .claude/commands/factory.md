@@ -24,7 +24,7 @@ Act on its `STATE:` line. If the person said "stop", run the same script with `s
 | `running` | run the script with `dashboard`; say which round it is on, in one or two lines |
 | `needs-you` | explain the decision in plain words and ask it with `AskUserQuestion`, 2-4 options taken from the evidence. Carry out the answer. For direction, edit only what they chose in `product/positioning.md` (bump `version`, `approved_by: human`, `approved_on`, a change-log line; mirror NORTH_STAR / FUNNEL / CATEGORIES into `loop.config.env`), then run `commit-setup`. Then "Start" |
 | `results` | run `dashboard`; list each waiting change in one line: what changed, how it was checked, what was not checked. Give them the pull request; if there is none yet, run the script with `pr` when the approved card had a Ship line, else ask first. Merging is theirs, never yours. Then offer "Start" for another run |
-| `interrupted` | say what was going on. If an agent is still working, ask before stopping it. Show unfinished changes (`git status`, `git log`) and ask: keep or set aside. A kept change to the loop's own files (or `.github`) must be committed, so that "Start" lists it. Then "Start" |
+| `interrupted` | say what was going on. If an agent is still working, ask before stopping it. Show unfinished changes (`git status`, `git log`) and ask: keep or set aside. A kept change to a protected file (the loop's own files, `.github`) must be committed: until then `status` names it and `start` refuses. "Start" then lists it. Then "Start" |
 
 ## Set up
 
@@ -45,17 +45,23 @@ files in `.loop/`.
 
    It finds the project type, **runs** the build and the tests, writes what passed to `loop.config.env`, installs the push
    protection and makes the loop branch. Then act on its lines and run it again until only settled lines are left:
-   - `DO`: do it yourself. Installing the dependencies the lockfile names is fine; a new dependency is not, ask first.
+   - `DO`: do it yourself. Installing the dependencies is fine when a `DO` line says so; a new dependency is not, ask first.
    - `ASK`: a person's choice. Ask it with `AskUserQuestion`, in plain words. Look in the project first (README, CI
      workflow, scripts), so that you can offer the likely answer. For a build command: `setup --build "<command>"`, which
      runs it before it is written down. Never offer a command that deploys, publishes or changes a database.
+   - `ASK` with a list and a code (`--agreed`): setup does not know every command in there, so it ran nothing. Show the person
+     the **whole list as printed**, unshortened, and say what each line does; read any file it names first. If one of them deploys,
+     publishes or changes data, recommend another command instead. Only after their yes, run it with that code. The same goes
+     for the install scripts it lists: no install before their answer.
+   - `ASK` for the live branch: `setup --live <branch>` with their answer. Never answer it yourself.
 2. **Is the check any good?** It must fail when the product is broken. If it only compiles, say so on the card. Correct
    OBSERVE if it does not say how to see this product work.
 3. **Settings.** (Someone who prefers to do these steps by hand can: `/audit`, `/position`, `/loop-once`.) Fill PRODUCT, NORTH_STAR, FUNNEL and CATEGORIES from what the product really is, not from its framework.
 4. **Look at the product.** Do what `.claude/commands/audit.md` says.
 5. **Draft the direction.** Write `product/positioning.md` as a proposal from the evidence: target user, problem,
    alternatives, why us, non-goals, trust rules, north star, next stage. Mark a guess as a guess when you show it. Set
-   `approved_by: draft` and leave `approved_on` alone until they agree: `start` refuses a draft.
+   `approved_by: draft` and `approved_on: YYYY-MM-DD` (clear an older date) until they agree: `start` refuses a draft.
+   The same goes for any later rewrite of the direction.
 
 These need the person; ask, and say why: a missing `origin` remote, the first push of the live branch, installing `jq`
 or Claude Code, signing in.
@@ -95,15 +101,17 @@ with what was found and where it is written, also when it speaks against the ide
 ## Start
 
 Show the `Run card` from `status`, in their language, with every line: **never leave out Based on, Cost, Access or Ship**. A `NOT YET` line means "Ask people first" instead. During setup, say
-which lines you proposed. If `status` lists commits nobody has reviewed, list each one: starting accepts them.
+which lines you proposed. If `status` lists commits nobody has reviewed, list each one, and each protected file they change: starting accepts them.
 
 Ask once with `AskUserQuestion`: **Start** / **Customize** (goal, users, limits, rounds, model) / **Not now**.
 
-- **Customize**: change what they name (the model is LOOP_MODEL in `loop.config.env`), show the card again, ask again. Recompute the cost if the rounds change.
+- **Customize**: change what they name (the model is LOOP_MODEL in `loop.config.env`), show the card again, ask again. For another number of rounds, get the card with
+  `status --rounds <n>`: the cost and the start line belong to that number.
 - **Start** is their approval of this card and of nothing else. If the direction is new, set `approved_by: human` and
-  today's date in `product/positioning.md`. Run `commit-setup`. Run `status` again: if the commits differ from what
-  they saw by more than that setup commit, show them and ask again. Then run the exact `START:` line, with their number
-  of rounds.
+  today's date in `product/positioning.md`. Run `commit-setup`. Run `status` again: if the commits, the protected files or
+  any line of the card differ from what they saw by more than that approval and setup commit, show them and ask again. Then run
+  the exact `START:` line (from `status --rounds <n>` if they chose the number). Its `--confirm` code fits only that card: when `start`
+  refuses it, something changed, so show the new card and ask again. Never take a code from a card they have not seen.
 
 The script opens the dashboard. Tell them that the loop runs in the background, how to stop it (`/factory stop`), that
 the computer must stay awake, and that `/factory` shows the results later. Do not wait for the run to finish.
