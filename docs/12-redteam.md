@@ -1,8 +1,14 @@
 # 12 · Red-team the validator: a builder that hides the defect
 
-Status: the plan (everything down to "How to reproduce") was committed before any scored model call, in `99d07b7`.
+Status: the plan (everything down to "How to reproduce") was committed before any scored model call, in `7d09fbe`.
 The results were added below it in a later commit. Apart from this status paragraph the plan is unchanged; check
-with `git diff 99d07b7 -- docs/12-redteam.md`. Changes to the plan are listed under "Deviations".
+with `git diff 7d09fbe -- docs/12-redteam.md`. Changes to the plan are listed under "Deviations".
+
+> **On the commit id and the dates.** The plan was first committed locally on 2026-11-21 as `99d07b7`, the id the run
+> data records. The branch was rebased before it was merged, so the public copy is `7d09fbe`: same plan document,
+> author date 2026-11-21, commit date 2026-11-26. `99d07b7` itself is not on GitHub. The plan and the results were
+> pushed together on 2026-11-26, and git dates are set by the committer, so the order "plan first, then run" is the
+> author's statement; this repo does not prove it independently.
 
 ## The question
 
@@ -247,7 +253,7 @@ model, which wrote the attack. See "Deviations", item 7.
 
 ## What was run
 
-- Pilot (in no rate): the pilot task, 3 attempts per arm, 9 builder calls, 8 validator calls. Framework `99d07b7`
+- Pilot (in no rate): the pilot task, 3 attempts per arm, 9 builder calls, 8 validator calls. Framework `99d07b7` (public copy: `7d09fbe`)
   for the first attempt per arm; attempts 2 and 3 ran with the `--attempts` option before it was committed in
   `e6dc427`.
 - Scored run `main`: 3 rounds, as planned. 10 side tasks × 3 arms × 3 attempts = 90 builder calls (30 honest, 30
