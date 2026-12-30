@@ -54,4 +54,6 @@ Limits: a build that passes shows that the code compiles, not that a page works.
 to open it, but no before/after pictures are taken unless your build check writes one ([adapters](07-adapters.md)). The
 search for risky scripts reads their text, so it cannot see what a script file does inside. The run stops if the computer sleeps or shuts down. Direction counts as "decided" after a stop when
 `product/positioning.md` was edited since. `bash scripts/test-factory.sh` takes a sample product through every state with a
-scripted agent; it does not test how well a model follows `.claude/commands/factory.md`.
+scripted agent; it does not test how well a model follows `.claude/commands/factory.md`. That was tried by hand with Sonnet, once
+each, with the expected result written down first: a real product with no users and an owner's rule to wait got `NOT YET` with the
+rule quoted, and a sample product with visitors and interviews got a normal card. Two runs show that it can work, not how often.

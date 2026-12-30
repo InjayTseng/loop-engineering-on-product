@@ -108,8 +108,8 @@ export function costPerRound(usage) {
   return rounds ? { usd: rows.reduce((a, r) => a + (r.cost_usd || 0), 0) / rounds, rounds, missing } : null;
 }
 export function costLine(per, n) {
-  if (!per) return `not measured here yet; a night of 20 rounds has been put at $50-200, so ${n} rounds may be about $${Math.round(n * 2.5)}-${n * 10}`;
-  return `about $${(per.usd * n).toFixed(2)} for ${n} rounds (average of the ${per.rounds} measured here${per.missing ? `; ${per.missing} calls had no figure, so it may be more` : ""})`;
+  if (!per) return `not measured here yet; a night of 20 rounds has been put at $50-200, so ${n} round${n === 1 ? "" : "s"} may be about $${Math.round(n * 2.5)}-${n * 10}`;
+  return `about $${(per.usd * n).toFixed(2)} for ${n} round${n === 1 ? "" : "s"} (average of the ${per.rounds} measured here${per.missing ? `; ${per.missing} calls had no figure, so it may be more` : ""})`;
 }
 
 export function collect(root) {
