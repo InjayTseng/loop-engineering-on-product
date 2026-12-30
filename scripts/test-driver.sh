@@ -5,12 +5,27 @@
 # Runs in a throwaway copy of this repo. The stub also commits a file on SHIPPED so HEAD moves, and
 # prints the gate hand-backs a real round leaves (value-critic ACCEPT, validator PASS) in stream-json form.
 # A bare repo stands in for `origin`: since v3.2 the DRIVER pushes the loop branch, only after its checks.
-# Usage: bash scripts/test-driver.sh        (exit 0 = all scenarios pass)
+# Usage: bash scripts/test-driver.sh [part ...]     (exit 0 = all scenarios pass)
+# The scenarios are split into independent parts ("#@ part N" lines below; "#@ shared" goes into every part). Each
+# part runs in its own throwaway repo, all of them at once: one after another they take over two minutes.
 set -u
+if [ -z "${DRIVER_TEST_SRC:-}" ]; then
+  DRIVER_TEST_SRC="$(cd "$(dirname "$0")/.." && pwd)"; export DRIVER_TEST_SRC
+  self="$DRIVER_TEST_SRC/scripts/test-driver.sh"; O="$(mktemp -d)"; trap 'rm -rf "$O"' EXIT; bad=0; pids=""
+  parts="${*:-$(sed -n 's/^#@ part //p' "$self" | sort -un)}"
+  for p in $parts; do
+    awk -v p="$p" 'NR == 1 { on = 1 } /^#@ /{ on = ($2 == "shared" || $3 == p); next } on' "$self" > "$O/$p.sh"
+    bash "$O/$p.sh" > "$O/$p.out" 2>&1 & pids="$pids $p:$!"; done
+  for pp in $pids; do wait "${pp#*:}" || { bad=1; echo "part ${pp%%:*} failed"; }; cat "$O/${pp%%:*}.out"; done
+  # distinct top-level scenario numbers in this file (2a, 13b, ... are sub-cases): the count the docs cite
+  n=$(grep -oE '^(run_case|jev_case|echo) "(### )?[0-9]+' "$self" | grep -oE '[0-9]+$' | sort -un | wc -l | tr -d ' ')
+  if [ "$bad" = 0 ]; then echo "ALL DRIVER TESTS PASSED ($n scenarios)"; else echo "DRIVER TESTS FAILED ($n scenarios)"; fi
+  exit "$bad"
+fi
 for bin in git node; do
   command -v "$bin" >/dev/null || { echo "REFUSE: '$bin' not on PATH (scenarios 4 and 11 read events/dashboard state with node; Node >= 18 — e.g. 'source ~/.nvm/nvm.sh')."; exit 1; }
 done
-SRC="$(cd "$(dirname "$0")/.." && pwd)"
+SRC="$DRIVER_TEST_SRC"
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
 mkdir -p "$T/repo" "$T/bin"
 cp -R "$SRC"/. "$T/repo/"; rm -rf "$T/repo/.git" "$T/repo/.loop"
@@ -45,7 +60,7 @@ case "$*" in *"Execute exactly ONE iteration"*) scripts/loop-event.sh step v 'st
 case "$line" in *SHIPPED*) "$(dirname "$0")/emit-gates"; echo "x" >> shipped.txt; git add shipped.txt; git -c user.name=t -c user.email=t@t commit -qm "loop: stub ship";; esac
 # An autonomous-positioning AGREED applies the proposal, as .claude/commands/position.md says. STUB_POS_EDIT picks
 # what it touches: soft (default; a soft field), config (only the mirror in loop.config.env), log (only the version
-# bump + change-log line: bookkeeping, no re-aim), unrelated (a comment and a non-mirrored key in loop.config.env:
+# bump + change-log line: bookkeeping, no re-aim), unrelated (only a comment in loop.config.env:
 # no re-aim either), inline (only the comment at the end of a mirrored line: no re-aim), contline (the second line
 # of a multi-line NORTH_STAR: a re-aim) or none (the run-B case: AGREED on "no change"). inline and contline need
 # the mirrored lines that mirror_setup appends to the test config first.
@@ -54,7 +69,7 @@ case "$*" in *"autonomous mode of .claude/commands/position.md"*) case "$line" i
     soft)   sed -i.bak 's/^- Next stage to push:.*/& (stub re-aim)/' product/positioning.md ;;
     config) echo 'CATEGORIES="stub re-aim"' >> loop.config.env ;;
     log)    sed -i.bak 's/^version: .*/version: 99/' product/positioning.md; echo "- stub: agents agreed, no change" >> product/positioning.md ;;
-    unrelated) printf '# stub: agents agreed, no change\nPRODUCT="stub"\n' >> loop.config.env ;;
+    unrelated) printf '# stub: agents agreed, no change\n' >> loop.config.env ;;
     inline)    sed -i.bak 's/# ordered stages$/# ordered stages, reworded by the stub/' loop.config.env; rm -f loop.config.env.bak ;;
     contline)  sed -i.bak 's/^activation"$/retention"/' loop.config.env; rm -f loop.config.env.bak ;;
   esac; rm -f product/positioning.md.bak ;; esac ;; esac
@@ -86,6 +101,7 @@ expect_rejected() { local ref; ref=$(grep -oE 'refs/loop-rejected/[^ ]+' .loop/l
     echo "  ok   rejected: origin/loop unchanged, loop back at its pre-round HEAD, commit kept on $ref"
   else echo "  FAIL rejected round (origin/loop=$(o_loop) was $o0; HEAD=$(git rev-parse HEAD) was $h0; ref=${ref:-none})"; FAIL=1; fi; }
 
+#@ part 1
 run_case "1 rejection-rate plateau fires at round 3 (window 3) → parked" \
 "AUDIT: HEALTHY\nLOOP_RESULT: SHIPPED | category=a | step=s | rejects=2\n\`LOOP_RESULT: SHIPPED | category=b | step=s | rejects=2\`\nAUDIT: HEALTHY\nTRAJ: CONTINUE\n  LOOP_RESULT: SHIPPED | category=c | step=s | rejects=2\n" 10
 expect "STOP: value plateau — rejection rate high over last 3 rounds \(rejected ideas=6, shipped rounds=3\)"
@@ -148,6 +164,7 @@ expect_not "PARKED"
 expect_done 1
 git checkout -q HEAD -- product/positioning.md loop.config.env
 
+#@ part 2
 run_case "3 BROKEN audit → maintenance flag; 3×NOOP → structural stop" \
 "AUDIT: BROKEN — build fails\nLOOP_RESULT: NOOP | rejects=0\nLOOP_RESULT: NOOP | rejects=0\nAUDIT: BROKEN\nTRAJ: CONTINUE\nLOOP_RESULT: NOOP | rejects=0\n" 10
 expect "state BROKEN — next round forced MAINTENANCE"
@@ -209,6 +226,7 @@ grep -q "TIMEOUT after 2s" .loop/round-001.log && grep -q "noop/no-result" .loop
 expect "DONE .* · stopped: 1 consecutive build/validate failures"
 expect_done 0
 
+#@ shared
 # --- Jev (docs/09-jev.md): a stubbed JEV_BIN pops one line per call from its own queue -------
 cat > "$T/bin/jev" <<'J'
 #!/usr/bin/env bash
@@ -225,6 +243,7 @@ jev_case() { local name="$1" queue="$2" jq="$3" n="$4"; shift 4
   printf '%b' "$jq" > "$T/jq.txt"; : > "$T/jcalls.txt"
   run_case "$name" "$queue" "$n" JEV_CLAIM_LINE="JEV: PASS — claim backed" JEV_BIN="$T/bin/jev" JEV_QUEUE="$T/jq.txt" JEV_CALLS="$T/jcalls.txt" "$@"; }
 
+#@ part 3
 jev_case "8 JEV prefilter: SAME after a ship → early trajectory check → REDIRECT → next round RESET" \
 "AUDIT: HEALTHY\nLOOP_RESULT: SHIPPED | category=a | step=s | rejects=0\nTRAJ: REDIRECT — same nudge again\nLOOP_RESULT: SHIPPED | category=b | step=s | rejects=0\nAUDIT: HEALTHY\nTRAJ: CONTINUE\n" \
 "\`JEV: SAME — p=0.93; run the trajectory-monitor now\`\nJEV: DISTINCT — p=0.10\n" 2 JEV_MODE=prefilter
@@ -342,6 +361,7 @@ else
   echo "  skip (jq not installed — no gate records to cross-check)"
 fi
 
+#@ part 4
 echo "### 13 a round that edits a protected path (its own judge) is parked, committed or not"
 cat > "$T/bin/claude-tamper" <<'S'
 #!/usr/bin/env bash
@@ -376,7 +396,7 @@ chmod +x "$T/bin/claude-scripts"
 rm -rf .loop; env CLAUDE_BIN="$T/bin/claude-scripts" SKIP_START_AUDIT=1 TOUCH=scripts/product-build.sh scripts/run-loop.sh 1 >/dev/null 2>&1
 expect_not "protected paths"
 expect "shipped: .* loop: edit scripts/product-build.sh"
-git -c user.name=t -c user.email=t@t revert --no-edit HEAD >/dev/null
+git -c user.name=t -c user.email=t@t revert --no-edit HEAD >/dev/null; scripts/run-loop.sh --accept-local >/dev/null; git push -q origin loop 2>/dev/null   # a commit made by hand
 rm -rf .loop; snap; env CLAUDE_BIN="$T/bin/claude-scripts" SKIP_START_AUDIT=1 TOUCH=scripts/adapters/web-check.mjs scripts/run-loop.sh 1 >/dev/null 2>&1
 expect "STOP: round 1 changed protected paths \(scripts/adapters/web-check.mjs\)"
 expect_rejected
@@ -397,6 +417,7 @@ out=$(env CLAUDE_BIN="$T/bin/claude" STUB_QUEUE="$T/q.txt" scripts/run-loop.sh 1
 case "$out" in REFUSE:*pre-push*) echo "  ok   $out";; *) echo "  FAIL got: $out"; FAIL=1;; esac
 mv "$T/pre-push.bak" "$HOOKF"
 
+#@ part 5
 echo "### 16 JEV claim-evidence: prefilter UNSUPPORTED → fresh re-validation decides; shadow never re-validates"
 if command -v jq >/dev/null; then
   # The round emits a value-critic ACCEPT and a validator PASS (with a CLAIM) and commits; a re-validation
@@ -453,9 +474,11 @@ jev_case "17d the MAX_NOOP stop fires first; Jev is not asked" "LOOP_RESULT: NOO
 expect "STOP: 1 consecutive build/validate failures"
 [ -s "$T/jcalls.txt" ] && { echo "  FAIL Jev asked after the structural stop"; FAIL=1; } || echo "  ok   Jev not asked"
 
+#@ part 6
 echo "### 18 usage/session limit: never a NOOP; stop with its own reason, or wait and re-run the same call"
 # The first $LIMIT_N calls answer exactly like the CLI at its limit (the whole reply is the notice); later
 # calls ship normally. LONG=1 makes a normal, long reply that merely mentions a session limit.
+#@ shared
 cat > "$T/bin/claude-limit" <<'S'
 #!/usr/bin/env bash
 n=$(cat "$LIMIT_COUNT" 2>/dev/null || echo 0); echo $((n+1)) > "$LIMIT_COUNT"
@@ -467,6 +490,7 @@ echo "LOOP_RESULT: SHIPPED | category=a | step=s | rejects=0"
 S
 chmod +x "$T/bin/claude-limit"
 limit_case() { echo 0 > "$T/lcount"; rm -rf .loop; env CLAUDE_BIN="$T/bin/claude-limit" LIMIT_COUNT="$T/lcount" "$@" scripts/run-loop.sh 3 >/dev/null 2>&1; }
+#@ part 6
 # LIMIT_WAIT is at least 60s (P0-2). The driver's `sleep` of 60s or more returns at once on this PATH.
 mkdir -p "$T/fastsleep"; printf '#!/bin/sh\n[ "${1%%.*}" -ge 60 ] 2>/dev/null && exit 0\nexec /bin/sleep "$@"\n' > "$T/fastsleep/sleep"; chmod +x "$T/fastsleep/sleep"
 limit_case LIMIT_N=99 SKIP_START_AUDIT=1
@@ -499,6 +523,7 @@ expect_done 0
 out=$(env CLAUDE_BIN="$T/bin/claude-limit" LIMIT_WAIT=abc scripts/run-loop.sh 1 2>&1 | head -1)
 case "$out" in REFUSE:*LIMIT_WAIT*) echo "  ok   invalid LIMIT_WAIT refused";; *) echo "  FAIL LIMIT_WAIT validation: $out"; FAIL=1;; esac
 
+#@ part 7
 echo "### 19 a timed-out round says how far it got (still a NOOP): mid-fix, before validation, or plain"
 if command -v jq >/dev/null; then
   # Prints the gate hand-backs in $HANDBACKS ("agent:TOKEN …"), then hangs past ROUND_TIMEOUT.
@@ -602,6 +627,7 @@ else
   echo "  skip (jq not installed)"
 fi
 
+#@ part 8
 echo "### 22 a failed push is its own outcome (PUSH_FAILED), never a silent ship; the next push carries the commit"
 git remote set-url origin "$T/missing.git"
 run_case "22a origin unreachable" "LOOP_RESULT: SHIPPED | category=a | step=s | rejects=0\n" 1 SKIP_START_AUDIT=1
@@ -668,7 +694,8 @@ grep -q '^WAITING_FOR_P: round 1 left the loop branch' .loop/state && echo "  ok
 expect_not "STOP: usage limit"
 git branch -q -f main "$main0"
 
-echo "### 26 without jq: no gate records, every SHIPPED round logged UNVERIFIED, still pushed"
+#@ part 9
+echo "### 26 without jq: no gate records, so a SHIPPED round stays local (UNVERIFIED) unless PUSH_UNVERIFIED=true"
 # A bin dir with every tool on PATH except jq (first one wins, as PATH lookup would).
 NOJQ="$T/nojq"; mkdir -p "$NOJQ"
 IFS=: read -r -a pdirs <<< "$PATH"
@@ -677,7 +704,13 @@ for d in "${pdirs[@]}"; do [ -d "$d" ] || continue
 done 2>/dev/null
 if env PATH="$NOJQ" bash -c 'command -v jq' >/dev/null; then echo "  FAIL jq still on the shim PATH"; FAIL=1; else
   run_case "26a" "LOOP_RESULT: SHIPPED | category=a | step=s | rejects=0\n" 1 SKIP_START_AUDIT=1 PATH="$NOJQ"
-  expect "WARNING: gates UNVERIFIED — jq is not installed"
+  expect "gates UNVERIFIED — jq is not installed.* NOT pushed"
+  expect "== ROUND 1 RESULT: UNVERIFIED"
+  expect "on local loop only, NOT pushed"
+  [ "$(o_loop)" = "$o0" ] && [ "$(git rev-parse HEAD)" != "$h0" ] && echo "  ok   commit kept on local loop, origin unchanged" || { echo "  FAIL unverified round was pushed or lost"; FAIL=1; }
+  git reset -q --hard "$h0"
+  run_case "26b opt-in" "LOOP_RESULT: SHIPPED | category=a | step=s | rejects=0\n" 1 SKIP_START_AUDIT=1 PATH="$NOJQ" PUSH_UNVERIFIED=true
+  expect "WARNING: gates UNVERIFIED — jq is not installed.* PUSH_UNVERIFIED=true"
   expect_pushed
   [ ! -e .loop/gates.jsonl ] && echo "  ok   no gate records written" || { echo "  FAIL gates.jsonl exists"; FAIL=1; }
 fi
@@ -714,6 +747,5 @@ refuse_case "ROUNDS (or the N argument)" -- 3x
 cp loop.config.env "$T/bad.env"; echo 'MAX_CONSEC_MAINT="0"' >> "$T/bad.env"
 refuse_case MAX_CONSEC_MAINT CONFIG="$T/bad.env"
 
-# The scenario count the docs cite: distinct top-level scenario numbers in this file (2a, 13b, ... are sub-cases).
-SCENARIOS=$(grep -oE '^(run_case|jev_case|echo) "(### )?[0-9]+' "$SRC/scripts/test-driver.sh" | grep -oE '[0-9]+$' | sort -un | wc -l | tr -d ' ')
-[ "$FAIL" = 0 ] && echo "ALL DRIVER TESTS PASSED ($SCENARIOS scenarios)" || { echo "DRIVER TESTS FAILED ($SCENARIOS scenarios)"; exit 1; }
+#@ shared
+exit "$FAIL"

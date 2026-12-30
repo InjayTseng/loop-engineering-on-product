@@ -87,13 +87,13 @@ How to read it: yellow diamonds are **gates** — each judgment goes to an indep
 ## Key design choices
 
 - **Two independent gates, placed on either side of the build.** Value is judged before any code exists; correctness and promise-keeping are judged after, against the PRD, by an agent that did not write the code.
-- **A dumb driver.** `scripts/run-loop.sh` never reasons. It parses one line per node (`VALUE:`, `VERDICT:`, `LOOP_RESULT: … rejects=N`) and applies numeric rules. That is what makes it safe to run overnight, resumable, auditable — and testable with a stub (`scripts/test-driver.sh`, 27 scenarios).
+- **A dumb driver.** `scripts/run-loop.sh` never reasons. It parses one line per node (`VALUE:`, `VERDICT:`, `LOOP_RESULT: … rejects=N`) and applies numeric rules. That is what makes it safe to run overnight, resumable, auditable — and testable with a stub (`scripts/test-driver.sh`, 27 scenarios, and `scripts/test-safety.sh`).
 - **Stop on the rejection rate, and hand off instead of ending.** When the value gate rejects more than ~1.5 ideas per idea shipped over a rolling window, the direction is exhausted; control goes to positioning, not to "done".
 - **Discover before building.** Every round starts from `product/state.md` and the running product, not from the previous round's notes.
-- **Positioning has hard and soft fields.** Target user, problem, and trust rules change only with a human. Funnel emphasis and the next stage to push can be changed overnight, and only when two senior agents independently agree.
+- **Positioning has hard and soft fields.** Target user, problem, and trust rules change only with a human. Funnel emphasis and the next stage to push can be changed overnight, and only when two senior agents independently agree; the driver undoes any change outside those fields.
 - **Trust rules are a hard gate.** On a trust product, an idea that relies on fabricated signals (fake counts, fake popularity, invented testimonials) is rejected no matter how well it would convert.
 - **Branch isolation is non-negotiable.** The driver refuses to run anywhere but the loop branch, re-checks every round, and a `pre-push` hook refuses the live branch at the git level (the driver refuses to start without it). A round only commits; the driver pushes the loop branch after its checks, and a round that fails them never reaches the remote. The hook is a local backstop — protect the live branch on the remote as well.
-- **Every gate decision is recorded.** With `jq` installed, each gate's full report, verdict, and the evidence it gathered are appended to `.loop/gates.jsonl` — a cross-run dataset for calibrating the gates.
+- **Every gate decision is recorded.** With `jq` installed (without it, finished rounds stay local and are not pushed), each gate's full report, verdict, and the evidence it gathered are appended to `.loop/gates.jsonl` — a cross-run dataset for calibrating the gates.
 - **Changes to the loop are measured, not assumed.** Every call's cost is recorded, every shipped change is labelled from git (never by a model), and a seeded bench scores each gate on cases whose answer is fixed in advance — so a cheaper model or a new prompt is compared before it runs overnight.
 - **Optional: cheap fast-rejects that can never approve.** With `JEV_MODE=prefilter`, [TypeSafe's Jev](https://docs.typesafe.ai) — a model that returns typed yes/no and pick answers instead of text, in about 0.2 s — can fast-reject obvious bad ideas (fabricated signals, duplicates, non-goals) and flag broken label promises before an LLM gate spends a subagent on them. It can never approve anything: every pass still goes through the LLM gate. Rollout is off → shadow → prefilter, gated by an offline eval.
 - **Optional: watch it live.** `node scripts/dashboard/serve.mjs` serves a local, read-only page: run history, which node the current round is at, and how far each stop condition is from firing.
@@ -152,7 +152,7 @@ node scripts/eval/bench.mjs --jev-prefilter .loop/bench/base.jsonl --out .loop/b
 
 ## Quick start
 
-Requirements: a product that builds, an `origin` remote, the `claude` CLI, Node ≥ 18. Optional: `jq` (gate recording); a TypeSafe, OpenRouter or AI Gateway API key (Jev pre-checks).
+Requirements: a product that builds, an `origin` remote, the `claude` CLI, Node ≥ 18. Strongly recommended: `jq` (without it, nothing is pushed automatically). Optional: a TypeSafe, OpenRouter or AI Gateway API key (Jev pre-checks).
 
 ```bash
 scripts/loop-kit.sh install <your-repo> # from this checkout: framework files, starter files, pre-push hook
@@ -238,6 +238,7 @@ What changed and when, with commit ids: [`CHANGELOG.md`](CHANGELOG.md).
 │   ├── loop-kit.sh           # install into a product repo (lean; --with-bench adds the bench and red-team) /
 │   │                         #   update it later without overwriting your changes / status
 │   ├── test-kit.sh           # tests for loop-kit.sh
+│   ├── test-safety.sh        # interrupted runs, two runs at once, forbidden positioning edits, failed pushes
 │   ├── install-hooks.sh      # pre-push hook: refuses DEPLOY_BRANCH, and any push while LOOP_NO_PUSH=1
 │   └── adapters/             # web-check.mjs · ios-shot.sh
 ├── loop.config.env           # the one file you fill in

@@ -124,7 +124,8 @@ tbody tr:last-child td { border-bottom: 0; }
 .rhead .rn { font-size: 20px; font-weight: 700; }
 .status { display: inline-flex; gap: 5px; align-items: center; font-weight: 650; font-size: 12.5px; padding: 2px 9px; border-radius: 999px; background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--ring); }
 .status.SHIPPED { color: var(--good-ink); } .status.REJECTED { color: var(--warning-ink); }
-.status.GUARD,.status.NOOP { color: var(--critical-ink); } .status.RUNNING { color: var(--accent-ink); }
+.status.UNVERIFIED,.status.UNCONFIRMED,.status.LIMIT { color: var(--warning-ink); }
+.status.GUARD,.status.NOOP,.status.PUSH_FAILED { color: var(--critical-ink); } .status.RUNNING { color: var(--accent-ink); }
 .facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; margin-bottom: 14px; }
 .fact { background: var(--surface-2); border-radius: 10px; padding: 8px 11px; box-shadow: inset 0 0 0 1px var(--ring); min-width: 0; }
 .fact .l { font-size: 11.5px; color: var(--muted); }
@@ -227,8 +228,8 @@ dialog pre { margin: 0; padding: 16px; overflow: auto; max-height: calc(100vh - 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const NODES = [["C", "State"], ["R", "Research"], ["F", "Value gate"], ["S", "PRD"], ["D", "Develop"], ["B", "Build"], ["V", "Validate"], ["Y", "Ship"]];
-const ICON = { GUARD: "!", SHIPPED: "✓", REJECTED: "✕", NOOP: "!", RUNNING: "◌" };
-const WORD = { GUARD: "Blocked", SHIPPED: "Shipped", REJECTED: "Fully rejected", NOOP: "NOOP", RUNNING: "Running" };
+const ICON = { GUARD: "!", PUSH_FAILED: "!", UNVERIFIED: "!", UNCONFIRMED: "?", LIMIT: "!", SHIPPED: "✓", REJECTED: "✕", NOOP: "!", RUNNING: "◌" };
+const WORD = { GUARD: "Blocked", PUSH_FAILED: "Push failed", UNVERIFIED: "Local only", UNCONFIRMED: "Unconfirmed", LIMIT: "Usage limit", SHIPPED: "Shipped", REJECTED: "Fully rejected", NOOP: "NOOP", RUNNING: "Running" };
 const STATUS = { running: "Running", parked: "Waiting for a human", done: "Done", stopped: "Stopped", idle: "Not started" };
 const GATE = { traj: "Trajectory", audit: "Audit", jev_same: "Jev", position: "Positioning" };
 let S = null, selected = null, ideaTab = "active", tabPicked = false, tableView = false;
@@ -396,6 +397,8 @@ function renderHeader() {
   // The driver also parks when a safety check needs manual inspection.
   const reason = run.parkedReason || run.stopReason || "";
   const review = /left the loop branch|could not move its commits off/i.test(reason) ? "Inspect the branch"
+    : /unreviewed local commit/i.test(reason) ? "Review local commits"
+    : /protected files changed|autonomous positioning changed protected/i.test(reason) ? "Review protected files"
     : /changed protected paths/i.test(reason) ? "Review protected files"
     : /no gate hand-backs/i.test(reason) ? "Check missing reviews"
     : last?.verdict === "GUARD" ? "Inspect the last round" : "";
@@ -462,7 +465,7 @@ function renderRound() {
   $("roundBody").className = "";
   const v = verdictOf(r) || "Unfinished";
   const flags = [r.reset ? "RESET" : "", r.maint ? "MAINT" : ""].filter(Boolean);
-  const facts = [["Why", r.why], ["Category", r.category], ["Funnel", r.step], ["Rejected", `${r.rejects || 0} ideas`], ["Time", dur(roundDur(r, i))],
+  const facts = [["Why", r.why], ["Pushed", r.pushedLate ? "with a later push" : ""], ["Category", r.category], ["Funnel", r.step], ["Rejected", `${r.rejects || 0} ideas`], ["Time", dur(roundDur(r, i))],
     ["Started", r.start ? new Date(r.start).toLocaleString("en-US", { hour12: false, month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }) : ""]].filter(([, x]) => x);
   const spans = r.steps.map((s, j) => new Date(r.steps[j + 1]?.ts || roundEnd(r, i) || S.generatedAt) - new Date(s.ts));
   const maxSpan = Math.max(1, ...spans.filter((x) => x > 0));

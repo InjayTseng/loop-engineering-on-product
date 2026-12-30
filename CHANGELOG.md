@@ -4,6 +4,24 @@ Newest first. Commit ids link a change to its tests and its reasoning. **v3.1** 
 
 ## Unreleased
 
+### v3.3 (branch `v3.3`): a run you can leave alone
+
+**Adopters:** after `scripts/loop-kit.sh update`, re-run `scripts/install-hooks.sh`, and start the driver once with `--accept-local` if you have reviewed local commits that are not on `origin`.
+
+**Behaviour changes**
+- Without `jq`, a finished round is `UNVERIFIED` and stays local. It used to be pushed. `PUSH_UNVERIFIED="true"` restores that.
+- The driver parks on any loop-branch commit it has not checked, including ones you made by hand. `--accept-local` records them as reviewed.
+
+**Fixed**
+- A round killed after committing left an unchecked commit that went out with the next round's push. The driver now tracks the newest commit it has checked and pushes only that one.
+- Two drivers could run in one working tree. The second is now refused; a stale lock is taken over, unless the dead driver's agent is still working.
+- Autonomous positioning could change human-only fields and count as a success. The driver now compares the fields, restores the files, keeps the attempted change in `.loop/position-NNN.diff`, and parks.
+- `loop-kit install` replaced a file or git hook you already had. Your file is kept and the framework's is written as `.kit-new`; an existing `pre-push` hook is chained.
+- A round whose push failed replayed as shipped on the dashboard. The driver now writes one final `RESULT` line per round, and the dashboard reads that.
+
+**Tests**
+- New `scripts/test-safety.sh`, run on Linux and on macOS `/bin/bash` 3.2.
+
 ### v3.2 (branch `v3.2`): the driver's checks before anything is pushed
 
 **Adopters: after `scripts/loop-kit.sh update`, re-run `scripts/install-hooks.sh`.** The new pre-push hook refuses any push while `LOOP_NO_PUSH=1`; the driver warns when it finds the older hook.

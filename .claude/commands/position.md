@@ -47,4 +47,6 @@ On APPROVE: write `product/positioning.md` (bump `version`, `approved_by: human`
 Final line, verbatim: `POSITION: AGREED`, `POSITION: HOLD` or `POSITION: DISAGREE`. Never `APPROVED` —
 that word is reserved for a human. The driver checks this mechanically: it resumes only when the
 soft fields of the positioning file (or their mirror in `loop.config.env`) actually changed, and
-parks on anything else, an `AGREED` that changed nothing included.
+parks on anything else, an `AGREED` that changed nothing included. It also compares every other field:
+if a human-only field (target user, problem, non-goals, trust rules) or an unrelated config key differs,
+it restores both files and parks.

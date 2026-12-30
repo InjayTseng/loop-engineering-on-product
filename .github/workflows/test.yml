@@ -20,6 +20,8 @@ jobs:
         run: shellcheck -S error scripts/*.sh scripts/adapters/*.sh
       - name: driver (stubbed claude)
         run: bash scripts/test-driver.sh
+      - name: safety (interruptions, second driver, hard fields, final results)
+        run: bash scripts/test-safety.sh
       - name: loop-kit (install / update)
         run: bash scripts/test-kit.sh
       - name: eval (labels, baseline)
@@ -55,5 +57,7 @@ jobs:
           bash -c '[ "${BASH_VERSINFO[0]}" = 3 ]' && /bin/bash -c '[ "${BASH_VERSINFO[0]}" = 3 ]'
       - name: driver (stubbed claude) under bash 3.2
         run: /bin/bash scripts/test-driver.sh
+      - name: safety under bash 3.2
+        run: /bin/bash scripts/test-safety.sh
       - name: loop-kit (install / update) under bash 3.2
         run: /bin/bash scripts/test-kit.sh
