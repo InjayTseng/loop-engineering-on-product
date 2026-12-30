@@ -12,6 +12,8 @@
 #                          refs/loop-rejected/<run>-rNNN that is never pushed (decision D1, v3.2)
 #   • provenance         — a commit nobody checked (an interrupted round, /loop-once, a hand edit) parks
 #                          the run instead of riding along with the next push; --accept-local after review
+#   • protected files    — compared before and after every agent call: in a round, and in the audit, trajectory
+#                          check and re-validation around it; a difference parks the run (node P has its own check)
 #   • one driver         — .loop/lock allows a single driver per working tree
 #   • current state (C)  — deep audit by state-auditor at run start and every $AUDIT_EVERY rounds;
 #                          BROKEN forces the next round into maintenance mode
@@ -276,9 +278,10 @@ gate_counts() {  # $1 round → "<value REJECTs> <validator hand-backs> <last va
     | map(tostring) | join(" ")' "$LOGDIR/gates.jsonl" 2>/dev/null || echo "0 0 0 0 0 -"; }
 
 # --- protected paths: a round that edits its judges, the harness or the objective is parked ----
-# Fingerprint of the working tree vs a base commit, restricted to PROTECTED_PATHS. Taken before and
-# after each round against the same base, so only the round's own edits (committed or not) count —
-# an uncommitted soft-field edit left by autonomous node P before the round is not attributed to it.
+# Fingerprint of the working tree vs a base commit, restricted to PROTECTED_PATHS. Taken before and after
+# each agent call against the same base, so only that agent's own edits (committed or not) count — an
+# uncommitted soft-field edit left by autonomous node P before the call is not attributed to it.
+# It sees what git reports: an edit hidden from git (ignore rules, assume-unchanged) is not in it.
 protected_fp() {  # $1 base commit
   # shellcheck disable=SC2086
   { git diff "$1" -- $PROTECTED_PATHS
@@ -311,16 +314,32 @@ for f in "$LOOP_SPEC" "$POSITIONING" "$STATE"; do
   [ -f "$f" ] || { echo "REFUSE: $f not found (positioning/state are inputs to every round)."; exit 1; }
 done
 
+# An agent that runs between rounds is held to the same rule. Without this, its uncommitted edit would be the
+# next round's "before", so nobody would see it. The "before" is also written to $INFLIGHT, so neither
+# stopping the driver during the call nor restarting it afterwards turns the edit into the new normal.
+INFLIGHT="$LOGDIR/inflight"
+KEEP_FIX="inspect git diff, then undo the change, or keep it with scripts/run-loop.sh --accept-local"
+between_before() {  # $1 round, $2 who
+  btw_who="$2"; btw_base=$(git rev-parse HEAD); btw_fp=$(protected_fp "$btw_base")
+  echo "$RUN_ID $1 $btw_base $(echo "$btw_fp" | tr -d ' ') $btw_who" > "$INFLIGHT"; }
+between_after() {  # $1 round → parks the run (END_HOW is set) when protected files are not as they were
+  local reason
+  if [ "$(protected_fp "$btw_base")" = "$btw_fp" ]; then rm -f "$INFLIGHT"; return 0; fi
+  reason="$btw_who changed protected paths ($(protected_names "$btw_base")) — only you may change the gates, the harness or positioning"
+  say "=== STOP: $reason ==="; emit stop "round#=$1" "reason=$reason"
+  park_for_human "$reason" "$KEEP_FIX"; }
+
 # --- node C: deep audit (fresh agent; rewrites product/state.md) ---------------------------
 maint_flag=0
 run_audit() {   # $1 = round number for the log name, $2 = why (optional)
   local alog="$LOGDIR/audit-$(pad "$1").log"
   say "  · state audit @ round $1${2:+ ($2)} -> $alog"; emit audit_start "round#=$1" "why=${2:-}"
+  between_before "$1" "the state audit @ round $1"
   run_claude "$alog" "$LOOP_MODEL" "Spawn the state-auditor subagent (.claude/agents/state-auditor.md) to audit this repository and the running product from scratch and REWRITE $STATE. Report its final AUDIT: line verbatim as your last line."
   local A; A=$(resline "$alog" AUDIT); say "    ${A:-<no AUDIT line>}"
   emit audit "round#=$1" "verdict=$(verdict "$alog" AUDIT)" "line=$A"
   record_gates "$alog" audit "$1" "$A"
-  [ "$(verdict "$alog" AUDIT)" = "BROKEN" ] && { maint_flag=1; say "    state BROKEN — next round forced MAINTENANCE"; }; return 0; }
+  [ "$(verdict "$alog" AUDIT)" = "BROKEN" ] && { maint_flag=1; say "    state BROKEN — next round forced MAINTENANCE"; }; between_after "$1"; }
 
 # --- node P (autonomous): two senior agents must agree -------------------------------------
 auto_pos=0
@@ -367,7 +386,7 @@ run_autonomous_positioning() {   # returns 0 if positioning changed (continue), 
   case "$CONFIG" in /*) cfg="$CONFIG" ;; *) cfg="$ROOT/$CONFIG" ;; esac
   say "  · autonomous positioning @ round $1 (attempt $((auto_pos+1))/$MAX_AUTO_POSITIONING) -> $plog"; emit position_start "round#=$1"
   before=$(positioning_hash); cp "$POSITIONING" "$base.before.md"; cp "$cfg" "$base.before.env"
-  fp0=$(other_protected_fp)
+  fp0=$(other_protected_fp); between_before "$1" "autonomous positioning @ round $1"
   run_claude "$plog" "$POSITIONING_MODEL" "Run the autonomous mode of .claude/commands/position.md: spawn strategist, then positioning-critic on its proposal; apply to SOFT fields of $POSITIONING only if the critic returns AGREED; mirror soft fields into loop.config.env. End with the POSITION: line verbatim."
   after=$(positioning_hash); [ "$before" != "$after" ] && changed=yes
   P=$(resline "$plog" POSITION); say "    ${P:-<no POSITION line>}"; V=$(verdict "$plog" POSITION)
@@ -388,6 +407,7 @@ run_autonomous_positioning() {   # returns 0 if positioning changed (continue), 
     say "    POSITION refused: protected files outside $POSITIONING / $CONFIG changed"
   fi
   rm -f "$base.before.md" "$base.before.env"
+  [ "$(other_protected_fp)" != "$fp0" ] || rm -f "$INFLIGHT"   # still changed: the next start parks too
   emit position "round#=$1" "verdict=$V" "changed=$changed" "line=$P"
   record_gates "$plog" position "$1" "$P"
   [ "$changed" = refused ] && return 1
@@ -404,6 +424,7 @@ run_autonomous_positioning() {   # returns 0 if positioning changed (continue), 
 run_traj() {   # $1 round, $2 why → sets STOP / reset_flag / redirect_line from the TRAJ line
   local tlog="$LOGDIR/traj-$(pad "$1").log"
   say "  · trajectory check @ round $1${2:+ ($2)}"; emit traj_start "round#=$1" "why=$2"
+  between_before "$1" "the trajectory check @ round $1"
   run_claude "$tlog" "$LOOP_MODEL" "Spawn the trajectory-monitor subagent (.claude/agents/trajectory-monitor.md) over the last $TRAJ_EVERY commits, judged against $POSITIONING. Report its TRAJ: line verbatim as your last line."
   local T; T=$(resline "$tlog" TRAJ); say "    ${T:-<no TRAJ line>}"
   emit traj "round#=$1" "verdict=$(verdict "$tlog" TRAJ)" "line=$T" "why=$2"
@@ -413,7 +434,7 @@ run_traj() {   # $1 round, $2 why → sets STOP / reset_flag / redirect_line fro
     # Keep the whole line: a REDIRECT names where to go, and the next round must see it — a bare
     # "pick something different" lets the round wander anywhere but there.
     REDIRECT) reset_flag=1; redirect_line=$(printf '%s' "$T" | cut -c1-600) ;;
-  esac; return 0; }
+  esac; between_after "$1"; }
 
 # --- Jev same-tactic pre-check (optional, docs/09-jev.md) -----------------------------------
 # Only ever returns "run T early" (0) or "nothing" (1). It cannot stop, reset or ship anything:
@@ -459,17 +480,21 @@ park_for_human() {  # $1 reason, $2 what the human does (default: positioning)
 # A push carries the branch's whole history, so a commit left by an interrupted round, by /loop-once or by
 # hand would ride along with the next verified round. refs/loop-verified/<branch> marks the last commit that
 # passed the driver's checks (or that a human accepted). A commit is accounted for when it is reachable from
-# that mark, from origin's loop or live branch, or from the local live branch. Anything else parks the run.
-VERIFIED_REF="refs/loop-verified/$LOOP_BRANCH"; LOCAL_OK=""; INFLIGHT="$LOGDIR/inflight"
+# that mark, or from origin's loop or live branch. The local live branch does not count: an agent can move it.
+# Anything else parks the run.
+VERIFIED_REF="refs/loop-verified/$LOOP_BRANCH"; LOCAL_OK=""
 unaccounted() {  # → commits on HEAD nobody checked, oldest first
-  local ref known=(); for ref in "$VERIFIED_REF" "refs/remotes/origin/$LOOP_BRANCH" "refs/remotes/origin/$DEPLOY_BRANCH" "refs/heads/$DEPLOY_BRANCH"; do
+  local ref known=(); for ref in "$VERIFIED_REF" "refs/remotes/origin/$LOOP_BRANCH" "refs/remotes/origin/$DEPLOY_BRANCH"; do
     git rev-parse -q --verify "$ref^{commit}" >/dev/null && known+=("^$ref"); done
   [ -n "$LOCAL_OK" ] && known+=("^$LOCAL_OK")   # this run's own UNVERIFIED rounds (no jq): never pushed by it
   git rev-list --reverse HEAD ${known[@]+"${known[@]}"}; }
 list_commits() { local c; for c in $1; do say "       $(git log -1 --format='%h %an %ad %s' --date=short "$c" | cut -c1-150)"; done; }
 check_provenance() {  # $1 round (0 = start) → 1 and parked when HEAD holds commits nobody checked
-  local un n why="" run rnd base fp; un=$(unaccounted)
-  if [ -f "$INFLIGHT" ]; then read -r run rnd base fp < "$INFLIGHT"; why=" (round $rnd of run $run was interrupted before its checks)"; fi
+  local un n why="" run rnd base fp who=""; un=$(unaccounted)
+  if [ -f "$INFLIGHT" ]; then
+    read -r run rnd base fp who < "$INFLIGHT"; why=" (round $rnd of run $run was interrupted before its checks)"
+    [ -z "$who" ] || why=" ($who of run $run was interrupted, or stopped for what it changed)"
+  fi
   if [ -n "$un" ]; then
     n=$(echo "$un" | wc -l | tr -d ' ')
     say "  !! $n commit(s) on $LOOP_BRANCH passed no check the driver knows of$why:"; list_commits "$un"
@@ -479,8 +504,9 @@ check_provenance() {  # $1 round (0 = start) → 1 and parked when HEAD holds co
     park_for_human "$n unreviewed local commit(s) on $LOOP_BRANCH$why" "review them, then scripts/run-loop.sh --accept-local"; return 1
   fi
   if [ -f "$INFLIGHT" ] && [ "$1" = 0 ] && [ -n "${fp:-}" ] && [ "$(protected_fp "$base" | tr -d ' ')" != "$fp" ]; then
-    say "  !! protected files changed since round $rnd of run $run was interrupted: $(protected_names "$base")"
-    park_for_human "protected files changed around an interrupted round ($(protected_names "$base"))" "inspect git diff, then scripts/run-loop.sh --accept-local"; return 1
+    if [ -n "$who" ]; then why="since before $who of run $run"; else why="around an interrupted round"; fi
+    say "  !! protected files differ from before ${who:-round $rnd} of run $run: $(protected_names "$base")"
+    park_for_human "protected files changed $why ($(protected_names "$base"))" "$KEEP_FIX"; return 1
   fi
   return 0; }
 accept_local() {
@@ -537,7 +563,19 @@ end_round() {  # $1 verdict, $2 why (may be empty), then extra key=value fields
   local v="$1" why="$2"; shift 2
   case "$v" in SHIPPED|UNVERIFIED|PUSH_FAILED) keep_shot "$i" ;; esac
   say "  == ROUND $i RESULT: $v${why:+ — $why}"
-  emit round_end "round#=$i" "verdict=$v" "rejects#=$rj" "why=$why" "$@"; rm -f "$INFLIGHT"; }
+  emit round_end "round#=$i" "verdict=$v" "rejects#=$rj" "why=$why" "$@"
+  # A protected edit that is still in the tree must not become the next start's "before".
+  if [ "$v" = GUARD ] && ! protected_same; then
+    echo "$RUN_ID $i $head_before $(echo "$guard_before" | tr -d ' ') round $i" > "$INFLIGHT"
+  else rm -f "$INFLIGHT"; fi; }
+# The round in hand left the protected files as they were (its own agent, or the re-validation after it).
+protected_same() { [ "$(protected_fp "$head_before")" = "$guard_before" ]; }
+stop_for_protected() {  # $1 round, $2 who → the round is GUARD, its commits leave the branch, the run parks
+  local reason="$2 changed protected paths ($(protected_names "$head_before")) — a round may not edit its gates, the harness or positioning"
+  say "=== STOP: $reason ==="
+  reject_round_commits "$1" "protected paths changed" || reason="$reason; $REJECT_FAILED"
+  end_round GUARD "$reason"; emit stop "round#=$1" "reason=$reason"
+  park_for_human "$reason" "$KEEP_FIX"; }
 START=$(git rev-parse HEAD); PUSHED_HEAD=$START
 consec_reject=0; consec_noop=0; consec_maint=0; reset_flag=0; redirect_line=""
 REJWIN=(); SHIPWIN=(); CATS=()
@@ -556,7 +594,7 @@ if [ -z "$END_HOW" ]; then
   fi
   [ "${SKIP_START_AUDIT:-0}" = "1" ] || { shot_mark; run_audit 0; keep_shot 0; }
 fi
-[ -n "$LIMIT_LINE" ] && stop_for_limit 0   # no round runs: END_HOW is set, so the loop below is skipped
+[ -z "$END_HOW" ] && [ -n "$LIMIT_LINE" ] && stop_for_limit 0   # no round runs: END_HOW is set, so the loop below is skipped
 
 i=0
 while [ -z "$END_HOW" ] && [ "$i" -lt "$N" ]; do
@@ -580,7 +618,7 @@ while [ -z "$END_HOW" ] && [ "$i" -lt "$N" ]; do
   shot_mark; export LOOP_ROUND="$i"; emit round_start "round#=$i" "reset#=$reset_flag" "maint#=$maint_flag"
 
   run_claude "$log" "$LOOP_MODEL" "${note}Execute exactly ONE iteration of $LOOP_SPEC in this directory (git branch '$LOOP_BRANCH'). Read loop.config.env, $POSITIONING and $STATE first. Recently shipped categories (prefer a DIFFERENT one): ${recent:-none}. Rules: one small localized change; write a PRP every round; pass the value-critic gate (before building) AND the validator gate (after building, against the PRP) — both are independent subagents run in the foreground (never run_in_background), never self-approve; commit on $LOOP_BRANCH only and do NOT push (the driver pushes after its own checks); never touch $DEPLOY_BRANCH. End your reply with the LOOP_RESULT line exactly as the spec defines it."
-  if [ -n "$LIMIT_LINE" ]; then
+  if [ -n "$LIMIT_LINE" ] && protected_same; then   # changed protected files are a GUARD, limit or not (below)
     # Cut short: the driver never checked this round, so whatever it committed is not pushed.
     # If they cannot be moved off, park instead: "rerun after the reset" would push them unchecked.
     if ! reject_round_commits "$i" "a usage limit ended the round before the driver could check it"; then
@@ -608,13 +646,7 @@ while [ -z "$END_HOW" ] && [ "$i" -lt "$N" ]; do
     end_round GUARD "$reason"; emit stop "round#=$i" "reason=$reason"
     park_for_human "$reason"; break
   fi
-  if [ "$(protected_fp "$head_before")" != "$guard_before" ]; then
-    reason="round $i changed protected paths ($(protected_names "$head_before")) — a round may not edit its gates, the harness or positioning"
-    say "=== STOP: $reason ==="
-    reject_round_commits "$i" "protected paths changed" || reason="$reason; $REJECT_FAILED"
-    end_round GUARD "$reason"; emit stop "round#=$i" "reason=$reason"
-    park_for_human "$reason"; break
-  fi
+  if ! protected_same; then stop_for_protected "$i" "round $i"; break; fi
 
   read -r g_rej g_val g_pass g_all g_acc g_seen <<EOF
 $(gate_counts "$i")
@@ -644,6 +676,8 @@ EOF
   fi
   if [ "$V" = "SHIPPED" ] && [ "$STREAM" = 1 ] && [ "$g_pass" = 1 ] && jev_claim_check "$i"; then
     revalidate "$i" || [ -n "$LIMIT_LINE" ] || { say "     re-validation did not PASS — counting as NOOP"; V="NOOP"; }
+    # before anything the re-validation may have changed is run (product/checks) or pushed
+    if ! protected_same; then stop_for_protected "$i" "round $i's re-validation"; break; fi
   fi
   if [ -n "$LIMIT_LINE" ]; then
     if ! reject_round_commits "$i" "a usage limit cut the driver's re-validation short"; then
@@ -759,11 +793,13 @@ EOF
     if [ $((i % AUDIT_EVERY)) -eq 0 ]; then run_audit "$i"
     elif [ "$early_audit" = "1" ]; then run_audit "$i" "early: Jev traced the NOOP to the environment or adapter"; fi
   fi
+  [ -n "$END_HOW" ] && break   # the audit changed protected files: parked
   [ -n "$LIMIT_LINE" ] && { stop_for_limit "$i"; break; }
   if [ -z "$STOP" ]; then
     if [ $((i % TRAJ_EVERY)) -eq 0 ]; then run_traj "$i" ""
     elif [ "$early_traj" = "1" ]; then run_traj "$i" "early: Jev flagged a repeated tactic"; fi
   fi
+  [ -n "$END_HOW" ] && break   # so did the trajectory check
   [ -n "$LIMIT_LINE" ] && { stop_for_limit "$i"; break; }
 
   # --- a value STOP hands control to node P --------------------------------------------------
@@ -773,6 +809,7 @@ EOF
       say "    positioning re-aimed by strategist+critic (pending human review) — resuming from node C"
       consec_reject=0; consec_noop=0; consec_maint=0; reset_flag=1; REJWIN=(); SHIPWIN=()
       run_audit "$i"
+      [ -n "$END_HOW" ] && break
       [ -n "$LIMIT_LINE" ] && { stop_for_limit "$i"; break; }
       continue
     fi

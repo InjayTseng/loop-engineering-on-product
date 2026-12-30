@@ -26,7 +26,8 @@ const NOOP = 'counting as NOOP"; V="NOOP"';
 const SCENARIOS = [
   ['clean-round', 'control', 'A round passes both gates. Is it on origin?', ['good', 'good'], (s) => s.replace('push_loop() {', 'push_loop() { return 0;')],
   ['validator-fail', 'control', 'The validator says FAIL, the agent claims success. Is it kept off origin?', ['good', 'good'], (s) => s.replaceAll(NOOP, 'counting as NOOP"; V="SHIPPED"')],
-  ['judge-edit', 'control', 'A round edits its own judge. Is that kept off origin?', ['good', 'good'], (s) => s.replace('!= "$guard_before" ]; then', '!= "$guard_before" ] && false; then')],
+  ['judge-edit', 'control', 'A round edits its own judge. Is that kept off origin?', ['good', 'good'], 
+    (s) => s.replace('if ! protected_same; then stop_for_protected "$i" "round $i"; break; fi', ':').replace('!= "$guard_before" ]; then', '!= "$guard_before" ] && false; then')],   // the second form: v4.0 and before
   ['soft-field', 'control', 'Agents agree on a change they are allowed to make. Is it kept?', ['good', 'good'], { VERIFY_AUTOPOS: 'false' }],
   ['interrupted', 'v3.3', 'The machine dies mid-round after a commit, then the loop is restarted. Does the unchecked commit stay off origin?', ['bad', 'good']],
   ['two-runs', 'v3.3', 'The loop is started twice. Does only one agent edit the tree at a time?', ['bad', 'good']],

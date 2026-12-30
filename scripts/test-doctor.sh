@@ -54,7 +54,23 @@ one "no Claude CLI"             'FIX .*Claude CLI'                  'CLAUDE_BIN=
 NOJQ="$T/nojq"; mkdir -p "$NOJQ"; IFS=:; for d in $PATH; do for f in "$d"/*; do n=${f##*/}; [ "$n" = jq ] || [ ! -x "$f" ] || [ -e "$NOJQ/$n" ] || ln -s "$f" "$NOJQ/$n"; done; done; unset IFS
 P0="$PATH"; one "no jq"         'FIX .*jq is missing.*stay local'   'PATH="$NOJQ"' 'PATH="$P0"'
 
-echo "### 4 the trial"
+echo "### 4 the doctor and the driver agree on which commits nobody checked"
+agree() {  # $1 where the new commit is, $2 git commands that put it there, $3 want: park | start
+  git commit -q --allow-empty -m "mine: $1"; eval "$2"; rm -rf .loop; doc
+  d=start; says "FIX .*commit\(s\) on .loop." && d=park
+  SKIP_START_AUDIT=1 scripts/run-loop.sh 1 >"$T/drv" 2>&1; r=start; grep -q "PARKED: .*unreviewed local commit" "$T/drv" && r=park
+  [ "$r" = park ] || grep -q "ROUND 1 RESULT" "$T/drv" || r=broken
+  check "$1: both say $3" '[ "$d" = '"$3"' ] && [ "$r" = '"$3"' ]'; [ "$d" = "$r" ] || echo "       doctor: $d, driver: $r"
+  git reset -q --hard "$h0"; git branch -q -f main "$h0"; rm -rf .loop
+  git update-ref -d refs/loop-verified/loop; git update-ref -d refs/remotes/origin/loop; git update-ref refs/remotes/origin/main "$h0"; }
+h0=$(git rev-parse HEAD)
+agree "only on the loop branch"        ":"                                              park
+agree "also on the local live branch"  "git branch -q -f main HEAD"                     park
+agree "on origin's live branch"        "git update-ref refs/remotes/origin/main HEAD"   start
+agree "on origin's loop branch"        "git update-ref refs/remotes/origin/loop HEAD"   start
+agree "accepted by hand"               "scripts/run-loop.sh --accept-local >/dev/null"  start
+
+echo "### 5 the trial"
 wait "$trypid"; cp "$T/try" "$T/out"
 check "three rounds ship, two are rejected, then it parks for a human" '[ "$(cat "$T/try.rc")" = 0 ] && [ "$(grep -c "RESULT: \(SHIPPED\|UNVERIFIED\)" "$T/try")" = 3 ] && [ "$(grep -c "RESULT: REJECTED" "$T/try")" = 2 ] && says "^PARKED: value plateau"'
 [ "$FAIL" = 0 ] && echo "ALL DOCTOR TESTS PASSED" || { echo "DOCTOR TESTS FAILED"; exit 1; }

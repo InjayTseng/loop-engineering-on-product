@@ -94,9 +94,9 @@ These are counts of changes, not proof that they helped. Whether any of them mov
 
 - **Your live branch.** The driver runs only on the loop branch and a local git hook refuses pushes to the live one. The hook is a backstop: also require a pull request for the live branch on your git host.
 - **Permissions.** Overnight rounds run Claude Code with `--dangerously-skip-permissions`. An agent can run any command your user can. Use a machine or account where that is acceptable.
-- **Only checked commits are pushed.** Changes that fail a check, or that nobody checked, stay on your machine. If the loop is interrupted, it asks you to look before it goes on.
+- **Only checked commits are pushed.** Changes that fail a check, or that nobody checked, stay on your machine. The check covers a round as a whole: the driver does not tie the validator's PASS to one commit, so a commit the agent adds later in the same round goes out with it. If the loop is interrupted, it asks you to look before it goes on.
 - **Cost.** A night can cost $50–200. See [cost routing](docs/05-loop.md#model-and-cost-routing).
-- **Your part.** Target user, problem and trust rules are changed only by you. When ideas run out, the loop parks and says why.
+- **Your part.** Target user, problem and trust rules are yours to change. The driver compares them, and the loop's own rules, before and after every agent call; if an agent changed them, the run stops and waits for you. This catches mistakes, not deliberate evasion: an agent has a full shell and can hide an edit from git. When ideas run out, the loop parks and says why.
 
 What is proven and what is not: [Status and limits](#status-and-limits).
 
@@ -313,11 +313,11 @@ What changed and when, with commit ids: [`CHANGELOG.md`](CHANGELOG.md).
 │   ├── try.sh · try/         # the no-cost trial: a scripted agent on a sample page
 │   ├── test-kit.sh           # tests for loop-kit.sh
 │   ├── checks.mjs            # specs must face what was measured; runs your own product/checks/
-│   ├── test-safety.sh        # interrupted runs, two runs at once, forbidden positioning edits, failed pushes
+│   ├── test-safety.sh        # interrupted runs, two runs at once, forbidden edits by any agent, failed pushes
 │   ├── install-hooks.sh      # pre-push hook: refuses DEPLOY_BRANCH, and any push while LOOP_NO_PUSH=1
 │   └── adapters/             # web-check.mjs · ios-shot.sh
 ├── loop.config.env           # the one file you fill in
-├── docs/                     # 00–14
+├── docs/                     # 00–15
 ├── examples/                 # four sets of real runs, logs included (ios-v3-stops: a de-identified excerpt)
 └── .github/workflows/        # @claude mentions + PR review (optional)
 ```

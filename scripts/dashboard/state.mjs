@@ -100,7 +100,7 @@ export function parseLoopLog(text) {
       // v3.3: node P touched human-only fields; the driver restored them and parked
       const p = [...ev].reverse().find((e) => e.type === "position"); if (p) p.changed = "refused";
     } else if ((m = l.match(/^=== STOP: (.*) ===$/))) {
-      if (lastEnd && /^round \d+ (changed protected paths|left the loop branch)/.test(m[1])) lastEnd.verdict = "GUARD";
+      if (lastEnd && /^round \d+(?:'s re-validation)? (changed protected paths|left the loop branch)/.test(m[1])) lastEnd.verdict = "GUARD";
       ev.push({ type: "stop", round: gateRound, reason: m[1] });
     } else if ((m = l.match(/^=== PARKED: (.*?) — (?:positioning needs a human|review them, then|inspect git diff, then)/))) {
       ev.push({ type: "park", reason: m[1] });
