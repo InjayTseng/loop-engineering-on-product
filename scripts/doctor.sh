@@ -101,7 +101,8 @@ if [ -f .loop-kit.lock ] && [ -n "$(git status --porcelain -- .loop-kit.lock "$C
   fix "the loop's setup is not committed yet" "review and commit it: git status"
 elif [ -n "$(git status --porcelain 2>/dev/null)" ]; then note "there are uncommitted changes; a round could commit or trip over them"; fi
 if [ "$br" = "$LOOP_BRANCH" ]; then
-  known=(); for ref in "refs/loop-verified/$LOOP_BRANCH" "refs/remotes/origin/$LOOP_BRANCH" "refs/remotes/origin/$DEPLOY_BRANCH" "refs/heads/$DEPLOY_BRANCH"; do
+  # the same list as unaccounted() in run-loop.sh; test-doctor.sh checks that the two agree
+  known=(); for ref in "refs/loop-verified/$LOOP_BRANCH" "refs/remotes/origin/$LOOP_BRANCH" "refs/remotes/origin/$DEPLOY_BRANCH"; do
     git rev-parse -q --verify "$ref^{commit}" >/dev/null && known+=("^$ref"); done
   n=$(git rev-list --count HEAD ${known[@]+"${known[@]}"} 2>/dev/null || echo 0)
   if [ "$n" -gt 0 ]; then fix "$n commit(s) on '$LOOP_BRANCH' that neither the driver nor you have marked as checked" "review them (git log -$n), then: scripts/run-loop.sh --accept-local"; fi

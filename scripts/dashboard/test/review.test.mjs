@@ -65,6 +65,9 @@ eq("a usage limit says start again", [buildState(d).mode, /after the reset/.test
 events({ ts: "2026-01-01T00:03:00Z", type: "round_start", round: 3 }); put(".loop/run.pid", `${process.pid}\n`);
 { const s = buildState(d); eq("running; the open call is not missing data", [s.mode, s.review.cost.calls, s.review.cost.missing], ["running", 3, 2]); }
 rmSync(join(d, ".loop/run.pid"));
+git("branch", "-f", "main", "loop");
+eq("on the local live branch only: still not on the remote", [parked(plateau).review.unpushedCount, parked(plateau).review.changes.map((c) => c.pushed)], [1, [true, false]]);
+git("branch", "-f", "main", base);
 git("update-ref", "refs/remotes/origin/main", c1);
 { const s = parked(plateau); eq("one of two merged", [s.review.waiting, s.review.changes.map((c) => c.waiting)], [1, [false, true]]); }
 git("checkout", "-q", "main"); git("merge", "-q", "--squash", "loop"); git("commit", "-qm", "squash"); git("checkout", "-q", "loop");

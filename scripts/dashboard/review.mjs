@@ -96,7 +96,8 @@ export function buildReview(root, { run, runId, events, rounds, cfg, ideas }) {
   // On live: reachable from it, or the live branch already has the same files (a squash merge of everything).
   const same = liveRefs.some((ref) => git(root, "rev-parse", `${ref}^{tree}`) === git(root, "rev-parse", `${loopRef}^{tree}`));
   const waiting = same || !liveRefs.length ? new Set() : list(loopRef, ...liveRefs.map((r) => `^${r}`));
-  const local = exists(loopRef) ? list(loopRef, ...[remote, ...liveRefs].filter(exists).map((r) => `^${r}`)) : new Set();
+  // Not on the remote: only origin's branches say so. The local live branch may be ahead of origin.
+  const local = exists(loopRef) ? list(loopRef, ...[remote, `refs/remotes/origin/${live}`].filter(exists).map((r) => `^${r}`)) : new Set();
   const repo = githubRepo(git(root, "remote", "get-url", "origin"));
 
   const gates = jsonl(join(root, ".loop/gates.jsonl")).filter((g) => runId && g.run === runId && ["round", "reval"].includes(g.kind) && g.agent === (cfg.GATE_VALIDATOR_AGENT || "validator"));
