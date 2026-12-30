@@ -106,12 +106,9 @@ How to read it: yellow diamonds are **gates** — each judgment goes to an indep
 
 `node scripts/dashboard/serve.mjs` opens a local, read-only dashboard at http://127.0.0.1:4400. It reads only the files the loop already writes and never steers it.
 
-![Loop dashboard, simulated run: round 4 is in D (develop) after a RESET; round 2 was fully rejected; in round 3 Jev flagged a repeated tactic and the early trajectory check returned REDIRECT](docs/img/dashboard-live.png)
+![Simulated run showing round 4 shipping, a pause for a positioning decision, and round 5 starting after review](docs/img/watch-it-run.gif)
 
-- **Now:** the round, the node on C→R→F→S→D→B→V→Y it has reached, and how long the step and the round have taken.
-- **History:** each round's result, with the number of ideas rejected inside it and the gate events (T / A / J / P).
-- **Stop conditions:** how far each of the driver's four stop thresholds is from firing, computed with the same rules as `scripts/run-loop.sh`.
-- **Ideas and Jev:** every idea in the ledger with its status, and the latest Jev calls.
+In this 14-second demo, **Your turn** asks whether to prioritize annual upgrades or free trials. The loop resumes after a simulated review. Select a round to see its timeline, gate decisions and files.
 
 Past runs can be replayed from their `loop.log`. See [`docs/10-dashboard.md`](docs/10-dashboard.md).
 

@@ -10,24 +10,16 @@ node scripts/dashboard/serve.mjs            # opens http://127.0.0.1:4400, refre
 
 ## What is on the screen
 
-| Section | Question it answers | Data source |
-|---|---|---|
-| Status pill + banner | Is it running? Has it stopped? Why? "Done" means the run reached its round cap; a run that ended on a stop (usage limit, `MAX_NOOP`, a guard) or a park shows that instead, with its reason | `.loop/run.pid` (is the process alive), `.loop/state` (`WAITING_FOR_P`), `stop` / `park` / `done` events (the driver emits `done` only at the round cap; a `stop` outranks `done` unless autonomous P agreed after it and the run went on) |
-| Now | Which round, which step of C→R→F→S→D→B→V→Y, how long this step has taken; T / P / deep C light up while the driver runs them | `round_start` and `step`, `*_start` in `events.jsonl` |
-| History | Each round's result (✓ shipped / ✕ fully rejected / ! NOOP), how many ideas were rejected inside it, which rounds had gate events (T / A / J / P; red and yellow mean STOP / REDIRECT and the like) | `round_end`, `traj`, `audit`, `jev_same`, `position` |
-| Round N | Category, funnel, commit, a timeline of every step, the gates' original text, the round's PRP / brief / round log | the same, plus `git show --name-only <commit>` |
-| Stop conditions | How far each of the driver's four stop thresholds is from firing | recomputed from events, **with the same rules as `scripts/run-loop.sh`** (tests check them rule by rule) |
-| Ideas | The status of every idea in the ledger, with Jev fast-rejects marked separately | `LEDGER` (default `.claude/tasks/_idea_ledger.md`) |
-| Jev | The last 30 Jev calls | `.loop/jev.jsonl` (shown only when `JEV_MODE` is not off) |
+The headline shows the current step, round and elapsed time. The strands tighten and highlights move around the loop while it runs. When the driver pauses or finishes, the strands settle into a slower idle motion. Turn on reduced motion in your system settings for a still image.
 
-By design, every visual element carries a bit more information:
-- **Progress ring:** rounds completed / total rounds.
-- **Track:** where this round has got to; the active segment animates.
-- **Bars above each round:** ideas rejected inside the round; a yellow band marks the plateau's window, so you can see why a stop is getting close.
-- **Step duration bars:** which step takes the longest.
-- **Line on each meter:** where the stop threshold is.
+**Your turn** shows why the driver parked. For a positioning review, open the positioning document and copy `/position` to run in your agent. Restart the driver after the review. For a branch or gate problem, inspect the reported issue before restarting. The dashboard never executes a command.
 
-Every colored status also has an icon and text, not color alone. The history can switch to a table view. Light and dark follow the system and can be switched by hand (stored in the browser only).
+![Simulated pause for a positioning review](img/dashboard-park.png)
+
+- **Rounds** shows the newest round first. Select a row for step durations, gate decisions, commits and files. Switch to the table to compare rejection counts and funnels.
+- **Stop conditions** shows the four thresholds computed from events using the driver's rules.
+- **Ideas** groups ledger entries by status. **Jev** shows up to 30 recent calls when available.
+- **Run info** lists the branch, model, average round duration and available documents.
 
 ## Where "which step is it on now" comes from
 
