@@ -1,0 +1,54 @@
+// The rules of /factory on their own: which state wins, and what is never left out. The real thing: scripts/test-factory.sh
+import test from "node:test";
+import assert from "node:assert/strict";
+import { cleanEnv, costLine, costPerRound, parseDoctor, pickState, positioningFacts, report } from "../factory.mjs";
+
+const base = { loop: "loop", live: "main", driver: { running: false, stale: false, orphan: "" }, fixes: [], unreviewed: [], head: "a".repeat(40), ran: false, status: "idle",
+  turn: null, stopReason: "", next: null, directionChanged: false, inflight: false, waiting: [], turnedDown: 0, rounds: 0, runCost: null, due: 0, now: "", planned: 3,
+  product: "p", model: "sonnet", positioning: {}, perRound: null };
+const st = (o) => pickState({ ...base, ...o });
+const fix = [{ wrong: "w", todo: "t" }], waiting = [{ commit: "abc1234", title: "x" }];
+
+test("each state", () => {
+  assert.equal(st({}), "ready");
+  assert.equal(st({ fixes: fix }), "setup");
+  assert.equal(st({ ran: true, status: "running", driver: { running: true } }), "running");
+  assert.equal(st({ ran: true, status: "done", waiting }), "results");
+  assert.equal(st({ ran: true, status: "parked", turn: { kind: "positioning" } }), "needs-you");
+  assert.equal(st({ ran: true, status: "stopped" }), "interrupted");
+});
+test("what wins when several are true", () => {
+  assert.equal(st({ driver: { orphan: "12" }, turn: { kind: "positioning" }, waiting }), "interrupted");
+  assert.equal(st({ turn: { kind: "positioning" }, waiting, fixes: fix }), "needs-you");
+  assert.equal(st({ ran: true, status: "stopped", stopReason: "usage limit: resets 3am" }), "ready");
+  assert.equal(st({ ran: true, status: "stopped", stopReason: "3 consecutive build/validate failures (structural)" }), "needs-you");
+});
+test("an answered question is not asked again; an unanswered one is", () => {
+  assert.equal(st({ turn: { kind: "commits" }, unreviewed: ["a b"] }), "needs-you");
+  assert.equal(st({ turn: { kind: "commits" } }), "ready");
+  assert.equal(st({ turn: { kind: "positioning" }, directionChanged: true, waiting }), "results");
+  assert.equal(st({ turn: { kind: "protected" }, directionChanged: true }), "needs-you");
+});
+test("the card always states cost, access and every unreviewed commit; no start line while something is missing", () => {
+  const t = report({ ...base, unreviewed: ["abc me: mine"] }, "ready");
+  assert.match(t, /Cost +not measured here yet/); assert.match(t, /Access +runs any command/); assert.match(t, /- abc me: mine/);
+  assert.match(t, /START: .* start 3 --accept a{12}$/m);
+  assert.doesNotMatch(report({ ...base, fixes: fix }, "setup"), /START:/);
+});
+test("cost: measured per round with every call counted, and gaps are said", () => {
+  const u = [{ kind: "audit", cost_usd: 1 }, { kind: "round", cost_usd: 2 }, { kind: "round", cost_usd: 3 }, { kind: "round", cost_usd: null }].map((x) => JSON.stringify(x)).join("\n");
+  assert.deepEqual(costPerRound(u), { usd: 3, rounds: 2, missing: 1 });
+  assert.match(costLine(costPerRound(u), 3), /\$9\.00 for 3 rounds.*2 measured here; 1 calls had no figure/);
+  assert.equal(costPerRound(""), null);
+});
+test("doctor's findings keep their actions; unreviewed commits are not a setup gap", () => {
+  const out = "  ok    x\n  FIX   first\n  FIX   2 commit(s) on 'loop' that neither the driver nor you have marked as checked\n  FIX   third\n\n3 actions needed:\n  1. do a\n  2. review\n  3. do c\n";
+  assert.deepEqual(parseDoctor(out), [{ wrong: "first", todo: "do a" }, { wrong: "third", todo: "do c" }]);
+});
+test("placeholders in the positioning are not facts", () => {
+  assert.deepEqual(positioningFacts("- Target user: <who>\n- **Non-goals**: teams\n- Next stage to push: start\n"), { user: "", nonGoals: "teams", trust: "", northStar: "", next: "start" });
+});
+test("a run leaves the calling session behind and keeps the sign-in", () => {
+  assert.deepEqual(Object.keys(cleanEnv({ CLAUDECODE: "1", CLAUDE_CODE_SESSION_ID: "x", CLAUDE_CODE_MESSAGING_TOKEN: "t", CLAUDE_CODE_OAUTH_TOKEN: "k", CLAUDE_CODE_USE_BEDROCK: "1", ANTHROPIC_API_KEY: "k", PATH: "p" })),
+    ["CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CODE_USE_BEDROCK", "ANTHROPIC_API_KEY", "PATH"]);
+});

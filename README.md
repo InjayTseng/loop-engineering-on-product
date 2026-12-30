@@ -27,6 +27,20 @@ The agent in the trial is scripted. The driver, its checks, the commits and the 
 
 You need a product that builds, an `origin` remote, the `claude` CLI, Node 18 or later, and `jq` (without it, finished changes are not pushed).
 
+**The short way.** Install from this checkout, then open Claude Code in your repo and run one command:
+
+```bash
+scripts/loop-kit.sh install <your-repo>
+```
+```
+/factory
+```
+
+It looks at your product, sets the loop up, and shows one card to confirm: the goal, the limits, the rounds, the cost and the
+access it needs. Run `/factory` again at any time to watch, decide or review. See [one command](docs/16-factory.md).
+
+**Or step by step:**
+
 **1. Install**, in a terminal, from this checkout:
 
 ```bash
@@ -252,6 +266,7 @@ Start with [`docs/00-pipeline.md`](docs/00-pipeline.md): it defines the graph â€
 | [13 A harder bench tier](docs/13-hard-tier.md) | 52 pre-registered hard cases: the Sonnet gates stay at the ceiling for catch, so the bench cannot show a prompt improvement; a Haiku control |
 | [14 Outcomes](docs/14-outcomes.md) | Made, merged, and whether the metric moved: how real numbers and your corrections become checks on the next round |
 | [15 Version comparison](docs/15-version-comparison.md) | Two versions of the loop through the same 14 situations: what got better, what it costs, what it cannot show |
+| [16 One command](docs/16-factory.md) | `/factory`: what it does in each state, what it asks, what "Start" approves |
 
 What changed and when, with commit ids: [`CHANGELOG.md`](CHANGELOG.md).
 

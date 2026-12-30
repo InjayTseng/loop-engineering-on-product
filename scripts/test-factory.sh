@@ -1,0 +1,85 @@
+#!/usr/bin/env bash
+# test-factory.sh — /factory's script against the real installer, doctor and driver, with the scripted agent of try.sh:
+# a repo goes through every state, and what must be refused is refused. No model is called.
+# Usage: bash scripts/test-factory.sh   (exit 0 = all pass)
+set -u
+SRC="$(cd "$(dirname "$0")/.." && pwd)"
+eval "$(grep -m1 '^OVERRIDABLE=' "$SRC/scripts/run-loop.sh")"; for v in $OVERRIDABLE CONFIG LOOP_NO_PUSH SKIP_START_AUDIT ALLOW_NO_HOOK LOOP_ROUND LOOP_EVENTS; do unset "$v"; done
+command -v jq >/dev/null || { echo "test-factory: jq is needed"; exit 1; }
+export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t TRY_PACE=0
+T="$(cd "$(mktemp -d)" && pwd -P)"; P="$T/app"; FAIL=0; rc=0
+bye() { for f in "$P/.loop/lock/pid" "$T/dash.pid"; do [ -s "$f" ] && kill "$(cat "$f")" 2>/dev/null; done; [ -s "$T/orphan" ] && kill -- "-$(cat "$T/orphan")" 2>/dev/null; sleep 0.3; rm -rf "$T"; }
+trap bye EXIT
+check() { if eval "$2"; then echo "  ok   $1"; else echo "  FAIL $1"; sed 's/^/       /' "$T/out" | head -20; FAIL=1; fi; }
+fac() { node scripts/dashboard/factory.mjs "$@" >"$T/out" 2>&1; rc=$?; }
+says() { grep -qE -- "$1" "$T/out"; }
+state() { fac status; [ "$rc" = 0 ] && [ "$(head -1 "$T/out")" = "STATE: $1" ]; }
+ended() { local i=0; while [ -d .loop/lock ] && [ "$i" -lt 600 ]; do sleep 0.1; i=$((i+1)); done; [ ! -d .loop/lock ]; }
+sum() { find "$P" -type f -exec cksum {} + | sort; }
+
+mkdir -p "$P" "$T/bin"; git init -q --bare "$T/origin.git"; cp "$SRC/scripts/try/index.html" "$SRC/scripts/try/check.mjs" "$P/"; cd "$P" || exit 1
+git init -q; git symbolic-ref HEAD refs/heads/main; git config user.name t; git config user.email t@t; git config commit.gpgsign false
+git add -A; git commit -qm init; git remote add origin "$T/origin.git"; git push -q origin main 2>/dev/null
+# the scripted agent, unless a file asks for one that hangs
+printf '#!/bin/sh\n[ "$1" = --version ] && { echo stub; exit 0; }\nenv | cut -d= -f1 > "%s/env.new"; mv "%s/env.new" "%s/env"\n[ -f "%s/hang" ] && exec sleep 300\nexec node "%s/scripts/try/agent.mjs" "$@"\n' "$T" "$T" "$T" "$T" "$SRC" > "$T/bin/claude"; chmod +x "$T/bin/claude"
+export CLAUDE_BIN="$T/bin/claude"
+"$SRC/scripts/loop-kit.sh" install "$P" >"$T/install" 2>&1
+
+echo "### 1 setup"
+a=$(sum); state setup; b=$(sum)
+check "a fresh install: setup, with every gap" 'state setup && says "NORTH_STAR" && says "loop branch .* does not exist"'
+check "status changes no file" '[ "$a" = "$b" ]'
+check "the command is installed" '[ -f .claude/commands/factory.md ]'
+fac start 1 --no-open; check "start refuses while something is missing" '[ $rc = 1 ] && says "REFUSE: not ready" && [ ! -d .loop/lock ]'
+fac commit-setup; check "commit-setup refuses on the live branch" '[ $rc = 1 ] && says "you are on .main."'
+git checkout -q -b loop
+printf 'PRODUCT="Pomello"\nNORTH_STAR="second sessions"\nFUNNEL="landing,start,finish,return"\nCATEGORIES="activation,engagement,retention"\nBUILD_CMD="node check.mjs"\nSPEC_CHECK="enforce"\nDEPLOY_BRANCH="main"\nLOOP_BRANCH="loop"\n' > loop.config.env
+sed -i.bak 's/<[^>]*>/filled/g' product/positioning.md; rm -f product/positioning.md.bak
+echo mine > my-notes.txt; echo staged > my-staged.txt; git add my-staged.txt
+fac commit-setup; check "commit-setup leaves the person's own files out" '[ $rc = 0 ] && ! git show --name-only --format= HEAD | grep -q "^my-" && git show --name-only --format= HEAD | grep -q "^scripts/run-loop.sh$"'
+check "and still staged" '[ "$(git diff --cached --name-only)" = my-staged.txt ]'
+git rm -q --cached my-staged.txt; rm -f my-notes.txt my-staged.txt
+
+echo "### 2 ready, and the one confirmation"
+git commit -q --allow-empty -m "a person's own commit"
+check "ready, and both unreviewed commits are shown" 'state ready && says "Set up the product loop" && says "a person.s own commit"'
+check "the card states cost and access" 'says "^  Cost      not measured" && says "^  Access    runs any command"'
+fac start 1 --no-open; check "no start without accepting them" '[ $rc = 1 ] && says "nobody has reviewed" && [ ! -d .loop/lock ]'
+old=$(git rev-parse --short=12 HEAD); git commit -q --allow-empty -m "arrived later"
+fac start 1 --no-open --accept "$old"; check "no start when a commit arrived after the card" '[ $rc = 1 ] && says "is not the current commit" && ! git rev-parse -q --verify refs/loop-verified/loop >/dev/null'
+for n in 0 -1 x 1.5; do fac start "$n" --no-open --accept "$(git rev-parse --short=12 HEAD)"; check "rounds '$n' refused" '[ $rc = 1 ] && [ ! -d .loop/lock ]'; done
+LOOP_NO_PUSH=1 fac start 1 --no-open --accept "$(git rev-parse --short=12 HEAD)"; check "an agent of the loop may not start one" '[ $rc = 1 ] && says "may not start a loop"'
+
+echo "### 3 running"
+touch "$T/hang"; CLAUDECODE=1 CLAUDE_CODE_SESSION_ID=s fac start 3 --no-open --accept "$(git rev-parse --short=12 HEAD)"
+url=$(sed -n 's/^Dashboard: //p' "$T/out"); node -p 'JSON.parse(require("fs").readFileSync(".loop/dashboard.json")).pid' > "$T/dash.pid"
+check "started, with a dashboard that shows this run" '[ $rc = 0 ] && says "^Started: 3 rounds" && curl -fsS "$url/api/state" | jq -e ".run.status == \"running\" and .run.n == 3" >/dev/null'
+i=0; while [ ! -s "$T/env" ] && [ "$i" -lt 50 ]; do sleep 0.1; i=$((i+1)); done
+check "the run is not part of the calling session" '[ -s "$T/env" ] && ! grep -qE "^(CLAUDECODE|CLAUDE_CODE_SESSION_ID)$" "$T/env"'
+check "state running" 'state running'
+pid=$(cat .loop/lock/pid); fac start 3 --no-open; check "a second start only shows the first run" '[ $rc = 0 ] && says "already running here \(pid $pid\)" && [ "$(sed -n "s/^Dashboard: //p" "$T/out")" = "$url" ]'
+
+echo "### 4 interrupted"
+cat .loop/lock/agent > "$T/orphan"; kill -9 "$pid"; sleep 0.3
+check "driver killed, agent alive: interrupted, and no start line" 'state interrupted && says "agent is still working" && ! says "^START"'
+fac start 1 --no-open; check "start refuses beside it" '[ $rc = 1 ] && says "Stop it first"'
+kill -- "-$(cat "$T/orphan")"; sleep 0.3; : > "$T/orphan"
+check "agent gone: still interrupted, can start" 'state interrupted && says "^START"'
+echo "x 1 $(git rev-parse HEAD) 0" > .loop/inflight; echo "// left by an agent" >> scripts/checks.mjs   # as a round cut short would leave it
+fac start 1 --no-open; check "a rule file changed by a cut-off round blocks the start" '[ $rc = 1 ] && says "setup is not committed" && [ "$(cat .loop/lock/pid)" = "$pid" ]'
+fac commit-setup; check "kept: it is listed for a person" 'state interrupted && says "START: .* --accept"'
+fac start 1 --no-open --accept "$(sed -n 's/^START:.*--accept //p' "$T/out")"; sleep 0.5; check "accepted: the driver goes on" '[ $rc = 0 ] && [ -d .loop/lock ] && [ ! -s .loop/state ]'
+fac stop
+fac start 1 --no-open; fac stop; check "stop ends the run" '[ $rc = 0 ] && says "^Stopped" && [ ! -d .loop/lock ]'
+rm -f "$T/hang"
+
+echo "### 5 a whole run, a decision, results"
+fac start 6 --no-open; check "starts again" '[ $rc = 0 ]'; ended
+check "parked: a decision comes first" 'state needs-you && says "^Decide: +What should the loop work on next" && says "^Changes waiting for review:"'
+sleep 1.1; sed -i.bak 's/^- Next stage to push:.*/- Next stage to push: return/' product/positioning.md; rm -f product/positioning.md.bak; fac commit-setup
+check "direction chosen: results" 'state results && says "^  Goal      return"'
+git checkout -q main; git merge -q --no-edit loop; git push -q --no-verify origin main 2>/dev/null; git checkout -q loop
+check "all merged: ready" 'state ready'
+git commit -q --allow-empty -m "moved main"; git update-ref refs/heads/main HEAD
+check "local main vouches for nothing" 'state ready && says "moved main"'
+[ "$FAIL" = 0 ] && echo "ALL FACTORY TESTS PASSED" || { echo "FACTORY TESTS FAILED"; exit 1; }

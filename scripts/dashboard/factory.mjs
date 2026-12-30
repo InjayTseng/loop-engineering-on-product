@@ -1,0 +1,254 @@
+#!/usr/bin/env node
+// factory.mjs — one entry point: where does this repo stand, and what comes next? Used by /factory (docs/16-factory.md).
+//
+//   node scripts/dashboard/factory.mjs status [--json]       the state, the facts behind it, the next step; changes nothing
+//   node scripts/dashboard/factory.mjs commit-setup          commit the loop's own files, and nothing else, on the loop branch
+//   node scripts/dashboard/factory.mjs start [rounds] [--accept <commit>] [--no-open]
+//                                                            start the driver in the background and open the dashboard
+//   node scripts/dashboard/factory.mjs dashboard [--no-open] open the dashboard (starts it if needed)
+//   node scripts/dashboard/factory.mjs stop                  stop the driver and the round in flight
+//
+// It decides nothing the driver decides: every check in run-loop.sh still runs. `start` accepts commits nobody checked
+// only when --accept names the exact HEAD a person was shown. It lives in scripts/dashboard/ because that directory is
+// installed by loop-kit.sh and protected from the rounds already.
+import { execFileSync, spawn, spawnSync } from "node:child_process";
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
+import { get } from "node:http";
+import { createServer } from "node:net";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { buildState, readConfig } from "./state.mjs";
+
+const SELF = fileURLToPath(import.meta.url), HERE = dirname(SELF);
+export const DEFAULT_ROUNDS = 3;
+const read = (p) => { try { return readFileSync(p, "utf8"); } catch { return ""; } };
+const mtime = (root, f) => { try { return statSync(join(root, f)).mtimeMs; } catch { return 0; } };
+const git = (root, ...a) => { try { return execFileSync("git", a, { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim(); } catch { return ""; } };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// --- processes: a pid counts only with the start time recorded next to it, as in run-loop.sh ----------------
+const startedAt = (pid) => (spawnSync("ps", ["-o", "lstart=", "-p", String(pid)], { encoding: "utf8", env: { ...process.env, LC_ALL: "C" } }).stdout || "").replace(/\s+/g, " ").trim();
+export function sameProcess(pid, started) {
+  if (!/^\d+$/.test(pid || "")) return false;
+  const now = startedAt(pid);
+  return Boolean(now) && (!started || now === started);
+}
+function driver(root) {
+  const f = (n) => read(join(root, ".loop/lock", n)).trim();
+  const pid = f("pid"), agent = f("agent");
+  const running = sameProcess(pid, f("started"));
+  return { pid, running, stale: !running && existsSync(join(root, ".loop/lock")),
+    orphan: !running && sameProcess(agent, f("agent_started")) ? agent : "" };
+}
+
+// --- facts --------------------------------------------------------------------------------------------------
+// Doctor's findings, each with its action: the FIX lines and the numbered list are in the same order.
+export function parseDoctor(out) {
+  const wrong = [...out.matchAll(/^ {2}FIX {3}(.*)$/gm)].map((m) => m[1]);
+  const todo = [...out.matchAll(/^ {2}\d+\. (.*)$/gm)].map((m) => m[1]);
+  const all = wrong.map((w, i) => ({ wrong: w, todo: todo[i] || "" }));
+  // commits waiting for a person are a question of their own, not a gap in the setup
+  return all.filter((f) => !/that neither the driver nor you have marked as checked/.test(f.wrong));
+}
+function doctor(root, ...args) {
+  const r = spawnSync("bash", [join(root, "scripts/doctor.sh"), ...args], { cwd: root, encoding: "utf8" });
+  const fixes = parseDoctor(r.stdout || "");
+  // no verdict at all is a failure, never "nothing to fix"
+  if (!/^(Ready\.|\d+ actions? needed:)/m.test(r.stdout || "")) fixes.push({ wrong: `scripts/doctor.sh did not finish: ${(r.stderr || r.error?.message || "no output").trim().split("\n")[0]}`, todo: "run scripts/doctor.sh and read what it says" });
+  return fixes;
+}
+
+export function positioningFacts(text) {
+  const f = (k) => {
+    const v = (text.replace(/[*`]/g, "").match(new RegExp(`^\\s*-\\s*${k}[^:\\n]*:[ \\t]*(.*)$`, "m")) || [])[1]?.trim() || "";
+    return /^<.*>$/.test(v) ? "" : v;
+  };
+  return { user: f("Target user"), nonGoals: f("Non-goals"), trust: f("Trust rules"), northStar: f("North star"), next: f("Next stage to push") };
+}
+
+// The driver's check_provenance, without the local live branch: anything on this machine can move that.
+function unreviewed(root, loop, live) {
+  const known = [`refs/loop-verified/${loop}`, `refs/remotes/origin/${loop}`, `refs/remotes/origin/${live}`]
+    .filter((r) => git(root, "rev-parse", "-q", "--verify", `${r}^{commit}`)).map((r) => `^${r}`);
+  if (git(root, "symbolic-ref", "--short", "-q", "HEAD") !== loop) return [];
+  return git(root, "log", "--format=%h %an: %s", "HEAD", ...known).split("\n").filter(Boolean);
+}
+
+// What a round has cost here, all calls included. No figure is better than an invented one.
+export function costPerRound(usage) {
+  const rows = usage.split("\n").flatMap((l) => { try { return l.trim() ? [JSON.parse(l)] : []; } catch { return []; } });
+  const rounds = rows.filter((r) => r.kind === "round" && typeof r.cost_usd === "number").length;
+  const missing = rows.filter((r) => typeof r.cost_usd !== "number").length;
+  return rounds ? { usd: rows.reduce((a, r) => a + (r.cost_usd || 0), 0) / rounds, rounds, missing } : null;
+}
+export function costLine(per, n) {
+  if (!per) return `not measured here yet; a night of 20 rounds has been put at $50-200, so ${n} rounds may be about $${Math.round(n * 2.5)}-${n * 10}`;
+  return `about $${(per.usd * n).toFixed(2)} for ${n} rounds (average of the ${per.rounds} measured here${per.missing ? `; ${per.missing} calls had no figure, so it may be more` : ""})`;
+}
+
+export function collect(root) {
+  const cfg = readConfig(read(join(root, "loop.config.env")));
+  const loop = cfg.LOOP_BRANCH || "loop", live = cfg.DEPLOY_BRANCH || "main", pfile = cfg.POSITIONING || "product/positioning.md";
+  const s = buildState(root), d = driver(root), parkedAt = mtime(root, ".loop/state");
+  return {
+    loop, live, driver: d, fixes: doctor(root, "--offline"), unreviewed: unreviewed(root, loop, live), head: git(root, "rev-parse", "HEAD"),
+    ran: s.run.status !== "idle", status: s.run.status, turn: s.turn, stopReason: s.run.stopReason, next: s.review?.next || null,
+    // answered since the run parked: a person changed the direction (the driver was not running, so no agent of it did)
+    directionChanged: Boolean(parkedAt) && mtime(root, pfile) > parkedAt,
+    inflight: existsSync(join(root, ".loop/inflight")),
+    waiting: (s.review?.changes || []).filter((c) => c.waiting).map((c) => ({ commit: c.commit, title: c.title, claim: c.claim, notVerified: c.notVerified })),
+    turnedDown: s.review?.turnedDown || 0, rounds: s.review?.rounds || 0, runCost: s.review?.cost || null, due: s.outcomes?.totals?.due || 0,
+    now: s.current ? `${s.current.round != null ? `round ${s.current.round}: ` : ""}${s.current.label}` : "", planned: s.run.n,
+    product: s.run.product, model: process.env.LOOP_MODEL || cfg.LOOP_MODEL || "sonnet", positioning: positioningFacts(read(join(root, pfile))),
+    perRound: costPerRound(read(join(root, ".loop/usage.jsonl"))),
+  };
+}
+
+// --- the six states, first match wins ----------------------------------------------------------------------
+export function pickState(f) {
+  if (f.driver.running) return "running";
+  if (f.driver.orphan) return "interrupted";      // its agent may still be writing here
+  const answered = f.turn && ((f.turn.kind === "commits" && !f.unreviewed.length) || (f.turn.kind === "positioning" && f.directionChanged));
+  if (f.turn && !answered) return "needs-you";
+  if (!f.turn && f.ran && /structural/i.test(f.stopReason || "")) return "needs-you";
+  if (!f.turn && (f.inflight || f.driver.stale || (f.status === "stopped" && !f.stopReason))) return "interrupted";
+  if (f.fixes.length) return "setup";
+  if (f.waiting.length) return "results";
+  return "ready";
+}
+
+export function report(f, state) {
+  const o = [`STATE: ${state}`], add = (k, v) => v && o.push(`${`${k}:`.padEnd(13)}${v}`), list = (t, xs) => { if (xs.length) { o.push(t); for (const x of xs) o.push(`  - ${x}`); } };
+  add("Product", f.product);
+  if (state === "running") { add("Now", f.now || "starting"); add("Rounds", `${f.rounds} finished of ${f.planned}`); add("Driver", `pid ${f.driver.pid}`); }
+  if (state === "needs-you") {
+    if (f.turn) { add("Decide", f.turn.decision); add("Why", f.turn.reason); add("Suggested", f.turn.suggestion); add("Look at", f.turn.command); }
+    else { add("Decide", "What to fix before the next run"); add("Why", f.stopReason); add("Suggested", f.next?.text); add("Look at", f.next?.command); }
+  }
+  if (state === "interrupted") {
+    if (f.driver.orphan) add("Careful", `the driver is gone but its agent is still working (process group ${f.driver.orphan}). Stop it first: kill -- -${f.driver.orphan}`);
+    else add("What", `the last run ended without a final report${f.inflight ? ", in the middle of a round" : ""}. Nothing unchecked was pushed.`);
+  }
+  if (state !== "running") {
+    list("Changes waiting for review:", f.waiting.map((c) => `${c.commit} ${c.title}${c.claim ? ` | claim: ${c.claim}` : ""}${c.notVerified ? ` | not checked: ${c.notVerified}` : ""}`));
+    if (f.ran) add("Last run", `${f.rounds} rounds, ${f.turnedDown} ideas turned down${f.runCost?.calls ? `, $${f.runCost.usd.toFixed(2)}${f.runCost.missing ? ` plus ${f.runCost.missing} calls without a figure` : ""}` : ""}${f.stopReason ? `; stopped: ${f.stopReason}` : ""}`);
+    if (f.due) add("Measure", `${f.due} merged changes are due for a look at their numbers: node scripts/outcomes.mjs`);
+    list(state === "setup" ? "To set up:" : "Not ready:", f.fixes.map((x) => `${x.wrong} -> ${x.todo}`));
+    list("Commits nobody has reviewed yet (starting accepts them, so show every one):", f.unreviewed);
+    const p = f.positioning;
+    o.push("", "Run card", `  Goal      ${p.next || "(not decided)"}`, `  Measure   ${p.northStar || "(not decided)"}`, `  For       ${p.user || "(not decided)"}`,
+      `  Never     ${[p.nonGoals, p.trust].filter(Boolean).join("; ") || "(not decided)"}`, `  Rounds    ${DEFAULT_ROUNDS}`, `  Model     ${f.model}`,
+      `  Cost      ${costLine(f.perRound, DEFAULT_ROUNDS)}`, "  Access    runs any command your user account can, without asking",
+      `  Branch    ${f.loop}; nothing reaches ${f.live} until you merge it`);
+    if (!f.fixes.length && !f.driver.orphan) o.push("", `START: node scripts/dashboard/factory.mjs start ${DEFAULT_ROUNDS}${f.unreviewed.length ? ` --accept ${f.head.slice(0, 12)}` : ""}`);
+  }
+  return o.join("\n");
+}
+
+// --- actions -----------------------------------------------------------------------------------------------
+class Refuse extends Error {}
+// A run started from inside a Claude Code session must not look like a part of it. Sign-in and provider settings stay.
+const SESSION_ENV = /^(CLAUDECODE|CLAUDE_PID|CLAUDE_EFFORT|CLAUDE_CODE_(ENTRYPOINT|SESSION_ID|SESSION_ATTENDED|CHILD_SESSION|CHILD_NOTES_DIR|EXECPATH|MESSAGING_SOCKET|MESSAGING_TOKEN|EMIT_SESSION_STATE_EVENTS))$/;
+export const cleanEnv = (env) => Object.fromEntries(Object.entries(env).filter(([k]) => !SESSION_ENV.test(k)));
+
+function background(root, cmd, args, log) {
+  mkdirSync(join(root, ".loop"), { recursive: true });
+  const fd = openSync(join(root, ".loop", log), "w");
+  const p = spawn(cmd, args, { cwd: root, detached: true, stdio: ["ignore", fd, fd], env: cleanEnv(process.env) });
+  closeSync(fd); p.on("error", () => { p.failed = true; }); p.unref(); return p;
+}
+const answers = (port) => new Promise((ok) => {
+  const q = get({ host: "127.0.0.1", port, path: "/", timeout: 1500 }, (r) => { r.resume(); ok(r.statusCode === 200); });
+  q.on("error", () => ok(false)); q.on("timeout", () => { q.destroy(); ok(false); }); });
+const free = (port) => new Promise((ok) => { const s = createServer(); s.once("error", () => ok(false)); s.listen(port, "127.0.0.1", () => s.close(() => ok(true))); });
+
+async function dashboard(root, open) {
+  const file = join(root, ".loop/dashboard.json");
+  let at = {}; try { at = JSON.parse(read(file)); } catch { /* none yet */ }
+  if (!(sameProcess(String(at.pid || ""), at.started) && await answers(at.port))) {
+    // Up = our own server says it has the port. An answer alone could come from another repo's dashboard that took it first.
+    let port = 4400, p, up = false; const out = () => read(join(root, ".loop/dashboard.out"));
+    for (; port < 4500 && !up; port += up ? 0 : 1) {
+      if (!(await free(port))) continue;
+      p = background(root, process.execPath, [join(root, "scripts/dashboard/serve.mjs"), "--port", String(port)], "dashboard.out");
+      for (let i = 0; i < 50 && !up && p.exitCode === null && !p.failed; i++) { await sleep(100); up = out().includes(`http://127.0.0.1:${port} `); }
+      if (!up && !/EADDRINUSE/.test(out())) break;
+    }
+    if (!up) throw new Refuse(`the dashboard did not start: ${out().trim().split("\n").find((l) => /Error/.test(l)) || "no output"}`);
+    at = { pid: p.pid, port, started: startedAt(p.pid) }; writeFileSync(file, JSON.stringify(at));
+  }
+  const url = `http://127.0.0.1:${at.port}`;
+  if (open) spawn(process.platform === "darwin" ? "open" : "xdg-open", [url], { stdio: "ignore", detached: true }).on("error", () => {}).unref();
+  return url;
+}
+
+function commitSetup(root) {
+  const cfg = readConfig(read(join(root, "loop.config.env"))), loop = cfg.LOOP_BRANCH || "loop";
+  const br = git(root, "symbolic-ref", "--short", "-q", "HEAD");
+  if (br !== loop) throw new Refuse(`you are on '${br || "(detached)"}'; the setup is committed on '${loop}'`);
+  const own = [".loop-kit.lock", ".gitignore", "loop.config.env", cfg.POSITIONING || "product/positioning.md", cfg.STATE || "product/state.md",
+    cfg.LEDGER || ".claude/tasks/_idea_ledger.md", cfg.BACKLOG || ".claude/tasks/_product_backlog.md"];
+  const kit = read(join(root, ".loop-kit.lock")).split("\n").map((l) => (l.match(/^[0-9a-f]{64} {2}(.+)$/) || [])[1]).filter(Boolean);
+  const files = [...new Set([...own, ...kit])].filter((f) => existsSync(join(root, f)));
+  const ignored = files.filter((f) => spawnSync("git", ["check-ignore", "-q", "--", f], { cwd: root }).status === 0);
+  if (ignored.length) throw new Refuse(`.gitignore hides files the loop needs committed: ${ignored.slice(0, 5).join(", ")}${ignored.length > 5 ? ` and ${ignored.length - 5} more` : ""}`);
+  const changed = git(root, "status", "--porcelain", "--untracked-files=all", "--", ...files);
+  if (!changed) return "The setup is already committed.";
+  const run = (...a) => { const r = spawnSync("git", a, { cwd: root, encoding: "utf8" }); if (r.status !== 0) throw new Refuse(`git ${a[0]} failed: ${(r.stderr || r.stdout).trim().split("\n").at(-1)}`); };
+  run("add", "--", ...files);
+  run("commit", "-q", "-m", "Set up the product loop", "--only", "--", ...files);   // whatever else is staged stays staged
+  return `Committed the loop's setup: ${git(root, "log", "-1", "--format=%h %s")} (${changed.split("\n").length} files)`;
+}
+
+async function start(root, { rounds, accept, open }) {
+  if (process.env.LOOP_NO_PUSH === "1") throw new Refuse("an agent the loop started may not start a loop");
+  if (!/^[1-9]\d{0,2}$/.test(String(rounds))) throw new Refuse(`rounds must be a whole number from 1 to 999 (got '${rounds}')`);
+  const d = driver(root);
+  if (d.running) return `A loop is already running here (pid ${d.pid}).\nDashboard: ${await dashboard(root, open)}`;
+  if (d.orphan) throw new Refuse(`the last driver is gone but its agent is still working. Stop it first: kill -- -${d.orphan}`);
+  const fixes = doctor(root);
+  if (fixes.length) throw new Refuse(`not ready:\n${fixes.map((f) => `  - ${f.wrong} -> ${f.todo}`).join("\n")}`);
+  const cfg = readConfig(read(join(root, "loop.config.env"))), todo = unreviewed(root, cfg.LOOP_BRANCH || "loop", cfg.DEPLOY_BRANCH || "main");
+  const head = git(root, "rev-parse", "HEAD");
+  if (todo.length) {
+    if (!accept) throw new Refuse(`${todo.length} commit(s) nobody has reviewed. Show them to a person; if they agree, add --accept ${head.slice(0, 12)}\n${todo.map((c) => `  - ${c}`).join("\n")}`);
+    if (!/^[0-9a-f]{7,40}$/.test(accept) || !head.startsWith(accept)) throw new Refuse(`--accept ${accept} is not the current commit (${head.slice(0, 12)}): something changed since it was shown. Run status again`);
+    const r = spawnSync("bash", [join(root, "scripts/run-loop.sh"), "--accept-local"], { cwd: root, encoding: "utf8" });
+    if (r.status !== 0) throw new Refuse(`could not accept the commits: ${(r.stdout + r.stderr).trim()}`);
+  }
+  const p = background(root, "bash", [join(root, "scripts/run-loop.sh"), String(rounds)], "driver.out");
+  // started = the driver holds the lock and has written its first event; a refusal ends the process before that
+  let up = false;
+  for (let i = 0; i < 100 && !up && p.exitCode === null && !p.failed; i++) { await sleep(100); up = read(join(root, ".loop/lock/pid")).trim() === String(p.pid); }
+  if (!up) throw new Refuse(`the driver did not start:\n${read(join(root, ".loop/driver.out")).trim().split("\n").slice(-5).join("\n") || "no output"}`);
+  let url; try { url = await dashboard(root, open); } catch (e) { url = `not available (${e.message}). The loop runs without it`; }
+  return `Started: ${rounds} round${String(rounds) === "1" ? "" : "s"} (pid ${p.pid}).\nDashboard: ${url}\nLog: ${join(root, ".loop/loop.log")}\nStop: node scripts/dashboard/factory.mjs stop`;
+}
+
+async function stop(root) {
+  const d = driver(root); if (!d.running) return "No loop is running here.";
+  process.kill(Number(d.pid), "SIGTERM");
+  for (let i = 0; i < 100 && driver(root).running; i++) await sleep(100);
+  if (driver(root).running) throw new Refuse(`the driver (pid ${d.pid}) has not stopped yet; check again in a moment`);
+  return "Stopped. A round cut short leaves its work here; the next start checks it first.";
+}
+
+async function main(argv) {
+  const root = resolve(HERE, "../.."), [cmd = "status", ...rest] = argv, opt = { open: true, rounds: DEFAULT_ROUNDS };
+  for (let i = 0; i < rest.length; i++) {
+    const a = rest[i];
+    if (a === "--json") opt.json = true; else if (a === "--no-open") opt.open = false;
+    else if (a === "--accept") opt.accept = rest[++i] || "missing"; else if (!a.startsWith("-") && cmd === "start") opt.rounds = a;
+    else throw new Refuse(`unknown option: ${a}`);
+  }
+  if (!existsSync(join(root, "loop.config.env"))) throw new Refuse("loop.config.env is missing: install the framework first (scripts/loop-kit.sh install <repo>)");
+  if (cmd === "status") { const f = collect(root), state = pickState(f); return opt.json ? JSON.stringify({ state, ...f }, null, 1) : report(f, state); }
+  if (cmd === "commit-setup") return commitSetup(root);
+  if (cmd === "start") return start(root, opt);
+  if (cmd === "dashboard") return `Dashboard: ${await dashboard(root, opt.open)}`;
+  if (cmd === "stop") return stop(root);
+  throw new Refuse(`unknown command: ${cmd} (status, commit-setup, start, dashboard, stop)`);
+}
+if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(SELF)) {
+  main(process.argv.slice(2)).then((t) => { console.log(t); process.exit(0); }, (e) => { console.error(e instanceof Refuse ? `REFUSE: ${e.message}` : e); process.exit(1); });
+}

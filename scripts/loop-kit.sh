@@ -167,7 +167,8 @@ fi
 echo "loop-kit $cmd → $DST @ framework $VERSION: $new new, $updated ${DRY}updated, $same unchanged, $fixedmode executable bits ${DRY}restored, $kept kept (see .kit-new)$([ "$FORCE" = 1 ] && echo ", $forced forced")"
 if [ "$cmd" = install ]; then
   LB="$(sed -n "s/^LOOP_BRANCH=[\"']\{0,1\}\([^\"'[:space:]#]*\).*/\1/p" "$DST/loop.config.env" 2>/dev/null | head -1)"
-  echo "next, in $DST:"
+  echo "next: open Claude Code in $DST and run /factory. It sets the rest up and asks you once before it starts."
+  echo "or step by step, in $DST:"
   echo "  at any point: scripts/doctor.sh   (what is still missing; calls no model, changes nothing)"
   echo "  1. git checkout -b ${LB:-loop}   (the loop branch; the loop never runs on DEPLOY_BRANCH)"
   echo "  2. fill in loop.config.env; if DEPLOY_BRANCH is not main, re-run scripts/install-hooks.sh"

@@ -1,0 +1,33 @@
+# 16 · One command: `/factory`
+
+After [installing](08-adopt.md), open Claude Code in your product and run `/factory`. It finds out where the repository
+stands and takes the next step. The other commands still work; you do not need them to start.
+
+| The repository | `/factory` |
+|---|---|
+| not set up yet | makes the branch, finds and runs the build check, audits the product, drafts the direction, then shows one card |
+| ready | shows the card for a new run |
+| running | opens the dashboard |
+| waiting for a decision | asks the question |
+| finished, with changes to review | lists them and what was not checked |
+| interrupted | says what was going on and how to go on safely |
+
+**What it asks you.** The direction, the money and the risk. The card always states the cost, and that the loop runs
+commands without asking. Until a round has been measured in your repository, the cost is only a rough range.
+
+**What "Start" approves.** The card, and the commits listed with it. The script checks that the commit you were shown is still
+the current one. If anything arrived in between, it refuses to start.
+
+**What it does not do.** Merge, push your live branch, or skip a check. The driver's own checks all still run.
+
+The states and the start come from a script, not from the model's judgement. You can use it without Claude Code:
+
+```bash
+node scripts/dashboard/factory.mjs status
+node scripts/dashboard/factory.mjs start 3      # refuses, with the reason, when something is missing
+node scripts/dashboard/factory.mjs stop
+```
+
+Limits: the run stops if the computer sleeps or shuts down. Direction counts as "decided" after a stop when
+`product/positioning.md` was edited since. `bash scripts/test-factory.sh` takes a sample product through every state with a
+scripted agent; it does not test how well a model follows `.claude/commands/factory.md`.
