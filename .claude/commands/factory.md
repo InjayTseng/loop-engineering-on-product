@@ -4,7 +4,8 @@ Find out where this repository stands and take the next step. Optional from the 
 own words, a number of rounds, or "stop").
 
 What you can look up, do not ask. What you can do, do not hand over. The person decides only three things: the
-direction of the product, the money, and the risk. Speak their language and keep it short; they need not know the
+direction of the product, the money, and the risk. A fourth kind of question belongs to neither of you: who the users are,
+what stops them and what they would pay. Only users can answer those. Never ask the person to guess, and never fill the gap yourself. Speak their language and keep it short; they need not know the
 framework's words (gates, nodes, ledger).
 
 Start with:
@@ -19,6 +20,7 @@ Act on its `STATE:` line. If the person said "stop", run the same script with `s
 |---|---|
 | `setup` | "Set up" below, then "Start" |
 | `ready` | "Start" |
+| `ask-first` | "Ask people first" below |
 | `running` | run the script with `dashboard`; say which round it is on, in one or two lines |
 | `needs-you` | explain the decision in plain words and ask it with `AskUserQuestion`, 2-4 options taken from the evidence. Carry out the answer. For direction, edit only what they chose in `product/positioning.md` (bump `version`, `approved_by: human`, `approved_on`, a change-log line; mirror NORTH_STAR / FUNNEL / CATEGORIES into `loop.config.env`), then run `commit-setup`. Then "Start" |
 | `results` | run `dashboard`; list each waiting change in one line: what changed, how it was checked, what was not checked. Give them the pull request; if there is none yet, run the script with `pr` when the approved card had a Ship line, else ask first. Merging is theirs, never yours. Then offer "Start" for another run |
@@ -61,6 +63,15 @@ or Claude Code, signing in.
 If $ARGUMENTS gives no goal, ask one question with `AskUserQuestion`: "What should we improve?" Offer 2-3 options that
 name what you found in this product. They can always describe their own.
 
+**Is it time to build?** Three lines in the positioning decide it, so fill them honestly:
+- *Evidence for user and problem*: `interviews` or `data` only if you can name the file or the numbers. What a founder
+  believes, a plan, or your own reasoning is a `guess`. `interviews` means answers that exist, not a list of questions.
+- *Real users today*: `some` only if something shows it (analytics, orders, reviews, a store listing). A site that is online is not a user.
+- *Own rules that say not yet*: `setup` lists candidates from their documents. Read each in its place. If one applies to what they
+  now ask for, quote it with its file, even if they asked for the opposite: they may have forgotten it. Otherwise `none`.
+
+A product with real users and a clear problem in its data does not need interviews first. Do not send people away out of caution.
+
 **One confirmation, not an interview.** Ask at most three questions in total, and only those whose answer changes what gets built
 or what it risks. Settle the rest with the cautious choice (local only, made-up data, no outside services, no new dependency)
 and list those choices on the card as "Assumed", so that they can be corrected there. If there is nothing to check yet, as in a
@@ -68,9 +79,22 @@ new backend, propose the smallest real test yourself and put it on the card.
 
 Run `status` again until nothing but the uncommitted setup and the approval is left under `To set up:`.
 
+## Ask people first
+
+The card has a `NOT YET` line. Say so first, before the rest of the card, with the reason in one sentence. Then make the next
+step easy. Write `research/interviews.md`: at most five questions about what people did last time, not whether they would
+like the idea; what they should do rather than say; blank lines for the owner to fill in **before** the first interview (dates, how
+many strangers, which result means go and which means stop); and a table to record answers, without names or contacts. If a
+question sheet exists already, improve on it in the chat and do not write a second one. If doing the job by hand for one or two
+people would teach more, propose that.
+
+Ask once: **Ask people first (recommended)** / **Build anyway, 1 round** / **Not now**. "Build anyway" is their right: say on the card
+that it stands on a guess, and use the `ONLY IF THE PERSON INSISTS` line. When they come back with answers, update the evidence line
+with what was found and where it is written, also when it speaks against the idea.
+
 ## Start
 
-Show the `Run card` from `status`, in their language, with every line: **never leave out Cost, Access or Ship**. During setup, say
+Show the `Run card` from `status`, in their language, with every line: **never leave out Based on, Cost, Access or Ship**. A `NOT YET` line means "Ask people first" instead. During setup, say
 which lines you proposed. If `status` lists commits nobody has reviewed, list each one: starting accepts them.
 
 Ask once with `AskUserQuestion`: **Start** / **Customize** (goal, users, limits, rounds, model) / **Not now**.

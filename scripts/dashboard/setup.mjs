@@ -15,7 +15,7 @@ const last = (t) => t.replace(/\x1b\[[0-9;]*m/g, "").split("\n").map((l) => l.tr
 // The loop's own files: what loop-kit installed, plus the ones it created for the person.
 export function loopFiles(root, cfg) {
   const own = [".loop-kit.lock", ".gitignore", "loop.config.env", cfg.POSITIONING || "product/positioning.md", cfg.STATE || "product/state.md",
-    cfg.LEDGER || ".claude/tasks/_idea_ledger.md", cfg.BACKLOG || ".claude/tasks/_product_backlog.md"];
+    "research/interviews.md", cfg.LEDGER || ".claude/tasks/_idea_ledger.md", cfg.BACKLOG || ".claude/tasks/_product_backlog.md"];
   const kit = read(join(root, ".loop-kit.lock")).split("\n").map((l) => (l.match(/^[0-9a-f]{64} {2}(.+)$/) || [])[1]).filter(Boolean);
   return [...new Set([...own, ...kit])];
 }
@@ -74,6 +74,16 @@ export function liveBranch(root, configured) {
   if (head) return head;
   const found = ["main", "master"].filter(has);
   return found.length === 1 ? found[0] : "";
+}
+
+// Rules the owner wrote down for themselves about when to build: "no code before 5 interviews". Only candidates, by their
+// words; whether one applies today is for a reader. Lines come back whole, with where they are.
+const NOT_YET = /\b(no|not|don't|never|stop|wait|without)\b.{0,60}\b(build|building|code|coding|develop|automate|ship|backend)\b.{0,80}\b(until|before|unless|yet)\b|\b(until|before)\b.{0,60}\b(interview|validat|talk(ed|ing)? to|paying|pre-?sell)|\b(kill criteria|stop[- ]loss|go\/no-go)\b|不寫(程式|後端|code)|先不(做|寫|開發)|先(用)?人工|(未|沒|沒有)達標|停損|(之前|以前)不(做|寫|開發|要)|(訪談|驗證)(完|過|後)?.{0,12}才/i;
+export function ownRules(root, max = 12) {
+  const out = [];
+  for (const f of git(root, "-c", "core.quotePath=false", "ls-files", "*.md").split("\n").filter((n) => n && !/(^|\/)(node_modules|vendor|CHANGELOG|LICENSE|PRPs|\.claude|research)(\/|\.|$)/i.test(n) && !/^product\/(positioning|state)\.md$/.test(n)))
+    read(join(root, f)).split("\n").forEach((l, i) => { if (out.length < max && NOT_YET.test(l)) out.push(`${f}:${i + 1}: ${l.trim().slice(0, 180)}`); });
+  return out;
 }
 
 // --- writing the config: one key at a time, comments and everything else untouched ----------------------------
@@ -182,6 +192,8 @@ export async function setup(root, { build = "", timeout = 280 } = {}) {
     const made = dirty(root).filter((f) => !before.has(f) && !ours.has(f));
     if (made.length) todo(`the check leaves files git sees: ${made.slice(0, 5).join(", ")}${made.length > 5 ? ` and ${made.length - 5} more` : ""}. Add build output to .gitignore, or every round would commit it`);
   }
+  const rules = ownRules(root);
+  if (rules.length) { note("this project's own documents may say when NOT to build. Read each in its place:"); rules.forEach((x) => out.push(`         ${x}`)); }
   const now = readConfig(read(file)), gaps = ["PRODUCT", "NORTH_STAR"].filter((k) => placeholder(now[k]));
   if (gaps.length) todo(`fill in ${gaps.join(" and ")} in loop.config.env, and make FUNNEL and CATEGORIES fit this product`);
   return end();

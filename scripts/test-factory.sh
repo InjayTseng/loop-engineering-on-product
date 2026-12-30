@@ -54,13 +54,26 @@ fac setup --build "node check.mjs"; cp "$T/out" "$T/keep"; fac progress; check "
 LOOP_NO_PUSH=1 fac setup; check "an agent of the loop may not run setup" '[ $rc = 1 ]'
 sed -i.bak -e 's/^PRODUCT=.*/PRODUCT="Pomello"/' -e 's/^NORTH_STAR=.*/NORTH_STAR="second sessions"/' -e 's/^OBSERVE=.*/OBSERVE="index.html"/' loop.config.env; rm -f loop.config.env.bak
 fac setup; check "then nothing is left for setup" 'says "^Nothing left here"'
-sed -i.bak 's/<[^>]*>/filled/g' product/positioning.md; rm -f product/positioning.md.bak
+field() { sed -i.bak "s|^- $1:.*|- $1: $2|" product/positioning.md; rm -f product/positioning.md.bak; }
+sed -E -i.bak '/^- (Evidence for|Real users|Own rules)/!s/<[^>]*>/filled/g' product/positioning.md; rm -f product/positioning.md.bak
+check "where the direction comes from has to be said" 'state setup && says "does not say .Evidence for user" && says "does not say .Real users today" && says "does not say .Own rules"'
+field "Evidence for user and problem" "guess, nobody was asked"; field "Real users today" none; field "Own rules that say not yet" none
 echo mine > my-notes.txt; echo staged > my-staged.txt; git add my-staged.txt
 fac start 1 --no-open; check "a direction nobody approved cannot start" '[ $rc = 1 ] && [ ! -d .loop/lock ] && state setup && says "the direction is a draft"'
 sed -i.bak 's/^approved_on:.*/approved_on: 2026-01-01/' product/positioning.md; rm -f product/positioning.md.bak
 fac commit-setup; check "commit-setup leaves the person's own files out" '[ $rc = 0 ] && ! git show --name-only --format= HEAD | grep -q "^my-" && git show --name-only --format= HEAD | grep -q "^scripts/run-loop.sh$"'
 check "and still staged" '[ "$(git diff --cached --name-only)" = my-staged.txt ]'
 git rm -q --cached my-staged.txt; rm -f my-notes.txt my-staged.txt
+
+echo "### 1b not yet"
+now() { git rev-parse --short=12 HEAD; }
+check "a guess and no users: ask first, one round, no plain START" 'state ask-first && says "^  NOT YET   who it is for" && says "^  Rounds    1$" && ! says "^START"'
+fac start 1 --no-open --accept "$(now)"; check "start refuses" '[ $rc = 1 ] && says "REFUSE: not yet" && [ ! -d .loop/lock ]'
+field "Real users today" "some, 340 visits a week"; fac commit-setup; check "a guess with real users is not held up" 'state ready'
+field "Real users today" none; field "Evidence for user and problem" "interviews, notes.md"; fac commit-setup; check "interviews without users are enough" 'state ready && says "^  Based on  interviews, notes.md; users today: none"'
+field "Own rules that say not yet" "docs/plan.md: no code before 5 interviews"; fac commit-setup; check "the owner's own rule comes first" 'state ask-first && says "NOT YET   your own rule says not yet: docs/plan.md"'
+touch "$T/hang"; fac start 1 --no-open --on-a-guess --accept "$(now)"; check "a person may still insist" '[ $rc = 0 ] && [ -d .loop/lock ]'; fac stop; rm -f "$T/hang" "$T/env"
+field "Own rules that say not yet" none; fac commit-setup; git update-ref -d refs/loop-verified/loop; rm -rf .loop/events.jsonl .loop/loop.log .loop/state .loop/inflight
 
 echo "### 2 ready, and the one confirmation"
 git commit -q --allow-empty -m "a person's own commit"

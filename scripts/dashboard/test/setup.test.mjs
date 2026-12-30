@@ -6,7 +6,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, write
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { detect, expand, liveBranch, setKey, setup } from "../setup.mjs";
+import { detect, expand, liveBranch, ownRules, setKey, setup } from "../setup.mjs";
 import { readConfig } from "../state.mjs";
 
 const SRC = resolve(dirname(fileURLToPath(import.meta.url)), "../../.."), all = [];
@@ -89,4 +89,8 @@ test("branches it may not choose alone", async () => {
   assert.match((await setup(d)).text, /ASK +you are on 'feature'/); assert.equal(sh(d, "branch", "--show-current"), "feature");
   const e = repo({ "package.json": pkg({ build: "node -e 0" }) }); sh(e, "branch", "loop");
   assert.match((await setup(e)).text, /ASK +branch 'loop' already exists/); assert.equal(sh(e, "branch", "--show-current"), "main");
+});
+test("the owner's own rules about waiting are found, ordinary sentences are not", () => {
+  const d = repo({ "docs/plan.md": "# Plan\nDo not write code until 5 interviews are done.\n達標也不寫程式。\nWe ship before Friday.\nRun the build before you commit.\n", "CHANGELOG.md": "Do not build until ready\n", "product/state.md": "no code before x\n" }, { loop: false });
+  assert.deepEqual(ownRules(d), ["docs/plan.md:2: Do not write code until 5 interviews are done.", "docs/plan.md:3: 達標也不寫程式。"]);
 });

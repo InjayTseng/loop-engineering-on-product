@@ -8,6 +8,7 @@ anyone who wants to take the steps one at a time.
 |---|---|
 | not set up yet | makes the branch, finds and runs the build check, audits the product, drafts the direction, then shows one card |
 | ready | shows the card for a new run |
+| resting on a guess, with no users | advises to ask people first, and prepares the questions |
 | running | opens the dashboard |
 | waiting for a decision | asks the question |
 | finished, with changes to review | lists them and what was not checked |
@@ -15,6 +16,11 @@ anyone who wants to take the steps one at a time.
 
 **While it sets up.** The dashboard opens at once and shows five steps: project, check, audit, direction, your confirmation. The same
 steps appear as short lines in the chat. When the loop starts, the page switches to the run.
+
+**When it says "not yet".** The loop is good at building a thing right and cannot tell whether it should be built. If who it is for is
+still a guess and nobody uses the product, or if one of your own documents says to wait, the card says `NOT YET` and why. `/factory`
+then writes a short interview sheet instead of code. You can still build: the start needs `--on-a-guess`, and the card proposes one
+round. A product with real users is not held up.
 
 **What it asks you.** The direction, the money and the risk. The card always states the cost, and that the loop runs
 commands without asking. Until a round has been measured in your repository, the cost is only a rough range.

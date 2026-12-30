@@ -6,7 +6,7 @@
 //                                                            find and RUN the build check, write the settings, make the branch
 //   node scripts/dashboard/factory.mjs progress <step> <doing|done|needs-you> ["note"]   show the person how far the setup is
 //   node scripts/dashboard/factory.mjs commit-setup          commit the loop's own files, and nothing else, on the loop branch
-//   node scripts/dashboard/factory.mjs start [rounds] [--accept <commit>] [--no-open]
+//   node scripts/dashboard/factory.mjs start [rounds] [--accept <commit>] [--on-a-guess] [--no-open]
 //                                                            start the driver in the background and open the dashboard
 //   node scripts/dashboard/factory.mjs pr                   open (or update) the one pull request, loop branch to live branch
 //   node scripts/dashboard/factory.mjs dashboard [--no-open] open the dashboard (starts it if needed)
@@ -70,11 +70,27 @@ export function positioningFacts(text) {
     const v = (text.replace(/[*`]/g, "").match(new RegExp(`^\\s*-\\s*${k}[^:\\n]*:[ \\t]*(.*)$`, "m")) || [])[1]?.trim() || "";
     return /^<.*>$/.test(v) ? "" : v;
   };
-  return { user: f("Target user"), nonGoals: f("Non-goals"), trust: f("Trust rules"), northStar: f("North star"), next: f("Next stage to push") };
+  const word = (k, re) => { const v = f(k); return { text: v, is: (v.match(re) || [])[1]?.toLowerCase() || "" }; };
+  return { evidence: word("Evidence for user and problem", /^(interviews|data|guess)\b/i), users: word("Real users today", /^(some|none)\b/i), notYet: word("Own rules that say not yet", /^(none)\b/i),
+    user: f("Target user"), nonGoals: f("Non-goals"), trust: f("Trust rules"), northStar: f("North star"), next: f("Next stage to push") };
 }
 
 // The driver's check_provenance, without the local live branch: anything on this machine can move that.
 const APPROVAL = { wrong: "the direction is a draft: no person has approved it", todo: "show it to a person; when they agree, set approved_by: human and approved_on: <today> in the positioning file" };
+// What only users can answer has to say where it comes from. A file from before these lines existed is not held to them.
+export function evidenceGaps(t) {
+  const p = positioningFacts(t), has = (k) => new RegExp(`^\\s*-\\s*${k}`, "m").test(t.replace(/[*`]/g, ""));
+  return [["Evidence for user and problem", p.evidence.is, "start it with interviews, data or guess"], ["Real users today", p.users.is, "start it with some or none"], ["Own rules that say not yet", p.notYet.text, "write none, or the file and the rule"]]
+    .filter(([k, v]) => has(k) && !v).map(([k, , how]) => ({ wrong: `the positioning does not say "${k}"`, todo: how }));
+}
+// Reasons to ask people before building. Nobody to learn from and only a guess to build on: every round would treat the
+// guess as a fact, and no number could correct it.
+export function askFirst(p) {
+  const why = [];
+  if (p.notYet?.text && !p.notYet.is) why.push(`your own rule says not yet: ${p.notYet.text}`);
+  if (p.evidence?.is === "guess" && p.users?.is === "none") why.push("who it is for and what their problem is are guesses, and there are no users yet who could prove them wrong");
+  return why;
+}
 // The template says "approved_by: human" before anyone has read it, so the date is what counts.
 export const approved = (t) => /^approved_on:\s*\d{4}-\d\d-\d\d\b/m.test(t);
 function unreviewed(root, loop, live) {
@@ -102,7 +118,7 @@ export function collect(root) {
   const s = buildState(root), d = driver(root), parkedAt = mtime(root, ".loop/state");
   const ptext = read(join(root, pfile));
   return {
-    loop, live, driver: d, fixes: [...doctor(root, "--offline"), ...(ptext && !approved(ptext) ? [APPROVAL] : [])], unreviewed: unreviewed(root, loop, live), head: git(root, "rev-parse", "HEAD"),
+    loop, live, driver: d, fixes: [...doctor(root, "--offline"), ...evidenceGaps(ptext), ...(ptext && !approved(ptext) ? [APPROVAL] : [])], unreviewed: unreviewed(root, loop, live), head: git(root, "rev-parse", "HEAD"),
     ran: s.run.status !== "idle", status: s.run.status, turn: s.turn, stopReason: s.run.stopReason, next: s.review?.next || null,
     // answered since the run parked: a person changed the direction (the driver was not running, so no agent of it did)
     directionChanged: Boolean(parkedAt) && mtime(root, pfile) > parkedAt,
@@ -116,7 +132,7 @@ export function collect(root) {
   };
 }
 
-// --- the six states, first match wins ----------------------------------------------------------------------
+// --- the states, first match wins ----------------------------------------------------------------------
 export function pickState(f) {
   if (f.driver.running) return "running";
   if (f.driver.orphan) return "interrupted";      // its agent may still be writing here
@@ -126,6 +142,7 @@ export function pickState(f) {
   if (!f.turn && (f.inflight || f.driver.stale || (f.status === "stopped" && !f.stopReason))) return "interrupted";
   if (f.fixes.length) return "setup";
   if (f.waiting.length) return "results";
+  if (askFirst(f.positioning).length) return "ask-first";
   return "ready";
 }
 
@@ -148,13 +165,15 @@ export function report(f, state) {
     if (f.due) add("Measure", `${f.due} merged changes are due for a look at their numbers: node scripts/outcomes.mjs`);
     list(state === "setup" ? "To set up:" : "Not ready:", f.fixes.map((x) => `${x.wrong} -> ${x.todo}`));
     list("Commits nobody has reviewed yet (starting accepts them, so show every one):", f.unreviewed);
-    const p = f.positioning;
-    o.push("", "Run card", `  Goal      ${p.next || "(not decided)"}`, `  Measure   ${p.northStar || "(not decided)"}`, `  For       ${p.user || "(not decided)"}`,
-      `  Never     ${[p.nonGoals, p.trust].filter(Boolean).join("; ") || "(not decided)"}`, `  Rounds    ${DEFAULT_ROUNDS}`, `  Model     ${f.model}`,
-      `  Cost      ${costLine(f.perRound, DEFAULT_ROUNDS)}`, "  Access    runs any command your user account can, without asking",
+    const p = f.positioning, why = askFirst(p), n = why.length ? 1 : DEFAULT_ROUNDS;
+    o.push("", "Run card", ...why.map((w) => `  NOT YET   ${w}`), `  Goal      ${p.next || "(not decided)"}`, `  Measure   ${p.northStar || "(not decided)"}`, `  For       ${p.user || "(not decided)"}`,
+      `  Based on  ${p.evidence?.text || "not stated"}; users today: ${p.users?.text || "not stated"}`,
+      `  Never     ${[p.nonGoals, p.trust].filter(Boolean).join("; ") || "(not decided)"}`, `  Rounds    ${n}`, `  Model     ${f.model}`,
+      `  Cost      ${costLine(f.perRound, n)}`, "  Access    runs any command your user account can, without asking",
       `  Branch    ${f.loop}; nothing reaches ${f.live} until you merge it`,
       f.repo ? `  Ship      when the run ends, one pull request on ${f.repo}: ${f.loop} -> ${f.live}` : `  Ship      pushed to ${f.loop}; origin is not on GitHub, so you open the pull request`);
-    if (!f.fixes.length && !f.driver.orphan) o.push("", `START: node scripts/dashboard/factory.mjs start ${DEFAULT_ROUNDS}${f.unreviewed.length ? ` --accept ${f.head.slice(0, 12)}` : ""}`);
+    if (why.length) o.push("", "Advice: do not start. Ask people first, and come back with what they said.");
+    if (!f.fixes.length && !f.driver.orphan) o.push("", `${why.length ? "ONLY IF THE PERSON INSISTS" : "START"}: node scripts/dashboard/factory.mjs start ${n}${why.length ? " --on-a-guess" : ""}${f.unreviewed.length ? ` --accept ${f.head.slice(0, 12)}` : ""}`);
   }
   return o.join("\n");
 }
@@ -211,7 +230,7 @@ function commitSetup(root) {
   return `Committed the loop's setup: ${git(root, "log", "-1", "--format=%h %s")} (${changed.split("\n").length} files)`;
 }
 
-async function start(root, { rounds, accept, open }) {
+async function start(root, { rounds, accept, open, onAGuess }) {
   if (process.env.LOOP_NO_PUSH === "1") throw new Refuse("an agent the loop started may not start a loop");
   if (!/^[1-9]\d{0,2}$/.test(String(rounds))) throw new Refuse(`rounds must be a whole number from 1 to 999 (got '${rounds}')`);
   const d = driver(root);
@@ -221,6 +240,8 @@ async function start(root, { rounds, accept, open }) {
   if (fixes.length) throw new Refuse(`not ready:\n${fixes.map((f) => `  - ${f.wrong} -> ${f.todo}`).join("\n")}`);
   const cfg = readConfig(read(join(root, "loop.config.env")));
   if (!approved(read(join(root, cfg.POSITIONING || "product/positioning.md")))) throw new Refuse(`${APPROVAL.wrong} -> ${APPROVAL.todo}`);
+  const why = askFirst(positioningFacts(read(join(root, cfg.POSITIONING || "product/positioning.md"))));
+  if (why.length && !onAGuess) throw new Refuse(`not yet:\n${why.map((w) => `  - ${w}`).join("\n")}\nAsk people first. If the person has read this and still wants to build, add --on-a-guess`);
   const todo = unreviewed(root, cfg.LOOP_BRANCH || "loop", cfg.DEPLOY_BRANCH || "main");
   const head = git(root, "rev-parse", "HEAD");
   if (todo.length) {
@@ -271,6 +292,7 @@ async function main(argv) {
     else if (a === "--build" && cmd === "setup") { opt.build = rest[++i]; if (!opt.build?.trim()) throw new Refuse("--build needs a command"); }
     else if (a === "--timeout" && cmd === "setup") { opt.timeout = Number(rest[++i]); if (!(opt.timeout >= 1)) throw new Refuse("--timeout needs a number of seconds"); }
     else if (cmd === "progress" && !a.startsWith("-")) (opt.words ||= []).push(a);
+    else if (a === "--on-a-guess") opt.onAGuess = true;
     else if (a === "--accept") opt.accept = rest[++i] || "missing"; else if (!a.startsWith("-") && (cmd === "start" || cmd === "run")) opt.rounds = a;
     else throw new Refuse(`unknown option: ${a}`);
   }
