@@ -4,9 +4,11 @@
 //   node scripts/dashboard/factory.mjs status [--json]       the state, the facts behind it, the next step; changes nothing
 //   node scripts/dashboard/factory.mjs setup [--build "<command>"] [--timeout <seconds>]
 //                                                            find and RUN the build check, write the settings, make the branch
+//   node scripts/dashboard/factory.mjs progress <step> <doing|done|needs-you> ["note"]   show the person how far the setup is
 //   node scripts/dashboard/factory.mjs commit-setup          commit the loop's own files, and nothing else, on the loop branch
 //   node scripts/dashboard/factory.mjs start [rounds] [--accept <commit>] [--no-open]
 //                                                            start the driver in the background and open the dashboard
+//   node scripts/dashboard/factory.mjs pr                   open (or update) the one pull request, loop branch to live branch
 //   node scripts/dashboard/factory.mjs dashboard [--no-open] open the dashboard (starts it if needed)
 //   node scripts/dashboard/factory.mjs stop                  stop the driver and the round in flight
 //
@@ -14,11 +16,13 @@
 // only when --accept names the exact HEAD a person was shown. It lives in scripts/dashboard/ because that directory is
 // installed by loop-kit.sh and protected from the rounds already.
 import { execFileSync, spawn, spawnSync } from "node:child_process";
-import { closeSync, existsSync, mkdirSync, openSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { get } from "node:http";
 import { createServer } from "node:net";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { openPr, repoOf } from "./pr.mjs";
+import { clear, mark, progress, text } from "./progress.mjs";
 import { loopFiles, setup } from "./setup.mjs";
 import { buildState, readConfig } from "./state.mjs";
 
@@ -70,6 +74,9 @@ export function positioningFacts(text) {
 }
 
 // The driver's check_provenance, without the local live branch: anything on this machine can move that.
+const APPROVAL = { wrong: "the direction is a draft: no person has approved it", todo: "show it to a person; when they agree, set approved_by: human and approved_on: <today> in the positioning file" };
+// The template says "approved_by: human" before anyone has read it, so the date is what counts.
+export const approved = (t) => /^approved_on:\s*\d{4}-\d\d-\d\d\b/m.test(t);
 function unreviewed(root, loop, live) {
   const known = [`refs/loop-verified/${loop}`, `refs/remotes/origin/${loop}`, `refs/remotes/origin/${live}`]
     .filter((r) => git(root, "rev-parse", "-q", "--verify", `${r}^{commit}`)).map((r) => `^${r}`);
@@ -93,8 +100,9 @@ export function collect(root) {
   const cfg = readConfig(read(join(root, "loop.config.env")));
   const loop = cfg.LOOP_BRANCH || "loop", live = cfg.DEPLOY_BRANCH || "main", pfile = cfg.POSITIONING || "product/positioning.md";
   const s = buildState(root), d = driver(root), parkedAt = mtime(root, ".loop/state");
+  const ptext = read(join(root, pfile));
   return {
-    loop, live, driver: d, fixes: doctor(root, "--offline"), unreviewed: unreviewed(root, loop, live), head: git(root, "rev-parse", "HEAD"),
+    loop, live, driver: d, fixes: [...doctor(root, "--offline"), ...(ptext && !approved(ptext) ? [APPROVAL] : [])], unreviewed: unreviewed(root, loop, live), head: git(root, "rev-parse", "HEAD"),
     ran: s.run.status !== "idle", status: s.run.status, turn: s.turn, stopReason: s.run.stopReason, next: s.review?.next || null,
     // answered since the run parked: a person changed the direction (the driver was not running, so no agent of it did)
     directionChanged: Boolean(parkedAt) && mtime(root, pfile) > parkedAt,
@@ -102,7 +110,8 @@ export function collect(root) {
     waiting: (s.review?.changes || []).filter((c) => c.waiting).map((c) => ({ commit: c.commit, title: c.title, claim: c.claim, notVerified: c.notVerified })),
     turnedDown: s.review?.turnedDown || 0, rounds: s.review?.rounds || 0, runCost: s.review?.cost || null, due: s.outcomes?.totals?.due || 0,
     now: s.current ? `${s.current.round != null ? `round ${s.current.round}: ` : ""}${s.current.label}` : "", planned: s.run.n,
-    product: s.run.product, model: process.env.LOOP_MODEL || cfg.LOOP_MODEL || "sonnet", positioning: positioningFacts(read(join(root, pfile))),
+    product: s.run.product, model: process.env.LOOP_MODEL || cfg.LOOP_MODEL || "sonnet", positioning: positioningFacts(ptext),
+    repo: repoOf(root), pr: read(join(root, ".loop/pr")).trim(),
     perRound: costPerRound(read(join(root, ".loop/usage.jsonl"))),
   };
 }
@@ -134,6 +143,7 @@ export function report(f, state) {
   }
   if (state !== "running") {
     list("Changes waiting for review:", f.waiting.map((c) => `${c.commit} ${c.title}${c.claim ? ` | claim: ${c.claim}` : ""}${c.notVerified ? ` | not checked: ${c.notVerified}` : ""}`));
+    if (f.waiting.length) add("Pull request", f.pr || "none yet: node scripts/dashboard/factory.mjs pr");
     if (f.ran) add("Last run", `${f.rounds} rounds, ${f.turnedDown} ideas turned down${f.runCost?.calls ? `, $${f.runCost.usd.toFixed(2)}${f.runCost.missing ? ` plus ${f.runCost.missing} calls without a figure` : ""}` : ""}${f.stopReason ? `; stopped: ${f.stopReason}` : ""}`);
     if (f.due) add("Measure", `${f.due} merged changes are due for a look at their numbers: node scripts/outcomes.mjs`);
     list(state === "setup" ? "To set up:" : "Not ready:", f.fixes.map((x) => `${x.wrong} -> ${x.todo}`));
@@ -142,7 +152,8 @@ export function report(f, state) {
     o.push("", "Run card", `  Goal      ${p.next || "(not decided)"}`, `  Measure   ${p.northStar || "(not decided)"}`, `  For       ${p.user || "(not decided)"}`,
       `  Never     ${[p.nonGoals, p.trust].filter(Boolean).join("; ") || "(not decided)"}`, `  Rounds    ${DEFAULT_ROUNDS}`, `  Model     ${f.model}`,
       `  Cost      ${costLine(f.perRound, DEFAULT_ROUNDS)}`, "  Access    runs any command your user account can, without asking",
-      `  Branch    ${f.loop}; nothing reaches ${f.live} until you merge it`);
+      `  Branch    ${f.loop}; nothing reaches ${f.live} until you merge it`,
+      f.repo ? `  Ship      when the run ends, one pull request on ${f.repo}: ${f.loop} -> ${f.live}` : `  Ship      pushed to ${f.loop}; origin is not on GitHub, so you open the pull request`);
     if (!f.fixes.length && !f.driver.orphan) o.push("", `START: node scripts/dashboard/factory.mjs start ${DEFAULT_ROUNDS}${f.unreviewed.length ? ` --accept ${f.head.slice(0, 12)}` : ""}`);
   }
   return o.join("\n");
@@ -208,7 +219,9 @@ async function start(root, { rounds, accept, open }) {
   if (d.orphan) throw new Refuse(`the last driver is gone but its agent is still working. Stop it first: kill -- -${d.orphan}`);
   const fixes = doctor(root);
   if (fixes.length) throw new Refuse(`not ready:\n${fixes.map((f) => `  - ${f.wrong} -> ${f.todo}`).join("\n")}`);
-  const cfg = readConfig(read(join(root, "loop.config.env"))), todo = unreviewed(root, cfg.LOOP_BRANCH || "loop", cfg.DEPLOY_BRANCH || "main");
+  const cfg = readConfig(read(join(root, "loop.config.env")));
+  if (!approved(read(join(root, cfg.POSITIONING || "product/positioning.md")))) throw new Refuse(`${APPROVAL.wrong} -> ${APPROVAL.todo}`);
+  const todo = unreviewed(root, cfg.LOOP_BRANCH || "loop", cfg.DEPLOY_BRANCH || "main");
   const head = git(root, "rev-parse", "HEAD");
   if (todo.length) {
     if (!accept) throw new Refuse(`${todo.length} commit(s) nobody has reviewed. Show them to a person; if they agree, add --accept ${head.slice(0, 12)}\n${todo.map((c) => `  - ${c}`).join("\n")}`);
@@ -216,13 +229,30 @@ async function start(root, { rounds, accept, open }) {
     const r = spawnSync("bash", [join(root, "scripts/run-loop.sh"), "--accept-local"], { cwd: root, encoding: "utf8" });
     if (r.status !== 0) throw new Refuse(`could not accept the commits: ${(r.stdout + r.stderr).trim()}`);
   }
-  const p = background(root, "bash", [join(root, "scripts/run-loop.sh"), String(rounds)], "driver.out");
+  const p = background(root, process.execPath, [SELF, "run", String(rounds)], "driver.out");
   // started = the driver holds the lock and has written its first event; a refusal ends the process before that
   let up = false;
-  for (let i = 0; i < 100 && !up && p.exitCode === null && !p.failed; i++) { await sleep(100); up = read(join(root, ".loop/lock/pid")).trim() === String(p.pid); }
+  for (let i = 0; i < 100 && !up && p.exitCode === null && !p.failed; i++) { await sleep(100); up = driver(root).running; }
   if (!up) throw new Refuse(`the driver did not start:\n${read(join(root, ".loop/driver.out")).trim().split("\n").slice(-5).join("\n") || "no output"}`);
+  clear(root);   // the setup is over; the page now shows the run
   let url; try { url = await dashboard(root, open); } catch (e) { url = `not available (${e.message}). The loop runs without it`; }
-  return `Started: ${rounds} round${String(rounds) === "1" ? "" : "s"} (pid ${p.pid}).\nDashboard: ${url}\nLog: ${join(root, ".loop/loop.log")}\nStop: node scripts/dashboard/factory.mjs stop`;
+  return `Started: ${rounds} round${String(rounds) === "1" ? "" : "s"} (pid ${driver(root).pid || "already finished"}).\nDashboard: ${url}\nLog: ${join(root, ".loop/loop.log")}\nStop: node scripts/dashboard/factory.mjs stop`;
+}
+
+function ship(root) {
+  if (process.env.LOOP_NO_PUSH === "1") throw new Refuse("an agent the loop started may not open a pull request");
+  const cfg = readConfig(read(join(root, "loop.config.env"))), s = buildState(root);
+  const r = openPr(root, { loop: cfg.LOOP_BRANCH || "loop", live: cfg.DEPLOY_BRANCH || "main", changes: s.review?.changes || [] });
+  if (r.url) writeFileSync(join(root, ".loop/pr"), `${r.url}\n`);
+  if (!r.ok) throw new Refuse(r.text); return r.text;
+}
+// What `start` leaves in the background: the driver, then the pull request its card announced. A driver that was stopped
+// or crashed opens nothing; /factory offers it afterwards.
+async function runThenShip(root, rounds) {
+  const code = await new Promise((ok) => { const c = spawn("bash", [join(root, "scripts/run-loop.sh"), rounds], { cwd: root, stdio: "inherit" }); c.on("exit", (n) => ok(n)); c.on("error", () => ok(1)); });
+  if (code !== 0) return `The driver ended with ${code ?? "a signal"}: no pull request was opened.`;
+  rmSync(join(root, ".loop/pr"), { force: true });
+  return ship(root);
 }
 
 async function stop(root) {
@@ -240,7 +270,8 @@ async function main(argv) {
     if (a === "--json") opt.json = true; else if (a === "--no-open") opt.open = false;
     else if (a === "--build" && cmd === "setup") { opt.build = rest[++i]; if (!opt.build?.trim()) throw new Refuse("--build needs a command"); }
     else if (a === "--timeout" && cmd === "setup") { opt.timeout = Number(rest[++i]); if (!(opt.timeout >= 1)) throw new Refuse("--timeout needs a number of seconds"); }
-    else if (a === "--accept") opt.accept = rest[++i] || "missing"; else if (!a.startsWith("-") && cmd === "start") opt.rounds = a;
+    else if (cmd === "progress" && !a.startsWith("-")) (opt.words ||= []).push(a);
+    else if (a === "--accept") opt.accept = rest[++i] || "missing"; else if (!a.startsWith("-") && (cmd === "start" || cmd === "run")) opt.rounds = a;
     else throw new Refuse(`unknown option: ${a}`);
   }
   if (!existsSync(join(root, "loop.config.env"))) throw new Refuse("loop.config.env is missing: install the framework first (scripts/loop-kit.sh install <repo>)");
@@ -248,14 +279,22 @@ async function main(argv) {
   if (cmd === "setup") {
     if (process.env.LOOP_NO_PUSH === "1") throw new Refuse("an agent the loop started may not change its setup");
     const d = driver(root); if (d.running || d.orphan) throw new Refuse("a loop is working here; stop it before changing its setup");
+    mark(root, "project", "doing"); mark(root, "check", "doing", "running the product's own build and tests");
     const r = await setup(root, { build: opt.build, timeout: opt.timeout });
+    mark(root, "project", r.project ? "done" : "needs-you", r.project); mark(root, "check", r.check ? "done" : "needs-you", r.check || "nothing proves yet that the product works");
     return `${r.text}\n\n${r.left ? "Work through the DO lines, ask the ASK lines, then run setup again." : "Nothing left here. Next: the audit and the direction, then status."}`;
+  }
+  if (cmd === "progress") {
+    if (opt.words) { try { mark(root, ...opt.words); } catch (e) { throw new Refuse(e.message); } }
+    return text(progress(root)) || "The setup has not started.";
   }
   if (cmd === "commit-setup") return commitSetup(root);
   if (cmd === "start") return start(root, opt);
   if (cmd === "dashboard") return `Dashboard: ${await dashboard(root, opt.open)}`;
+  if (cmd === "pr") return ship(root);
+  if (cmd === "run") return runThenShip(root, opt.rounds);   // only for start
   if (cmd === "stop") return stop(root);
-  throw new Refuse(`unknown command: ${cmd} (status, setup, commit-setup, start, dashboard, stop)`);
+  throw new Refuse(`unknown command: ${cmd} (status, setup, progress, commit-setup, start, pr, dashboard, stop)`);
 }
 if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(SELF)) {
   main(process.argv.slice(2)).then((t) => { console.log(t); process.exit(0); }, (e) => { console.error(e instanceof Refuse ? `REFUSE: ${e.message}` : e); process.exit(1); });

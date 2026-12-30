@@ -12,6 +12,7 @@ import { createServer } from "node:http";
 import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { progress } from "./progress.mjs";
 import { ALLOWED_FILE, ALLOWED_SHOT, buildState, hostAllowed } from "./state.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -35,7 +36,7 @@ const server = createServer((req, res) => {
     if (!hostAllowed(req.headers.host, host, port)) return send(res, 421, "text/plain", "unexpected Host");
     if (req.method !== "GET") return send(res, 405, "text/plain", "read-only");
     if (url.pathname === "/") return send(res, 200, "text/html; charset=utf-8", readFileSync(join(HERE, "index.html")));
-    if (url.pathname === "/api/state") return send(res, 200, "application/json; charset=utf-8", JSON.stringify(buildState(root, opts)));
+    if (url.pathname === "/api/state") return send(res, 200, "application/json; charset=utf-8", JSON.stringify({ ...buildState(root, opts), setup: opts.loopLog ? null : progress(root) }));
     if (url.pathname === "/api/file") {
       const p = url.searchParams.get("path") || "";
       if (!ALLOWED_FILE.test(p)) return send(res, 403, "text/plain; charset=utf-8", "not an allowed file");

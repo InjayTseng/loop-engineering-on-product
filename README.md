@@ -37,7 +37,8 @@ scripts/loop-kit.sh install <your-repo>
 ```
 
 It looks at your product, sets the loop up, and shows one card to confirm: the goal, the limits, the rounds, the cost and the
-access it needs. Run `/factory` again at any time to watch, decide or review. See [one command](docs/16-factory.md).
+access it needs. The dashboard shows each step. When the run ends, the changes that passed are in one pull request for you to merge.
+Run `/factory` again at any time to watch, decide or review. See [one command](docs/16-factory.md).
 
 **Or step by step:**
 

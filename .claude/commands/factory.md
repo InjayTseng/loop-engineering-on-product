@@ -21,10 +21,19 @@ Act on its `STATE:` line. If the person said "stop", run the same script with `s
 | `ready` | "Start" |
 | `running` | run the script with `dashboard`; say which round it is on, in one or two lines |
 | `needs-you` | explain the decision in plain words and ask it with `AskUserQuestion`, 2-4 options taken from the evidence. Carry out the answer. For direction, edit only what they chose in `product/positioning.md` (bump `version`, `approved_by: human`, `approved_on`, a change-log line; mirror NORTH_STAR / FUNNEL / CATEGORIES into `loop.config.env`), then run `commit-setup`. Then "Start" |
-| `results` | run `dashboard`; list each waiting change in one line: what changed, how it was checked, what was not checked. Merging is theirs: offer to open a pull request, never merge on your own. Then offer "Start" for another run |
+| `results` | run `dashboard`; list each waiting change in one line: what changed, how it was checked, what was not checked. Give them the pull request; if there is none yet, run the script with `pr` when the approved card had a Ship line, else ask first. Merging is theirs, never yours. Then offer "Start" for another run |
 | `interrupted` | say what was going on. If an agent is still working, ask before stopping it. Show unfinished changes (`git status`, `git log`) and ask: keep or set aside. A kept change to the loop's own files (or `.github`) must be committed, so that "Start" lists it. Then "Start" |
 
 ## Set up
+
+The person is waiting, and command output is hidden from them. So first run `dashboard`, which shows the steps live, and give them
+the link. Then keep it honest: `progress <step> doing`, and `done` or `needs-you` when you leave a step (`audit`, `direction`,
+`confirm`; `setup` marks `project` and `check` itself), with a short note in their language. After each step also write one
+line in the chat: what you found, not what you ran.
+
+**Look before you run.** Read a script of theirs before you execute it: no scrapers, deploys, uploads or anything that calls out.
+Name test files one by one. `node --test` and its like run every file whose name looks like a test. Keep temporary
+files in `.loop/`.
 
 1. **The mechanical part.** Run it with a 10-minute timeout, since it runs the product's own build and tests:
 
@@ -40,11 +49,11 @@ Act on its `STATE:` line. If the person said "stop", run the same script with `s
      runs it before it is written down. Never offer a command that deploys, publishes or changes a database.
 2. **Is the check any good?** It must fail when the product is broken. If it only compiles, say so on the card. Correct
    OBSERVE if it does not say how to see this product work.
-3. **Settings.** Fill PRODUCT, NORTH_STAR, FUNNEL and CATEGORIES from what the product really is, not from its framework.
+3. **Settings.** (Someone who prefers to do these steps by hand can: `/audit`, `/position`, `/loop-once`.) Fill PRODUCT, NORTH_STAR, FUNNEL and CATEGORIES from what the product really is, not from its framework.
 4. **Look at the product.** Do what `.claude/commands/audit.md` says.
 5. **Draft the direction.** Write `product/positioning.md` as a proposal from the evidence: target user, problem,
-   alternatives, why us, non-goals, trust rules, north star, next stage. Mark a guess as a guess when you show it. Leave
-   `approved_on` alone until they agree.
+   alternatives, why us, non-goals, trust rules, north star, next stage. Mark a guess as a guess when you show it. Set
+   `approved_by: draft` and leave `approved_on` alone until they agree: `start` refuses a draft.
 
 These need the person; ask, and say why: a missing `origin` remote, the first push of the live branch, installing `jq`
 or Claude Code, signing in.
@@ -52,11 +61,16 @@ or Claude Code, signing in.
 If $ARGUMENTS gives no goal, ask one question with `AskUserQuestion`: "What should we improve?" Offer 2-3 options that
 name what you found in this product. They can always describe their own.
 
-Run `status` again until nothing but the uncommitted setup is left under `To set up:`.
+**One confirmation, not an interview.** Ask at most three questions in total, and only those whose answer changes what gets built
+or what it risks. Settle the rest with the cautious choice (local only, made-up data, no outside services, no new dependency)
+and list those choices on the card as "Assumed", so that they can be corrected there. If there is nothing to check yet, as in a
+new backend, propose the smallest real test yourself and put it on the card.
+
+Run `status` again until nothing but the uncommitted setup and the approval is left under `To set up:`.
 
 ## Start
 
-Show the `Run card` from `status`, in their language, with every line: **never leave out Cost or Access**. During setup, say
+Show the `Run card` from `status`, in their language, with every line: **never leave out Cost, Access or Ship**. During setup, say
 which lines you proposed. If `status` lists commits nobody has reviewed, list each one: starting accepts them.
 
 Ask once with `AskUserQuestion`: **Start** / **Customize** (goal, users, limits, rounds, model) / **Not now**.

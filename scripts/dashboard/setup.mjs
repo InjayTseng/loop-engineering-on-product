@@ -108,7 +108,8 @@ export async function setup(root, { build = "", timeout = 280 } = {}) {
   const out = [], ok = (t) => out.push(`  ok   ${t}`), todo = (t) => out.push(`  DO   ${t}`), ask = (t) => out.push(`  ASK  ${t}`), note = (t) => out.push(`  note ${t}`);
   const file = join(root, "loop.config.env"); let text = read(file); const cfg = readConfig(text);
   const save = (k, v) => { text = setKey(text, k, v); writeFileSync(file, text); };
-  const end = () => ({ text: out.join("\n"), left: out.some((l) => /^ {2}(DO|ASK) /.test(l)) });
+  let project = "", check = "";
+  const end = () => ({ text: out.join("\n"), project, check, left: out.some((l) => /^ {2}(DO|ASK) /.test(l)) });
 
   // the person's own unfinished work: not ours to carry onto another branch, or to let a round commit
   const loop = cfg.LOOP_BRANCH || "loop", ours = new Set(loopFiles(root, cfg)), theirs = dirty(root).filter((f) => !ours.has(f) && !f.endsWith(".kit-new"));
@@ -132,7 +133,7 @@ export async function setup(root, { build = "", timeout = 280 } = {}) {
   }
 
   // the build check
-  const d = detect(root); if (d.name) ok(`found ${d.name}${d.pm && d.kind === "node" ? ` (${d.pm})` : ""}`);
+  const d = detect(root); project = d.name || "not a kind of project it knows"; if (d.name) ok(`found ${d.name}${d.pm && d.kind === "node" ? ` (${d.pm})` : ""}`);
   d.notes.forEach(note);
   const custom = !placeholder(cfg.BUILD_CMD) && cfg.BUILD_CMD !== DEFAULT_BUILD ? cfg.BUILD_CMD : "";
   const before = new Set(dirty(root)), passed = [];
@@ -172,7 +173,7 @@ export async function setup(root, { build = "", timeout = 280 } = {}) {
   } else ask(`${d.name ? `this is ${d.name}; only web projects are recognised so far` : "no known kind of project here"}. Which command proves it builds? Then: setup --build "<command>"`);
 
   if (passed.length) {
-    const cmd = passed.join(" && ");
+    const cmd = passed.join(" && "); check = cmd;
     if (cmd !== cfg.BUILD_CMD) save("BUILD_CMD", cmd);
     if (observe && (placeholder(cfg.OBSERVE) || cfg.OBSERVE === "screenshot at /tmp/loop-shot.png")) save("OBSERVE", observe);
     else if (!observe && cfg.OBSERVE === "screenshot at /tmp/loop-shot.png" && cmd !== DEFAULT_BUILD) { save("OBSERVE", "the output of BUILD_CMD"); note("OBSERVE says only 'the output of BUILD_CMD': describe how to look at the product"); }

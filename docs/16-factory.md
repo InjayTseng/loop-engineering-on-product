@@ -1,7 +1,8 @@
 # 16 · One command: `/factory`
 
 After [installing](08-adopt.md), open Claude Code in your product and run `/factory`. It finds out where the repository
-stands and takes the next step. The other commands still work; you do not need them to start.
+stands and takes the next step. `/audit`, `/position` and `/loop-once` still work for
+anyone who wants to take the steps one at a time.
 
 | The repository | `/factory` |
 |---|---|
@@ -11,6 +12,9 @@ stands and takes the next step. The other commands still work; you do not need t
 | waiting for a decision | asks the question |
 | finished, with changes to review | lists them and what was not checked |
 | interrupted | says what was going on and how to go on safely |
+
+**While it sets up.** The dashboard opens at once and shows five steps: project, check, audit, direction, your confirmation. The same
+steps appear as short lines in the chat. When the loop starts, the page switches to the run.
 
 **What it asks you.** The direction, the money and the risk. The card always states the cost, and that the loop runs
 commands without asking. Until a round has been measured in your repository, the cost is only a rough range.
@@ -23,6 +27,11 @@ Only what passes is written to `loop.config.env`. It recognises web projects: a 
 (Next.js, Vite, Astro and others) and a plain `index.html`. For anything else it asks for the command and runs that first.
 It does not run a script that looks as if it deploys, publishes or changes a database, and it does not count one that only
 prints a message. It stops at uncommitted work of yours, and it asks when the live branch is not clear.
+
+**How it ships.** When the run ends, the changes that passed go into one pull request on your repository, from the loop branch to
+your live branch. For each change it says what should now be true, how it was checked, and what was not checked. The next run updates
+the same pull request while it is open, unless you edited its description. The card announces this before you start. It
+needs GitHub and a signed-in `gh`; without them the branch is pushed and you open the pull request.
 
 **What it does not do.** Merge, push your live branch, or skip a check. The driver's own checks all still run.
 
