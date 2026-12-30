@@ -12,7 +12,10 @@ refined in autonomous mode, flagged for review.
 ## Interactive mode — converge with multi-round questions
 
 Read first: `product/state.md` (latest audit), `product/positioning.md` (current), the last 5
-files in `research/briefs/`, and the last 20 `[REJECTED]` lines in the idea ledger.
+files in `research/briefs/`, the last 20 `[REJECTED]` lines in the idea ledger, and
+`node scripts/outcomes.mjs brief` (what merged changes did to their metric). If changes are due for
+measurement (`node scripts/outcomes.mjs`), tell the human first: choosing a direction without those numbers
+is a guess.
 
 Then ask ONE question per round with `AskUserQuestion`, 2–4 options each, every option
 derived from the evidence you just read (state gaps, rejection patterns, shipped categories) —

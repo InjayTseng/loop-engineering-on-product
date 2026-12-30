@@ -12,6 +12,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { outcomes } from "../outcomes.mjs";
 import { buildReview, decision, pickMode } from "./review.mjs";
 
 const read = (p) => { try { return readFileSync(p, "utf8"); } catch { return ""; } };
@@ -298,6 +299,8 @@ export function buildState(root, opts = {}) {
   const review = replay ? null : buildReview(root, { run, runId: runStart.run || "", events: runEvents, rounds, cfg, ideas });
   const turn = run.status === "parked" ? { ...decision(run.parkedReason, run.branch), reason: run.parkedReason } : null;
 
+  let results = null; if (!replay) try { results = outcomes(root); } catch { /* not a git repo */ }
+
   return {
     generatedAt: new Date().toISOString(),
     source, replay, run, review, turn, mode: pickMode(run, review, turn, replay),
@@ -305,7 +308,7 @@ export function buildState(root, opts = {}) {
     rounds, runGates,
     meters: stopMeters(runEvents, eff),
     thresholds: { trajEvery: NUM(eff.TRAJ_EVERY, 5), auditEvery: NUM(eff.AUDIT_EVERY, 5) },
-    ideas,
+    ideas, outcomes: results,
     ledgerPath: ledgerPath.replace(root + "/", ""),
     jev,
     docs: ["product/positioning.md", "product/state.md"].filter((f) => existsSync(join(root, f))),

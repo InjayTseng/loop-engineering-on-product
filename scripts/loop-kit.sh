@@ -47,7 +47,7 @@ git -C "$SRC" diff --quiet HEAD 2>/dev/null || VERSION="$VERSION+dirty"
 framework_files() {
   ( cd "$SRC"
     # (loop-kit.sh itself stays here: it always runs from the framework checkout)
-    ls scripts/run-loop.sh scripts/gate-log.sh scripts/loop-event.sh scripts/install-hooks.sh scripts/test-driver.sh scripts/test-safety.sh scripts/doctor.sh 2>/dev/null
+    ls scripts/run-loop.sh scripts/gate-log.sh scripts/loop-event.sh scripts/install-hooks.sh scripts/test-driver.sh scripts/test-safety.sh scripts/doctor.sh scripts/outcomes.mjs 2>/dev/null
     find scripts/adapters scripts/dashboard scripts/eval -type f ! -path '*/node_modules/*' ! -name '.DS_Store' 2>/dev/null
     find scripts/jev -type f ! -path '*/node_modules/*' ! -name '.DS_Store' 2>/dev/null
     find .claude/agents .claude/commands -type f -name '*.md' 2>/dev/null

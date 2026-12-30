@@ -42,6 +42,7 @@ For each change:
 
 - **Rounds** shows the newest round first. Select a row for step durations, gate decisions, commits and files. Switch to the table to compare rejection counts and funnels.
 - **Stop conditions** shows the four thresholds computed from events using the driver's rules.
+- **Outcomes** follows each change from made, to merged, to whether its metric moved ([14-outcomes](14-outcomes.md)).
 - **Ideas** groups ledger entries by status. **Jev** shows up to 30 recent calls when available.
 - **Run info** lists the branch, model, average round duration and available documents.
 
@@ -79,6 +80,7 @@ During a replay the model, branch, and Jev mode all come from that log, never fi
 
 ```bash
 node scripts/dashboard/test/state.test.mjs   # replay numbers match the README; running / interrupted / parked; stop rules; server allow-list
+node scripts/dashboard/test/outcomes.test.mjs  # made / merged / measured
 node scripts/dashboard/test/review.test.mjs  # morning review: what waits, cost, the three states
 bash scripts/test-driver.sh                  # scenario 4: events written by the real driver → the dashboard reads the same result
 node scripts/dashboard/test/fixture.mjs /tmp/x && node scripts/dashboard/serve.mjs --root /tmp/x   # look at a fake run in progress

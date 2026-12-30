@@ -4,6 +4,14 @@ Newest first. Commit ids link a change to its tests and its reasoning. **v3.1** 
 
 ## Unreleased
 
+### v4.0 (branch `v4.0`): did it help?
+
+- `scripts/outcomes.mjs` follows each change from made, to merged or reverted, to whether its metric moved. The first two come from git. The last comes only from a person's record with figures, source and period, in `product/outcomes.jsonl`.
+- Research, the strategist, `/position` and the state audit read those outcomes. The value gate's prompt is unchanged: that needs a bench run first.
+- A round cannot record an outcome; the file is a protected path.
+- The dashboard has an Outcomes tab, and the morning review says when earlier changes are due for a look.
+- Not yet tried on a real product.
+
 ### v3.5 (branch `v3.5`): morning review
 
 - The dashboard has three states: Running, Your turn (decision, reason, suggestion) and Morning review (results, cost, commits not on the remote, next direction).

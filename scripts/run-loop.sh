@@ -80,8 +80,8 @@ PUSH_UNVERIFIED="${PUSH_UNVERIFIED:-false}"
 LIMIT_WAIT="${LIMIT_WAIT:-off}"; LIMIT_MAX_WAIT="${LIMIT_MAX_WAIT:-28800}"
 # What a round may never change: its own judges, the harness, and the objective (node P owns positioning).
 # Only the loop's own files under scripts/ — the product this is copied into may keep its code there too.
-LOOP_SCRIPTS="scripts/run-loop.sh scripts/gate-log.sh scripts/loop-event.sh scripts/install-hooks.sh scripts/test-driver.sh scripts/test-safety.sh scripts/doctor.sh scripts/adapters scripts/jev scripts/dashboard scripts/eval"
-PROTECTED_PATHS="${PROTECTED_PATHS:-.claude/agents .claude/commands $LOOP_SPEC $LOOP_SCRIPTS .github $CONFIG $POSITIONING}"
+LOOP_SCRIPTS="scripts/run-loop.sh scripts/gate-log.sh scripts/loop-event.sh scripts/install-hooks.sh scripts/test-driver.sh scripts/test-safety.sh scripts/doctor.sh scripts/outcomes.mjs scripts/adapters scripts/jev scripts/dashboard scripts/eval"
+PROTECTED_PATHS="${PROTECTED_PATHS:-.claude/agents .claude/commands $LOOP_SPEC $LOOP_SCRIPTS .github $CONFIG $POSITIONING product/outcomes.jsonl}"
 # The subagent names the driver cross-checks in .loop/gates.jsonl (they must match .claude/agents/*.md `name:`).
 GATE_VALUE_AGENT="${GATE_VALUE_AGENT:-value-critic}"; GATE_VALIDATOR_AGENT="${GATE_VALIDATOR_AGENT:-validator}"
 JEV_MODE="${JEV_MODE:-off}"; JEV_REJECT_P="${JEV_REJECT_P:-0.85}"; JEV_BIN="${JEV_BIN:-$ROOT/scripts/jev/jev.mjs}"

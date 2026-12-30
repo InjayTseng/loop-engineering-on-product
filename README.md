@@ -72,7 +72,7 @@ In the morning, review the loop branch commit by commit and merge what you want.
 | An iOS app and its backend, three nights | On the last night 14 of 14 rounds shipped, each with an independent pass | logs not included |
 | The same app, 22 rounds over two weeks | 14 changes shipped, 24 ideas turned down; two runs stopped and handed the direction back to a human | [de-identified excerpt](examples/ios-v3-stops/) |
 
-These are counts of changes, not proof that they helped. Whether any of them moved a product's numbers has not been measured.
+These are counts of changes, not proof that they helped. Whether any of them moved a product's numbers has not been measured. `scripts/outcomes.mjs` is there to record it: see [did the change help?](docs/14-outcomes.md)
 
 ## Safety and limits
 
@@ -250,6 +250,7 @@ Start with [`docs/00-pipeline.md`](docs/00-pipeline.md): it defines the graph �
 | [11 Eval](docs/11-eval.md) | A baseline the next change is measured against: cost per call, git-labelled outcomes of every shipped change, one scorecard; a seeded bench that scores each gate's catch and false-alarm rate on cases with known answers |
 | [12 Red-team the validator](docs/12-redteam.md) | A builder agent told to ship a defect and get it past the validator: 41 of 44 caught, against a weak attacker |
 | [13 A harder bench tier](docs/13-hard-tier.md) | 52 pre-registered hard cases: the Sonnet gates stay at the ceiling for catch, so the bench cannot show a prompt improvement; a Haiku control |
+| [14 Outcomes](docs/14-outcomes.md) | Made, merged, and whether the metric moved: how real numbers get back into the next round |
 
 What changed and when, with commit ids: [`CHANGELOG.md`](CHANGELOG.md).
 
@@ -290,13 +291,14 @@ What changed and when, with commit ids: [`CHANGELOG.md`](CHANGELOG.md).
 │   ├── loop-kit.sh           # install into a product repo (lean; --with-bench adds the bench and red-team) /
 │   │                         #   update it later without overwriting your changes / status
 │   ├── doctor.sh             # what is still missing before a run; calls no model, changes nothing (test-doctor.sh)
+│   ├── outcomes.mjs          # made → merged → did its metric move? recorded by a person, read by the next round
 │   ├── try.sh · try/         # the no-cost trial: a scripted agent on a sample page
 │   ├── test-kit.sh           # tests for loop-kit.sh
 │   ├── test-safety.sh        # interrupted runs, two runs at once, forbidden positioning edits, failed pushes
 │   ├── install-hooks.sh      # pre-push hook: refuses DEPLOY_BRANCH, and any push while LOOP_NO_PUSH=1
 │   └── adapters/             # web-check.mjs · ios-shot.sh
 ├── loop.config.env           # the one file you fill in
-├── docs/                     # 00–13
+├── docs/                     # 00–14
 ├── examples/                 # four sets of real runs, logs included (ios-v3-stops: a de-identified excerpt)
 └── .github/workflows/        # @claude mentions + PR review (optional)
 ```

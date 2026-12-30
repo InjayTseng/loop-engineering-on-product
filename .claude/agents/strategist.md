@@ -15,7 +15,12 @@ run dry. Think hard; this decision steers the next 20 rounds of work.
 3. `.claude/tasks/_idea_ledger.md` — especially the last 20 `[REJECTED]` / `[LOW_IMPACT]` lines
    and their reasons. The pattern of rejections is the strongest signal of where the loop is stuck.
 4. `git log --oneline -20` — what actually shipped.
-5. `.loop/loop.log` if present — categories shipped, trajectory verdicts.
+5. `node scripts/outcomes.mjs brief` — which merged changes moved their metric, measured by a person. This
+   outranks every other signal about what helps. Shipped or merged does not mean useful. If a category or
+   stage has several measured changes and none moved, say so and argue for less of it; if one moved, say what
+   it had in common with the idea you propose. If nothing is measured, write "no measured outcomes" in the
+   DIAGNOSIS and do not claim any direction works.
+6. `.loop/loop.log` if present — categories shipped, trajectory verdicts.
 
 ## Task
 

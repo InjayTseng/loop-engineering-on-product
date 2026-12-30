@@ -227,6 +227,7 @@ dialog pre { margin: 0; padding: 16px; overflow: auto; max-height: calc(100vh - 
     <button data-panel="history" aria-pressed="true">Rounds</button>
     <button data-panel="limits">Stop conditions</button>
     <button data-panel="ledger">Ideas</button>
+    <button data-panel="outcomes" hidden>Outcomes</button>
     <button data-panel="jevCard" hidden>Jev</button>
     <button data-panel="details">Run info</button>
   </nav>
@@ -238,6 +239,7 @@ dialog pre { margin: 0; padding: 16px; overflow: auto; max-height: calc(100vh - 
   <section class="panel" id="ledger" hidden>
     <div class="seg" id="ideaTabs" role="tablist"></div><ul class="ideas" id="ideas"></ul>
   </section>
+  <section class="panel" id="outcomes" hidden></section>
   <section class="panel" id="jevCard" hidden><div class="info" id="jevSub"></div><div class="scroll-x" id="jev"></div></section>
   <section class="panel" id="details" hidden>
     <div class="info" id="meta"></div><div class="info" id="ledgerPath"></div>
@@ -493,7 +495,7 @@ function renderReview() {
       <div class="links">${c.url ? `<a class="ghost" href="${esc(c.url)}" target="_blank" rel="noopener noreferrer">View the diff on GitHub ↗</a>` : copyButton(c.show)}
       ${c.prp ? `<button class="ghost" data-file="${esc(c.prp)}">Read the spec</button>` : ""}<button class="ghost" data-round="${c.round}">Round ${c.round}</button></div></div>
       ${c.after ? `<div class="shots">${shot(c.before, "Before", c)}${shot(c.after, "After", c)}</div>` : ""}</article>`;
-  const results = v.changes.length ? `<h2>${mode === "turn" ? "Changes from this run" : "Results"}</h2><p class="lead">Checked by the loop. Whether they help your users is not known yet.${v.older ? ` ${plural(v.older, "older commit")} on the loop branch also wait${v.older === 1 ? "s" : ""} for you.` : ""}</p>${v.changes.map(change).join("")}` : "";
+  const results = v.changes.length ? `<h2>${mode === "turn" ? "Changes from this run" : "Results"}</h2><p class="lead">Checked by the loop. Whether they help your users is not known yet.${S.outcomes?.totals.due ? ` ${plural(S.outcomes.totals.due, "earlier change")} ${S.outcomes.totals.due === 1 ? "is" : "are"} ready to be measured (see Outcomes).` : ""}${v.older ? ` ${plural(v.older, "older commit")} on the loop branch also wait${v.older === 1 ? "s" : ""} for you.` : ""}</p>${v.changes.map(change).join("")}` : "";
   const local = v.unpushedCount ? `<div class="block"><h2>Not on the remote yet</h2><p>${plural(v.unpushedCount, "commit")} exist${v.unpushedCount === 1 ? "s" : ""} only on this machine.</p><ul>${v.unpushed.map(x => `<li>${esc(x)}</li>`).join("")}</ul></div>` : "";
   box.innerHTML = mode === "turn" ? why + local + results : results + local + why;
 }
@@ -586,6 +588,21 @@ function renderIdeas() {
 }
 $("ideaTabs").addEventListener("click", (e) => { const b = e.target.closest("[data-tab]"); if (b) { ideaTab = b.dataset.tab; tabPicked = true; renderIdeas(); } });
 
+// Made is not useful: the last column is empty until a person has looked at real numbers.
+function renderOutcomes() {
+  const o = S.outcomes, show = Boolean(o?.changes.length);
+  document.querySelector('[data-panel="outcomes"]').hidden = !show;
+  if (!show) { if (!$("outcomes").hidden) showPanel("history"); return; }
+  const t = o.totals, WORDS = { moved:"Metric moved", flat:"No change", worse:"Got worse", unclear:"Unclear" };
+  const where = { merged:"On live", "merged-fixed":"On live, fixed after", "merged-reverted":"Reverted", reverted:"Reverted", skipped:"Passed over", pending:"Not merged" };
+  $("outcomes").innerHTML = `<div class="facts">${[["Made",t.made],["On the live branch",t.merged],["Reverted",t.reverted],["Measured",t.measured],["Moved their metric",t.moved]]
+      .map(([k,v]) => `<div class="fact"><div class="l">${k}</div><div class="v">${v}</div></div>`).join("")}</div>
+    <p class="small muted">${t.due ? `${plural(t.due,"change")} on live for ${o.days} days or more and not measured yet. ` : ""}Record what you see with <code>node scripts/outcomes.mjs record</code>. A number that moved is evidence, not proof.</p>
+    <div class="scroll-x"><table><thead><tr><th>Change</th><th>Should move</th><th>Now</th><th>Real numbers</th></tr></thead><tbody>${[...o.changes].map(c =>
+      `<tr><td>${esc(c.title)}<div class="small muted">${esc(c.short)} · ${esc(c.category)}</div></td><td>${esc(c.metric || "not stated")}</td><td>${esc(where[c.label] || c.label)}</td>
+       <td>${c.outcome ? `<b class="${c.outcome.result === "moved" ? "good" : c.outcome.result === "worse" ? "warnt" : ""}">${WORDS[c.outcome.result]}</b><div class="small muted">${esc([c.outcome.before && c.outcome.after ? `${c.outcome.before} → ${c.outcome.after}` : "", c.outcome.source, c.outcome.period, c.outcome.note].filter(Boolean).join(" · "))}</div>` : c.due ? '<span class="warnt">Measure now</span>' : "Not measured"}</td></tr>`).join("")}</tbody></table></div>`;
+}
+
 function renderJev() {
   const show = S.jev.length || (S.run.jev && S.run.jev !== "off");
   document.querySelector('[data-panel="jevCard"]').hidden = !show;
@@ -632,7 +649,7 @@ async function tick() {
     // Leave open disclosures, focus and animations intact between events.
     const next = JSON.stringify({...S,generatedAt:null});
     if (next !== previous) {
-      renderHeader(); renderReview(); renderHistory(); renderMeters(); renderIdeas(); renderJev(); renderDocs();
+      renderHeader(); renderReview(); renderHistory(); renderMeters(); renderIdeas(); renderOutcomes(); renderJev(); renderDocs();
       if ($("roundDialog").open) {
         if (S.rounds.some(r=>r.n===selected)) renderRound();
         else $("roundDialog").close();

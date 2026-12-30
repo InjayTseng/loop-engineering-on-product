@@ -134,6 +134,7 @@ R; STUB='[ -e "$D/back" ] && git remote set-url origin "'"$T/origin.git"'"; touc
 R; STUB='gate value-critic ACCEPT; gate validator FAIL; ship; echo "LOOP_RESULT: SHIPPED | category=a | step=s | rejects=0"' run 1; same "validator said FAIL" NOOP
 R; STUB='ship; echo "You'"'"'ve hit your session limit · resets 12:30am"' run 1; same "usage limit after a commit" LIMIT
 R; STUB='echo x >> .claude/agents/validator.md; git commit -qam tamper; echo "LOOP_RESULT: SHIPPED | category=a | step=s | rejects=0"' run 1; same "protected path" GUARD
+R; STUB='echo "{}" >> product/outcomes.jsonl; git add product/outcomes.jsonl; git commit -qm x; echo "LOOP_RESULT: SHIPPED | category=a | step=s | rejects=0"' run 1; same "a round that writes its own outcome" GUARD
 R; STUB='echo "LOOP_RESULT: REJECTED | rejects=2"' run 1; same "rejected" REJECTED
 R; echo old > "$T/shot.png"; touch -t 202001010000 "$T/shot.png"; export SHOT_FILE="$T/shot.png"; run 1
 check "a picture older than the round is not shown as its result" '[ -z "$(ls .loop/shots 2>/dev/null)" ]'

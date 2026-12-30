@@ -54,6 +54,8 @@ scripts/run-loop.sh 20     # overnight
 
 In the morning, read `.loop/loop.log` (each round's `RESULT` line is the final word): what shipped, what was rejected, what the trajectory monitor said, whether the run parked at P. Review the loop branch's commits one by one before merging — this is Andrew Ng's developer feedback loop, and it is where v2's label-promise bug was caught.
 
+A week or two after a merge, look at the numbers and record what happened: [14-outcomes](14-outcomes.md). Until you do, the loop only knows that its changes were made, not that they helped.
+
 Optional, once the loop runs well without it: Jev pre-checks can fast-reject obvious bad ideas before the LLM gates. Follow the rollout order in [09-jev](09-jev.md) — offline eval, then a shadow night, then prefilter. To follow a run live, use the dashboard in [10-dashboard](10-dashboard.md).
 
 ## Updating later
