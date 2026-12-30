@@ -25,23 +25,30 @@ The agent in the trial is scripted. The driver, its checks, the commits and the 
 
 ## Quick start
 
-You need a product that builds, an `origin` remote, the `claude` CLI, Node 18 or later, and `jq` (without it, finished changes are not pushed).
-
-**The short way.** Install from this checkout, then open Claude Code in your repo and run one command:
+**1. Install** into your product, in a terminal, from this checkout:
 
 ```bash
 scripts/loop-kit.sh install <your-repo>
 ```
+
+**2. Open Claude Code in your product** and run:
+
 ```
 /factory
 ```
 
-If the product has no users yet and rests on a guess, it says so and helps you ask people first. Otherwise it
-looks at your product, sets the loop up, and shows one card to confirm: the goal, the limits, the rounds, the cost and the
-access it needs. The dashboard shows each step. When the run ends, the changes that passed are in one pull request for you to merge.
-Run `/factory` again at any time to watch, decide or review. See [one command](docs/16-factory.md).
+Or say what you want: `/factory more people finish signing up`.
 
-**Or step by step:**
+**3. Confirm one card.** `/factory` looks at your product, finds and runs its build check, and drafts the direction. The card shows the goal, who it is for and how sure that is, the cost, and the access it needs. Nothing is built before you say start.
+
+**4. Watch, then merge.** The dashboard opens by itself. When the run ends, the changes that passed are in one pull request. You merge it, or you don't.
+
+Run `/factory` again at any time. It shows the run, asks the question that is waiting, lists what to review, or helps you recover. If nobody uses the product yet and the target user is still a guess, it advises you to ask people first and prepares the questions.
+
+You need the `claude` CLI, Node 18 or later, `jq`, a product with an `origin` remote, and `gh` signed in for the pull request. More: [one command](docs/16-factory.md).
+
+<details>
+<summary><b>Step by step, without <code>/factory</code></b></summary>
 
 **1. Install**, in a terminal, from this checkout:
 
@@ -78,7 +85,11 @@ scripts/run-loop.sh 20                  # a night
 node scripts/dashboard/serve.mjs        # optional: watch at http://127.0.0.1:4400, review in the morning
 ```
 
-In the morning, review the loop branch commit by commit and merge what you want. The full guide, with an acceptance checklist, is [`docs/08-adopt.md`](docs/08-adopt.md). `scripts/loop-kit.sh update <your-repo>` updates the framework later without overwriting your changes.
+In the morning, review the loop branch commit by commit and merge what you want.
+
+</details>
+
+The full guide, with an acceptance checklist, is [`docs/08-adopt.md`](docs/08-adopt.md). `scripts/loop-kit.sh update <your-repo>` updates the framework later without overwriting your changes.
 
 ## What it has produced
 
