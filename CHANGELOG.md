@@ -4,6 +4,15 @@ Newest first. Commit ids link a change to its tests and its reasoning. **v3.1** 
 
 ## Unreleased
 
+### Agents between rounds, and local main (after an independent review of v4.0)
+
+- Fixed: the state audit, the trajectory check and the re-validation could change protected files (human-only positioning fields, the judges, `product/checks/`) without a commit. The next round took the edit as its starting point, so it could be used, run and pushed. The driver now compares before and after each of these calls, and parks.
+- Fixed: after such a stop, or when the driver is stopped during a call, a restart parks again until the edit is undone or kept with `--accept-local`. This now holds for a round stopped as `GUARD`, for a round that hits a usage limit after such an edit, and for a positioning call too.
+- Fixed: a commit counted as checked when the local live branch pointed at it, and an agent can move that branch. Only `origin`'s live branch counts now, in the driver and in `scripts/doctor.sh`; the morning review no longer calls such a commit pushed.
+- The docs now say what the checks do not cover: commits added after the validator's PASS in the same round, and edits hidden from git.
+
+**Adopters:** commits that are only on your local live branch now need a push or one `scripts/run-loop.sh --accept-local`.
+
 ### Version comparison (branch `verify-compare`, [docs/15](docs/15-version-comparison.md))
 
 - `scripts/verify/compare.mjs` puts two versions through the same 14 situations with a scripted agent, and the `verify-loop` skill says how to use it.

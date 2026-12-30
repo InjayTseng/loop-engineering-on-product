@@ -33,6 +33,7 @@ The learned checks added to v4.0 afterwards were compared again (`888bfe3`): the
 - The price is real: work the driver did not check now waits for a person, including a person's own commits, and without `jq` nothing is pushed.
 - Time per round, with an agent that answers at once: 1604 ms (1568–1616) before, 1072 ms (1060–1103) after, 5 runs each. This is **not** a speedup. The old driver looked once a second whether the agent had finished. With only that line changed to 0.2 s, the old driver takes about 0.73 s against 0.98 s for the new one (medians of 3), so the new checks cost about a quarter of a second in a round that takes minutes.
 - Whether a real model makes better changes is not measured here. The next section only checks that the versions work with one.
+- The human-only field row covers the overnight positioning step only. An edit by the state audit, the trajectory check or the re-validation got through in v4.0 as compared here; it was found and fixed later, and `scripts/test-safety.sh` covers it.
 - v4.0's purpose, learning from real figures, needs a real product. No row above covers it.
 - macOS only so far; no iOS product.
 
