@@ -47,7 +47,7 @@ git -C "$SRC" diff --quiet HEAD 2>/dev/null || VERSION="$VERSION+dirty"
 framework_files() {
   ( cd "$SRC"
     # (loop-kit.sh itself stays here: it always runs from the framework checkout)
-    ls scripts/run-loop.sh scripts/gate-log.sh scripts/loop-event.sh scripts/install-hooks.sh scripts/test-driver.sh scripts/test-safety.sh 2>/dev/null
+    ls scripts/run-loop.sh scripts/gate-log.sh scripts/loop-event.sh scripts/install-hooks.sh scripts/test-driver.sh scripts/test-safety.sh scripts/doctor.sh 2>/dev/null
     find scripts/adapters scripts/dashboard scripts/eval -type f ! -path '*/node_modules/*' ! -name '.DS_Store' 2>/dev/null
     find scripts/jev -type f ! -path '*/node_modules/*' ! -name '.DS_Store' 2>/dev/null
     find .claude/agents .claude/commands -type f -name '*.md' 2>/dev/null
@@ -168,12 +168,14 @@ echo "loop-kit $cmd → $DST @ framework $VERSION: $new new, $updated ${DRY}upda
 if [ "$cmd" = install ]; then
   LB="$(sed -n "s/^LOOP_BRANCH=[\"']\{0,1\}\([^\"'[:space:]#]*\).*/\1/p" "$DST/loop.config.env" 2>/dev/null | head -1)"
   echo "next, in $DST:"
+  echo "  at any point: scripts/doctor.sh   (what is still missing; calls no model, changes nothing)"
   echo "  1. git checkout -b ${LB:-loop}   (the loop branch; the loop never runs on DEPLOY_BRANCH)"
   echo "  2. fill in loop.config.env; if DEPLOY_BRANCH is not main, re-run scripts/install-hooks.sh"
   echo "  3. /audit       (state-auditor writes product/state.md)"
   echo "  4. /position    (converges product/positioning.md)"
   echo "  5. /loop-once   (one round by hand: check the gates behave)"
-  echo "  6. commit the setup, then: scripts/run-loop.sh --accept-local 5   (a short headless run; then overnight)"
+  echo "  6. commit, then: scripts/run-loop.sh --accept-local   (you reviewed the local commits)"
+  echo "  7. scripts/run-loop.sh 5   (a short headless run; then overnight)"
   echo "  optional: (cd scripts/jev && npm ci) if you use Jev; $SRC/docs/08-adopt.md has the details"
 elif [ "$cmd" = update ]; then
   echo "next: (cd scripts/jev && npm ci) if you use Jev; then bash scripts/test-driver.sh"

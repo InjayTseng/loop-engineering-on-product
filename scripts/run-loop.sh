@@ -56,7 +56,8 @@ for v in $OVERRIDABLE; do eval "_env_$v=\${$v-__unset__}"; done
 set -a; . "$CONFIG"; set +a
 for v in $OVERRIDABLE; do eval "[ \"\$_env_$v\" = __unset__ ] || $v=\$_env_$v"; done
 
-ACCEPT=0; [ "${1:-}" = --accept-local ] && { ACCEPT=1; shift; }
+ACCEPT=0; CHECK_CONFIG=0
+case "${1:-}" in --accept-local) ACCEPT=1; shift ;; --check-config) CHECK_CONFIG=1; shift ;; esac
 N="${1:-${ROUNDS:-20}}"
 CLAUDE_BIN="${CLAUDE_BIN:-claude}"
 LOOP_MODEL="${LOOP_MODEL:-sonnet}"
@@ -79,7 +80,7 @@ PUSH_UNVERIFIED="${PUSH_UNVERIFIED:-false}"
 LIMIT_WAIT="${LIMIT_WAIT:-off}"; LIMIT_MAX_WAIT="${LIMIT_MAX_WAIT:-28800}"
 # What a round may never change: its own judges, the harness, and the objective (node P owns positioning).
 # Only the loop's own files under scripts/ — the product this is copied into may keep its code there too.
-LOOP_SCRIPTS="scripts/run-loop.sh scripts/gate-log.sh scripts/loop-event.sh scripts/install-hooks.sh scripts/test-driver.sh scripts/test-safety.sh scripts/adapters scripts/jev scripts/dashboard scripts/eval"
+LOOP_SCRIPTS="scripts/run-loop.sh scripts/gate-log.sh scripts/loop-event.sh scripts/install-hooks.sh scripts/test-driver.sh scripts/test-safety.sh scripts/doctor.sh scripts/adapters scripts/jev scripts/dashboard scripts/eval"
 PROTECTED_PATHS="${PROTECTED_PATHS:-.claude/agents .claude/commands $LOOP_SPEC $LOOP_SCRIPTS .github $CONFIG $POSITIONING}"
 # The subagent names the driver cross-checks in .loop/gates.jsonl (they must match .claude/agents/*.md `name:`).
 GATE_VALUE_AGENT="${GATE_VALUE_AGENT:-value-critic}"; GATE_VALIDATOR_AGENT="${GATE_VALIDATOR_AGENT:-validator}"
@@ -102,6 +103,7 @@ need_int ROUND_TIMEOUT "$ROUND_TIMEOUT" 1; need_int LIMIT_MAX_WAIT "$LIMIT_MAX_W
 [ -z "${GATE_EVIDENCE_CHARS:-}" ] || need_int GATE_EVIDENCE_CHARS "$GATE_EVIDENCE_CHARS" 0
 printf '%s' "$JEV_REJECT_P" | grep -Eq '^(0?\.[0-9]+|0|1|1\.0+)$' \
   || { echo "REFUSE: JEV_REJECT_P must be a probability from 0 to 1, e.g. 0.85 (got '$JEV_REJECT_P')."; exit 1; }
+[ "$CHECK_CONFIG" = 1 ] && exit 0   # scripts/doctor.sh: the numbers are valid, and nothing was written
 LOGDIR="$ROOT/.loop"; mkdir -p "$LOGDIR"
 RUN_ID="$(date '+%Y%m%dT%H%M%S')-$$"; export LOOP_RUN_ID="$RUN_ID"   # unique even for two runs in one second; Jev rows carry it
 

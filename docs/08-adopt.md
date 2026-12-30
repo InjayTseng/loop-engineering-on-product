@@ -15,11 +15,15 @@ cd <your-repo> && git checkout -b loop
 
 **Files you already have are kept.** If your repo has a file with the same name as a framework file, yours stays, the framework's version is written next to it as `<file>.kit-new`, and the install ends with `NOT READY` and exit code 3 until you merge them. An existing `pre-push` hook is moved to `pre-push.before-loop` and still runs after the loop's own check.
 
-**Commit the setup before the first run**, then start the driver once with `--accept-local`: it will not build on commits it has not checked unless you say you reviewed them. Pushing the loop branch yourself also counts. (`examples/` and `docs/` stay here.)
+**Commit the setup before the first run**, then run `scripts/run-loop.sh --accept-local` once: the driver will not build on commits it has not checked unless you say you reviewed them. Pushing the loop branch yourself also counts. (`examples/` and `docs/` stay here.)
 
 The install is lean: from `scripts/eval/` it takes only what the loop and your own baseline need (`label-outcomes.mjs`, `baseline.mjs` and their test). The gate bench and the red-team eval (`scripts/eval/bench*`, `redteam*`, their tests and the jsdom package files) stay in the framework; add `--with-bench` to `install` or `update` if you want to score your own gates.
 
 `.claude/settings.local.json.example` is a minimal permission allowlist: copy it to `.claude/settings.local.json` (gitignored). It allows only `git push origin loop` and denies `push origin main` and `reset --hard`. Note that it governs interactive mode (`/loop-once`) only. The headless driver runs with `--dangerously-skip-permissions` and does not read it, so headless safety rests on the per-round branch check, the `pre-push` hook (the driver refuses to start without it), and — because `git push --no-verify` skips any hook — branch protection on the remote.
+
+At any point, `scripts/doctor.sh` lists what is still missing and how to fix each item: the branch, push protection, the Claude CLI, `jq`, the remote, unfilled settings, the gates, the build adapter and the positioning. It calls no model and changes no files. `--build` also runs your `BUILD_CMD` once; `--offline` skips the remote. It cannot tell whether the Claude CLI is signed in, or whether you may push.
+
+To see the loop work before you install anything, run `scripts/try.sh` in the framework checkout.
 
 ## 2. Write the adapter (node B)
 
@@ -42,7 +46,9 @@ Both files are inputs to every round. Skip this step and the loop optimizes "wha
 
 ```
 /loop-once                 # check that value-critic and validator behave
-scripts/run-loop.sh --accept-local 5   # a short 5-round run; the option says you reviewed the local commits
+scripts/run-loop.sh --accept-local   # once: you reviewed the commits that are only on this machine
+scripts/doctor.sh          # should say Ready
+scripts/run-loop.sh 5      # a short 5-round run; read loop.log
 scripts/run-loop.sh 20     # overnight
 ```
 
@@ -63,6 +69,7 @@ After an update: `(cd scripts/jev && npm ci)` if you use Jev, then `bash scripts
 
 ## Acceptance: when a loop counts as installed
 
+- [ ] `scripts/doctor.sh --build` says `Ready`
 - [ ] The driver REFUSEs on `main`, REFUSEs without the `pre-push` hook, and REFUSEs while another run is active in the same tree
 - [ ] `DEPLOY_BRANCH` is protected on the remote (branch protection / ruleset: PR required, no direct or force pushes)
 - [ ] Within one `/loop-once` round you see all five lines: `VALUE:`, `PRP_SCORE:`, `BUILD:`, `VERDICT:`, `LOOP_RESULT:`

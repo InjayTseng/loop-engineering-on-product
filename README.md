@@ -4,11 +4,85 @@
 
 Also known as **App Factory**.
 
-**An autonomous product loop for Claude Code that keeps improving a real product overnight — and knows when to stop and ask.**
+**Claude Code improves your product overnight, one small checked change at a time, and stops to ask you when it runs out of good ideas.**
 
-Each round, a fresh agent looks at the product as it is today, researches one idea, has it judged for value *before* writing any code, writes a PRD, builds it, has it validated against that PRD by a *different* agent, and commits it to an isolated branch, which the driver pushes once its own checks pass. A deterministic shell driver runs the rounds, reads one result line per step, and decides when the loop has run out of good ideas. Nothing reaches your live branch unless a human merges it.
+One agent judges each idea before it is built; another checks the result. Changes land on a separate branch. You review them in the morning; nothing reaches your live branch unless you merge it.
 
-It started as a single PRP (Product Requirement Prompt) skeleton, broke three times in real overnight runs, and grew into the graph below. Four sets of real runs are in [`examples/`](examples/), with their logs (one as a de-identified excerpt).
+## Watch it run
+
+![Simulated run showing round 4 shipping, a pause for a positioning decision, and round 5 starting after review](docs/img/watch-it-run.gif)
+
+*A simulated run in the local dashboard: a change ships, the loop pauses for a decision that is yours, then continues.*
+
+Try it yourself in about a minute. No model is called and nothing is spent:
+
+```bash
+git clone https://github.com/InjayTseng/loop-engineering-on-product && cd loop-engineering-on-product
+scripts/try.sh
+```
+
+The agent in the trial is scripted. The driver, its checks, the commits and the dashboard are the real ones, working on a sample page in a temporary folder.
+
+## Quick start
+
+You need a product that builds, an `origin` remote, the `claude` CLI, Node 18 or later, and `jq` (without it, finished changes are not pushed).
+
+**1. Install**, in a terminal, from this checkout:
+
+```bash
+scripts/loop-kit.sh install <your-repo>
+cd <your-repo> && git checkout -b loop
+scripts/doctor.sh                       # lists what is still missing; calls no model, changes nothing
+```
+
+Fill in `loop.config.env`: what the product is, the number to move, and the command that proves it builds.
+
+**2. Set the direction**, inside Claude Code in your repo:
+
+```
+/audit          what the product is today
+/position       who it is for, and what must never change: a short interview
+/loop-once      one round while you watch
+```
+
+**3. Commit the setup and review what is on your machine:**
+
+```bash
+git status                              # then commit the loop's files
+git log origin/main..loop               # the setup, and the round you just watched
+scripts/run-loop.sh --accept-local      # "I reviewed these": the loop only builds on commits it or you checked
+scripts/doctor.sh                       # should say Ready
+```
+
+**4. Run it overnight:**
+
+```bash
+scripts/run-loop.sh 5                   # a short run first
+scripts/run-loop.sh 20                  # a night
+node scripts/dashboard/serve.mjs        # optional: watch at http://127.0.0.1:4400
+```
+
+In the morning, review the loop branch commit by commit and merge what you want. The full guide, with an acceptance checklist, is [`docs/08-adopt.md`](docs/08-adopt.md). `scripts/loop-kit.sh update <your-repo>` updates the framework later without overwriting your changes.
+
+## What it has produced
+
+| Run | What came out | Look inside |
+|---|---|---|
+| A small website, one night (4 h 10 min) | 20 changes shipped, 17 ideas turned down before any code was written, live branch untouched | [log](examples/web-v2-20-rounds/) |
+| An iOS app and its backend, three nights | On the last night 14 of 14 rounds shipped, each with an independent pass | logs not included |
+| The same app, 22 rounds over two weeks | 14 changes shipped, 24 ideas turned down; two runs stopped and handed the direction back to a human | [de-identified excerpt](examples/ios-v3-stops/) |
+
+These are counts of changes, not proof that they helped. Whether any of them moved a product's numbers has not been measured.
+
+## Safety and limits
+
+- **Your live branch.** The driver runs only on the loop branch and a local git hook refuses pushes to the live one. The hook is a backstop: also require a pull request for the live branch on your git host.
+- **Permissions.** Overnight rounds run Claude Code with `--dangerously-skip-permissions`. An agent can run any command your user can. Use a machine or account where that is acceptable.
+- **Only checked commits are pushed.** Changes that fail a check, or that nobody checked, stay on your machine. If the loop is interrupted, it asks you to look before it goes on.
+- **Cost.** A night can cost $50–200. See [cost routing](docs/05-loop.md#model-and-cost-routing).
+- **Your part.** Target user, problem and trust rules are changed only by you. When ideas run out, the loop parks and says why.
+
+What is proven and what is not: [Status and limits](#status-and-limits).
 
 ## The problem it solves
 
@@ -23,6 +97,8 @@ So this loop judges value *before* building and correctness *after*, and neither
 | After building | **V — validation** | `validator` (independent subagent) | Does the product actually do what the PRD's CLAIM promised — including what each button's label promises? |
 
 ## How it works
+
+Each round, a fresh agent looks at the product as it is today, researches one idea, has it judged for value *before* writing any code, writes a PRD, builds it, has it validated against that PRD by a *different* agent, and commits it. A deterministic shell driver runs the rounds, reads one result line per step, pushes what passed its checks, and decides when the loop has run out of good ideas.
 
 ```mermaid
 flowchart TB
@@ -96,23 +172,14 @@ How to read it: yellow diamonds are **gates** — each judgment goes to an indep
 - **Every gate decision is recorded.** With `jq` installed (without it, finished rounds stay local and are not pushed), each gate's full report, verdict, and the evidence it gathered are appended to `.loop/gates.jsonl` — a cross-run dataset for calibrating the gates.
 - **Changes to the loop are measured, not assumed.** Every call's cost is recorded, every shipped change is labelled from git (never by a model), and a seeded bench scores each gate on cases whose answer is fixed in advance — so a cheaper model or a new prompt is compared before it runs overnight.
 - **Optional: cheap fast-rejects that can never approve.** With `JEV_MODE=prefilter`, [TypeSafe's Jev](https://docs.typesafe.ai) — a model that returns typed yes/no and pick answers instead of text, in about 0.2 s — can fast-reject obvious bad ideas (fabricated signals, duplicates, non-goals) and flag broken label promises before an LLM gate spends a subagent on them. It can never approve anything: every pass still goes through the LLM gate. Rollout is off → shadow → prefilter, gated by an offline eval.
-- **Optional: watch it live.** `node scripts/dashboard/serve.mjs` serves a local, read-only page: run history, which node the current round is at, and how far each stop condition is from firing.
 
-## Jev pre-checks (optional)
+## Dashboard
 
-[Jev](https://docs.typesafe.ai) can only block or trigger, never approve: whatever passes is still decided by the LLM gates. On the seeded bench it blocked 0 of 12 good or borderline ideas, which still allows a true rate of up to 24% (95% upper bound). No shadow night has been run, so there is no live false-reject rate, and the default is `JEV_MODE="off"`; the seven checkpoints, what each can do and the rollout order are in [`docs/09-jev.md`](docs/09-jev.md).
-
-## Watch it run
-
-`node scripts/dashboard/serve.mjs` opens a local, read-only dashboard at http://127.0.0.1:4400. It reads only the files the loop already writes and never steers it.
-
-![Simulated run showing round 4 shipping, a pause for a positioning decision, and round 5 starting after review](docs/img/watch-it-run.gif)
-
-In this 14-second demo, **Your turn** asks whether to prioritize annual upgrades or free trials. The loop resumes after a simulated review. Select a round to see its timeline, gate decisions and files.
-
-Past runs can be replayed from their `loop.log`. See [`docs/10-dashboard.md`](docs/10-dashboard.md).
+`node scripts/dashboard/serve.mjs` opens a local, read-only page at http://127.0.0.1:4400. It reads only the files the loop already writes and never steers it. **Your turn** says what needs you and why. Select a round to see its timeline, gate decisions and files. Past runs can be replayed from their `loop.log`. See [`docs/10-dashboard.md`](docs/10-dashboard.md).
 
 ## Evidence from real runs
+
+The project started as a single PRP (Product Requirement Prompt) skeleton, broke three times in real overnight runs, and grew into the graph above.
 
 | Run | Setting | Rounds | What happened | What it changed |
 |---|---|---|---|---|
@@ -150,22 +217,9 @@ node scripts/eval/bench.mjs --compare .loop/bench/base.jsonl .loop/bench/haiku.j
 node scripts/eval/bench.mjs --jev-prefilter .loop/bench/base.jsonl --out .loop/bench/base+jev.jsonl
 ```
 
-## Quick start
+## Jev pre-checks (optional)
 
-Requirements: a product that builds, an `origin` remote, the `claude` CLI, Node ≥ 18. Strongly recommended: `jq` (without it, nothing is pushed automatically). Optional: a TypeSafe, OpenRouter or AI Gateway API key (Jev pre-checks).
-
-```bash
-scripts/loop-kit.sh install <your-repo> # from this checkout: framework files, starter files, pre-push hook
-cd <your-repo> && git checkout -b loop  # never run on your live branch
-# fill in loop.config.env: north star, funnel, categories, DEPLOY_BRANCH, BUILD_CMD
-#   (unfilled placeholders make the first audit report BROKEN)
-/audit                                  # rewrite product/state.md
-/position                               # converge product/positioning.md through multi-round questions
-/loop-once                              # one interactive round: watch VALUE / PRP_SCORE / BUILD / VERDICT / LOOP_RESULT
-scripts/run-loop.sh 20                  # overnight; tail -f .loop/loop.log
-```
-
-In the morning: read `.loop/loop.log`, review the loop branch's commits one by one, and merge what you want. Later, `scripts/loop-kit.sh update <your-repo>` brings the framework up to date without overwriting anything you changed. Full installation guide with an acceptance checklist: [`docs/08-adopt.md`](docs/08-adopt.md).
+[Jev](https://docs.typesafe.ai) can only block or trigger, never approve: whatever passes is still decided by the LLM gates. On the seeded bench it blocked 0 of 12 good or borderline ideas, which still allows a true rate of up to 24% (95% upper bound). No shadow night has been run, so there is no live false-reject rate, and the default is `JEV_MODE="off"`; the seven checkpoints, what each can do and the rollout order are in [`docs/09-jev.md`](docs/09-jev.md).
 
 Optional Jev pre-checks — follow the rollout order in [`docs/09-jev.md`](docs/09-jev.md):
 
@@ -176,8 +230,6 @@ JEV_MODE=shadow scripts/run-loop.sh 20                            # 2. one night
 node scripts/jev/shadow-report.mjs                                # 3. false rejects vs value-critic: JEV_SHADOW: SAFE?
 JEV_MODE=prefilter scripts/run-loop.sh 20                         # 4. only if both came back SAFE
 ```
-
-Watch a run: `node scripts/dashboard/serve.mjs`, then open http://127.0.0.1:4400.
 
 ## Documentation
 
@@ -226,7 +278,7 @@ What changed and when, with commit ids: [`CHANGELOG.md`](CHANGELOG.md).
 │   ├── run-loop.sh           # the deterministic driver: branch isolation, audits, plateau, trajectory,
 │   │                         #   autonomous positioning, timeout, gate recording, Jev hooks, dashboard events;
 │   │                         #   pushes the loop branch after its checks, keeps rejected rounds on refs/loop-rejected/*
-│   ├── test-driver.sh        # 27 scenarios with a stub `claude`, asserting how the driver stops and routes
+│   ├── test-driver.sh        # 27 scenarios with a stub `claude`, run in parallel parts, asserting how the driver stops and routes
 │   ├── gate-log.sh           # appends every gate decision (report, verdict, evidence) to .loop/gates.jsonl
 │   ├── loop-event.sh         # appends structured run / round / step events to .loop/events.jsonl
 │   ├── jev/                  # optional Jev pre-checks: jev.mjs (4 tasks) · ledger.mjs · eval-backlog.mjs ·
@@ -237,6 +289,8 @@ What changed and when, with commit ids: [`CHANGELOG.md`](CHANGELOG.md).
 │   │                         #   redteam*.mjs (docs/12)
 │   ├── loop-kit.sh           # install into a product repo (lean; --with-bench adds the bench and red-team) /
 │   │                         #   update it later without overwriting your changes / status
+│   ├── doctor.sh             # what is still missing before a run; calls no model, changes nothing (test-doctor.sh)
+│   ├── try.sh · try/         # the no-cost trial: a scripted agent on a sample page
 │   ├── test-kit.sh           # tests for loop-kit.sh
 │   ├── test-safety.sh        # interrupted runs, two runs at once, forbidden positioning edits, failed pushes
 │   ├── install-hooks.sh      # pre-push hook: refuses DEPLOY_BRANCH, and any push while LOOP_NO_PUSH=1

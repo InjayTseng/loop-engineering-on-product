@@ -4,9 +4,17 @@ Newest first. Commit ids link a change to its tests and its reasoning. **v3.1** 
 
 ## Unreleased
 
+### v3.4 (branch `v3.4`): from clone to first run
+
+- `scripts/doctor.sh` lists what is missing before a run and how to fix it. It calls no model and changes no files.
+- `scripts/try.sh` runs the real driver and dashboard on a sample page with a scripted agent, in about a minute, at no cost.
+- The README starts with what the loop does, a demo and the quick start; architecture and experiments come after.
+- `scripts/run-loop.sh --check-config` checks the numeric settings and exits.
+- `scripts/test-driver.sh` runs its scenarios in parallel parts: 35 s instead of 146 s on a 12-core Mac.
+
 ### v3.3 (branch `v3.3`): a run you can leave alone
 
-**Adopters:** after `scripts/loop-kit.sh update`, re-run `scripts/install-hooks.sh`, and start the driver once with `--accept-local` if you have reviewed local commits that are not on `origin`.
+**Adopters:** after `scripts/loop-kit.sh update`, re-run `scripts/install-hooks.sh`, and run `scripts/run-loop.sh --accept-local` once if you have reviewed local commits that are not on `origin`.
 
 **Behaviour changes**
 - Without `jq`, a finished round is `UNVERIFIED` and stays local. It used to be pushed. `PUSH_UNVERIFIED="true"` restores that.
