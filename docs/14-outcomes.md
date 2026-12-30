@@ -59,7 +59,7 @@ The order of trust here follows Lauren Tan (poteto, author of [pstack](https://g
 
 A failure says what to write, because the agent that made the mistake is the one reading it. The check sees that a reason is given, not that it is a good one: that is still for the value gate and for you. `SPEC_CHECK` is `enforce` in a new install. A config without the setting gets `warn`, so updating does not stop a running loop.
 
-**Your corrections go in `product/checks/`.** Any executable file there runs in every round, during the build step and again in the driver before the push. Exit 0 is fine; anything else stops the round, and what it prints should say what to do instead:
+**Your corrections go in `product/checks/`.** Any executable file there runs in every round, during the build step and again in the driver before the push. Exit 0 is fine; anything else stops the round, and what it prints should say what to do instead. A check may only look: one that changes a protected file (a formatter, say) stops the run before the push.
 
 ```bash
 #!/bin/sh

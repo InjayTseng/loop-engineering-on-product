@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # test-safety.sh — what the driver does around interruptions, a second driver, hard fields and final results
 # (v3.3). Stubbed `claude`, a bare repo as origin, one throwaway repo per group; the groups run in parallel.
-# Usage: bash scripts/test-safety.sh [group ...]     (exit 0 = all pass; groups: prov between lock pos result)
+# Usage: bash scripts/test-safety.sh [group ...]     (exit 0 = all pass; groups: prov accept between lock pos result)
 set -u
 SRC="$(cd "$(dirname "$0")/.." && pwd)"
 if [ $# -ne 1 ]; then
-  groups="${*:-prov between lock pos result}"; O="$(mktemp -d)"; trap 'rm -rf "$O"' EXIT; pids=""
+  groups="${*:-prov accept between lock pos result}"; O="$(mktemp -d)"; trap 'rm -rf "$O"' EXIT; pids=""
   for g in $groups; do bash "$0" "$g" >"$O/$g" 2>&1 & pids="$pids $g:$!"; done
   bad=0; for gp in $pids; do wait "${gp#*:}" || bad=1; cat "$O/${gp%%:*}"; done
   [ "$bad" = 0 ] && echo "ALL SAFETY TESTS PASSED" || echo "SAFETY TESTS FAILED"; exit "$bad"
@@ -80,6 +80,30 @@ wait_for 'grep -q lenient .claude/agents/validator.md'; kill $p; wait $p 2>/dev/
 check "an uncommitted edit to a judge by an interrupted round parks the next run" 'has "PARKED: protected files changed around an interrupted round \(.claude/agents/validator.md\)"'
 fi
 
+if [ "$1" = accept ]; then
+echo "### accept: what is accepted includes the protected files that changed, not only the commits"
+export SPEC_CHECK=off
+J=.claude/agents/validator.md; F=product/positioning.md
+clear_run() { put_back; git clean -qfd product; rm -rf .loop "$T/bin/calls"; }
+cut_off() { STUB="$1; touch '$T/edited'; sleep 30" scripts/run-loop.sh 1 >/dev/null 2>&1 & p=$!; wait_for '[ -e "$T/edited" ]'; kill $p; wait $p 2>/dev/null; rm "$T/edited"; }
+listed() { grep -qxF -- "  $1" "$T/out"; }   # on a line of its own
+run 1; o0=$(oloop); clear_run
+cut_off "ship half.txt half-done; echo lenient >> $J"; run 1
+check "a round cut off after a commit and an uncommitted judge edit: the stop names the commit and the judge" 'has "half-done" && has "PARKED: 1 unreviewed local commit\(s\) on loop .*protected files changed: $J" && [ "$(oloop)" = "$o0" ]'
+run --accept-local; check "… and so does --accept-local" 'grep -q half-done "$T/out" && listed "$J"'
+run 1; check "… after which the loop runs again" 'has "RESULT: SHIPPED"'; clear_run
+SKIP_START_AUDIT=0 STUB="echo note >> $F; echo 'AUDIT: HEALTHY'" run 1; run --accept-local
+check "no commit, only an edit during the audit: --accept-local lists the file" 'grep -q "No unreviewed commits" "$T/out" && listed "$F"'; clear_run
+echo lenient >> $J; git commit -qam "loop(b): by /loop-once"; run 1
+check "a hand-made commit that changes a judge: the stop names the judge" 'has "PARKED: 1 unreviewed .*protected files changed: $J"'
+run --accept-local; check "… and so does --accept-local" 'listed "$J"'; clear_run
+echo "- mine" >> $F; cut_off "git checkout -q -- $F; ship half.txt half-done"; run --accept-local
+check "a round threw away your own uncommitted edit: --accept-local does not stay silent" 'grep -q "Protected files changed" "$T/out" && grep -q "may be gone" "$T/out"'; clear_run
+echo "- mine" >> $F; cut_off "ship half.txt half-done"; run 1
+check "an edit of yours from before the round is not reported as a change" 'has "PARKED: 1 unreviewed" && ! has "protected files changed"'
+run --accept-local; check "… nor by --accept-local" 'grep -q half-done "$T/out" && ! grep -q "Protected files" "$T/out"'; clear_run
+fi
+
 if [ "$1" = between ]; then
 echo "### between: an agent that runs between rounds may not change protected files either"
 export SPEC_CHECK=off AUDIT_EVERY=9 TRAJ_EVERY=9
@@ -126,7 +150,20 @@ STUB="$R echo lenient >> $J; echo 'VERDICT: PASS';; *) clean;; esac" run 1; rm -
 check "re-validation edits a judge: a restart does not take the edit as the new normal" 'has "PARKED: .*re-validation changed protected paths" && [ ! -e "$T/bin/calls" ] && [ "$(oloop)" = "$o0" ]'; clear_run
 export JEV_MODE=off
 STUB="echo lenient >> $J; echo \"You've hit your session limit · resets 12:30am\"" run 1
-check "a round edits a judge, then hits a usage limit: GUARD and parked" 'has "RESULT: GUARD" && has "PARKED: round 1 changed protected paths"'
+check "a round edits a judge, then hits a usage limit: GUARD and parked" 'has "RESULT: GUARD" && has "PARKED: round 1 changed protected paths"'; clear_run
+
+# Your own product checks run after the comparisons above, in the driver, just before the push.
+# h0 = the check you committed and accepted: it goes out when the run starts, the round must not.
+own_check() { mkdir -p product/checks; printf '#!/bin/sh\n%s\n' "$1" > product/checks/own; chmod +x product/checks/own; git add product/checks; git commit -qm "my check"; scripts/run-loop.sh --accept-local >/dev/null; h0=$(git rev-parse HEAD); }
+own_check "grep -q tidy $J || echo tidy >> $J"; STUB="$all" run 2
+check "a product check edits a judge while the driver runs it: parked, nothing pushed" 'has "PARKED: .*product checks.* changed protected paths \($J\)" && ! has "ROUND 2/2" && [ "$(oloop)" = "$h0" ]'
+check "… GUARD in the live view and in the replay, the round's commit is off the branch and kept" '[ "$(view)" = GUARD ] && [ "$(view .loop/loop.log)" = GUARD ] && [ "$(git rev-parse HEAD)" = "$h0" ] && has "moved 1 commit\(s\) off loop"'
+rm -f "$T/bin/calls"; STUB="$all" run 1; check "… a restart parks again without calling an agent" 'has "PARKED: protected files changed" && [ ! -e "$T/bin/calls" ] && [ "$(oloop)" = "$h0" ]'
+scripts/run-loop.sh --accept-local >"$T/out"; STUB="$all" run 1; check "… kept with --accept-local, the loop runs again" 'has "RESULT: SHIPPED"'; clear_run
+own_check "echo tidy >> $J; exit 1"; STUB="$all" run 2
+check "a check that edits a judge and fails: parked too, not just a round that does not count" 'has "PARKED: .*changed protected paths \($J\)" && ! has "ROUND 2/2" && [ "$(oloop)" = "$h0" ]'; clear_run
+own_check "echo built > build.log"; STUB=clean run 2
+check "a check that writes any other file: both rounds ship" '[ "$(grep -c " RESULT: SHIPPED" .loop/loop.log)" = 2 ] && [ "$(oloop)" = "$(git rev-parse HEAD)" ]'
 fi
 
 if [ "$1" = lock ]; then

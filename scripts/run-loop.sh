@@ -13,7 +13,8 @@
 #   • provenance         — a commit nobody checked (an interrupted round, /loop-once, a hand edit) parks
 #                          the run instead of riding along with the next push; --accept-local after review
 #   • protected files    — compared before and after every agent call: in a round, and in the audit, trajectory
-#                          check and re-validation around it; a difference parks the run (node P has its own check)
+#                          check and re-validation around it, and again after the product checks, before the
+#                          push; a difference parks the run (node P has its own check)
 #   • one driver         — .loop/lock allows a single driver per working tree
 #   • current state (C)  — deep audit by state-auditor at run start and every $AUDIT_EVERY rounds;
 #                          BROKEN forces the next round into maintenance mode
@@ -289,10 +290,10 @@ protected_fp() {  # $1 base commit
 other_protected_fp() {  # the protected paths node P has no business in: all but positioning and the config
   local p keep=""; for p in $PROTECTED_PATHS; do case "$p" in "$POSITIONING"|"$CONFIG") ;; *) keep="$keep $p" ;; esac; done
   local PROTECTED_PATHS="$keep"; [ -z "$keep" ] || protected_fp HEAD; }
-protected_names() {  # $1 base commit → protected files that differ from it (tracked or untracked)
+protected_list() {  # $1 base commit → protected files that differ from it (tracked or untracked), one per line
   # shellcheck disable=SC2086
-  { git diff --name-only "$1" -- $PROTECTED_PATHS; git ls-files --others --exclude-standard -- $PROTECTED_PATHS; } 2>/dev/null \
-    | sort -u | tr '\n' ' ' | sed 's/ $//'; }
+  { git diff --name-only "$1" -- $PROTECTED_PATHS; git ls-files --others --exclude-standard -- $PROTECTED_PATHS; } 2>/dev/null | sort -u; }
+protected_names() { protected_list "$1" | tr '\n' ' ' | sed 's/ $//'; }   # the same, on one line
 
 # --- gate 0: never on the live branch (re-run every round) ---------------------------------
 check_branch() {
@@ -489,6 +490,18 @@ unaccounted() {  # → commits on HEAD nobody checked, oldest first
   [ -n "$LOCAL_OK" ] && known+=("^$LOCAL_OK")   # this run's own UNVERIFIED rounds (no jq): never pushed by it
   git rev-list --reverse HEAD ${known[@]+"${known[@]}"}; }
 list_commits() { local c; for c in $1; do say "       $(git log -1 --format='%h %an %ad %s' --date=short "$c" | cut -c1-150)"; done; }
+# Protected files that are not as the driver last recorded them, committed or not: against the fingerprint an
+# interrupted or parked call left, else against the last checked commit. With neither there is nothing to compare.
+changed_protected() {  # sets CP_NAMES (one per line, empty = no change) and CP_SINCE
+  local run rnd base="" fp="" who=""; CP_NAMES=""; CP_SINCE=""
+  [ -f "$INFLIGHT" ] && read -r run rnd base fp who < "$INFLIGHT"
+  if [ -n "$fp" ]; then
+    [ "$(protected_fp "$base" | tr -d ' ')" != "$fp" ] || return 0
+    CP_SINCE="before ${who:-round $rnd} of run $run"; CP_NAMES=$(protected_list "$base")
+    [ -n "$CP_NAMES" ] || CP_NAMES="(no file to name: an uncommitted edit made before then may be gone)"
+  elif base=$(git rev-parse -q --verify "$VERIFIED_REF^{commit}"); then
+    CP_SINCE="the last checked commit ($(git rev-parse --short "$base"))"; CP_NAMES=$(protected_list "$base")
+  fi; }
 check_provenance() {  # $1 round (0 = start) → 1 and parked when HEAD holds commits nobody checked
   local un n why="" run rnd base fp who=""; un=$(unaccounted)
   if [ -f "$INFLIGHT" ]; then
@@ -498,6 +511,11 @@ check_provenance() {  # $1 round (0 = start) → 1 and parked when HEAD holds co
   if [ -n "$un" ]; then
     n=$(echo "$un" | wc -l | tr -d ' ')
     say "  !! $n commit(s) on $LOOP_BRANCH passed no check the driver knows of$why:"; list_commits "$un"
+    changed_protected
+    if [ -n "$CP_NAMES" ]; then
+      say "     Protected files changed since $CP_SINCE, committed or not:"; say "$(echo "$CP_NAMES" | sed 's/^/       /')"
+      why="$why; protected files changed: $(echo "$CP_NAMES" | tr '\n' ' ' | sed 's/ $//')"
+    fi
     say "     Nothing was pushed or reset. Review them, then either accept: scripts/run-loop.sh --accept-local"
     say "     or set them aside: git update-ref refs/loop-rejected/manual-$RUN_ID HEAD && git reset --keep $(git rev-parse --short "$(echo "$un" | head -1)^" 2>/dev/null || echo '<commit>')"
     emit unaccounted "round#=$1" "commits#=$n" "first=$(echo "$un" | head -1 | cut -c1-12)"
@@ -515,6 +533,11 @@ accept_local() {
   if [ -n "$un" ]; then echo "Accepting as reviewed by you (they go out with the next push of $LOOP_BRANCH):"
     for c in $un; do echo "  $(git log -1 --format='%h %an %ad %s' --date=short "$c")"; done
   else echo "No unreviewed commits on $LOOP_BRANCH."; fi
+  changed_protected
+  if [ -n "$CP_NAMES" ]; then
+    echo "Protected files changed since $CP_SINCE. You accept them as they are now; an edit that is not committed can go out with a later round:"
+    echo "$CP_NAMES" | sed 's/^/  /'
+  fi
   git update-ref -m "accepted by hand" "$VERIFIED_REF" HEAD; rm -f "$INFLIGHT"; exit 0; }
 [ "$ACCEPT" = 1 ] && accept_local
 
@@ -570,8 +593,8 @@ end_round() {  # $1 verdict, $2 why (may be empty), then extra key=value fields
   else rm -f "$INFLIGHT"; fi; }
 # The round in hand left the protected files as they were (its own agent, or the re-validation after it).
 protected_same() { [ "$(protected_fp "$head_before")" = "$guard_before" ]; }
-stop_for_protected() {  # $1 round, $2 who → the round is GUARD, its commits leave the branch, the run parks
-  local reason="$2 changed protected paths ($(protected_names "$head_before")) — a round may not edit its gates, the harness or positioning"
+stop_for_protected() {  # $1 round, $2 who, $3 the rule it broke (optional) → the round is GUARD, its commits leave the branch, the run parks
+  local reason="$2 changed protected paths ($(protected_names "$head_before")) — ${3:-a round may not edit its gates, the harness or positioning}"
   say "=== STOP: $reason ==="
   reject_round_commits "$1" "protected paths changed" || reason="$reason; $REJECT_FAILED"
   end_round GUARD "$reason"; emit stop "round#=$1" "reason=$reason"
@@ -700,6 +723,8 @@ EOF
       else say "     note: the spec check found something ($clog); SPEC_CHECK=enforce would stop this round"; fi
     fi
     [ -z "$check_why" ] || { say "     $check_why — counting as NOOP (all of it: $clog)"; V="NOOP"; }
+    # Those scripts ran after the comparisons above; whatever they changed would be the next round's "before".
+    if ! protected_same; then stop_for_protected "$i" "the product checks after round $i" "a check may only look; fix the one that writes there"; break; fi
   fi
 
   # --- D1: push only what passed every check above; anything else leaves the loop branch ---------
