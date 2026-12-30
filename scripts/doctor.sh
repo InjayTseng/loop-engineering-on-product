@@ -111,7 +111,7 @@ fi
 echo "Gates"
 missing=""
 for a in "${GATE_VALUE_AGENT:-value-critic}" "${GATE_VALIDATOR_AGENT:-validator}" state-auditor trajectory-monitor strategist positioning-critic; do
-  grep -qsE "^name:[[:space:]]*$a[[:space:]]*\$" .claude/agents/*.md || missing="$missing $a"; done
+  grep -qsE "^name:[[:space:]]*${a}[[:space:]]*\$" .claude/agents/*.md || missing="$missing $a"; done
 [ -f "$LOOP_SPEC" ] || missing="$missing $LOOP_SPEC"
 if [ -z "$missing" ]; then ok "the value gate, the validator and the round spec are in place"
 else fix "missing from .claude/:$missing" "from the framework checkout: scripts/loop-kit.sh update $ROOT (or correct GATE_*_AGENT in $CONFIG)"; fi
@@ -148,7 +148,7 @@ if [ ! -f "$POSITIONING" ]; then fix "$POSITIONING is missing" "run /position in
 else
   empty=""
   for f in "Target user" "Problem" "Non-goals" "Trust rules" "North star" "Next stage to push"; do
-    v=$(tr -d '*`' < "$POSITIONING" | sed -n "s/^[[:space:]]*[-][[:space:]]*$f[^:]*:[[:space:]]*//p" | head -1)
+    v=$(tr -d '*`' < "$POSITIONING" | sed -n "s/^[[:space:]]*[-][[:space:]]*${f}[^:]*:[[:space:]]*//p" | head -1)
     case "$v" in '<'*'>') empty="$empty, $f" ;; esac; done
   if [ -n "$empty" ]; then fix "$POSITIONING is not filled in: ${empty#, }" "run /position in Claude Code"
   else ok "$POSITIONING is filled in"; fi
