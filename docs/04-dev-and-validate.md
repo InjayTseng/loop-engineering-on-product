@@ -52,7 +52,7 @@ git commit -m "loop(<category>): <one sentence> — moves <stage>"
 
 Mark the ledger / backlog `[COMPLETED]`; last line `LOOP_RESULT: SHIPPED | category=… | step=… | rejects=N`.
 
-The round commits and does not push. The driver pushes `origin <LOOP_BRANCH>` only after its own checks pass: the protected paths are untouched, the recorded gates show a value-critic `ACCEPT` (maintenance rounds have no value gate) and a final validator `PASS`, and any re-validation passed. A round that fails a check has its commits moved to a local `refs/loop-rejected/<run>-rNNN` ref, so nothing it made reaches the remote. A failed push is logged as `PUSH_FAILED`; the commits stay on the local loop branch and go out with the next push.
+The round commits and does not push. The driver pushes the exact commit it checked to `origin <LOOP_BRANCH>`, and only after its own checks pass: the protected paths are untouched, the recorded gates show a value-critic `ACCEPT` (maintenance rounds have no value gate) and a final validator `PASS`, and any re-validation passed. A round that fails a check has its commits moved to a local `refs/loop-rejected/<run>-rNNN` ref, so nothing it made reaches the remote. A failed push is logged as `PUSH_FAILED`; the commits stay on the local loop branch and go out with the next push.
 
 A human merges to live. On the web-v2 test site, `main` deploys straight to live through GitHub Pages — pushing main *is* shipping to production. That is why the driver refuses any branch but the loop branch, with no exceptions.
 

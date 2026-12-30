@@ -6,6 +6,8 @@
 
 ```
 gate 0   on LOOP_BRANCH? if not, REFUSE
+lock     another run in this working tree? REFUSE (.loop/lock)
+commits  any commit on the loop branch the driver has not checked? list them and park
 C deep   state-auditor rewrites product/state.md (BROKEN → next round is MAINTENANCE)
 for round in 1..N:
   a fresh `claude -p` runs one iteration of innovation_loop.md
@@ -40,7 +42,7 @@ Fresh context every round: a broken round does not contaminate the next, context
 
 **The v2 → v2.1 fix.** v2's plateau only fired on "2 fully REJECTED rounds in a row". In the 20-round web-v2 run the value gate rejected 17 ideas inside rounds (0–2 per round; retries always found one that passed), and a fully REJECTED round never happened — so the plateau never fired. v2.1 reads the rolling rejection rate from `rejects=N` instead. That is why every `LOOP_RESULT` line must carry `rejects=`, 0 included.
 
-**Test the driver with a stub.** `scripts/run-loop.sh` consumes only the result lines `CLAUDE_BIN` prints, so a fake `claude` that prints one scripted line per call can run full scenarios (plateau fires, a RESET round is rejected again, autonomous positioning AGREES and the run continues, BROKEN forces maintenance, the main branch is refused). That is how the v2.1 plateau was found to be unable to fire at all (lesson 10). `bash scripts/test-driver.sh` runs 27 such scenarios (its last line prints the count); CI (`.github/workflows/test.yml`) runs them with the dashboard, Jev, bench and red-team tests and shellcheck on Linux, and runs the driver and kit tests again on macOS under `/bin/bash` 3.2, the shell lesson 10's bug needed.
+**Test the driver with a stub.** `scripts/run-loop.sh` consumes only the result lines `CLAUDE_BIN` prints, so a fake `claude` that prints one scripted line per call can run full scenarios (plateau fires, a RESET round is rejected again, autonomous positioning AGREES and the run continues, BROKEN forces maintenance, the main branch is refused). That is how the v2.1 plateau was found to be unable to fire at all (lesson 10). `bash scripts/test-driver.sh` runs 27 such scenarios (its last line prints the count), and `bash scripts/test-safety.sh` covers interrupted runs, two runs at once, forbidden positioning edits and failed pushes; CI (`.github/workflows/test.yml`) runs them with the dashboard, Jev, bench and red-team tests and shellcheck on Linux, and runs the driver, safety and kit tests again on macOS under `/bin/bash` 3.2, the shell lesson 10's bug needed.
 
 **A usage limit is not a structural failure.** Found on a live run: three rounds hit the session limit, each reply was only the CLI's notice, and the driver counted three NOOPs and stopped as "structural — fix the adapter". Only a *short* reply that matches the notice counts as a limit, since a normal round can mention limits in product text. After a limit stop, rerun the driver after the reset: an unfinished round resumes from the ledger's `[IN_PROGRESS]` in Step 0.
 
@@ -88,9 +90,39 @@ The driver runs `claude -p` with `--dangerously-skip-permissions`, which bypasse
 
 The hook also refuses any push while `LOOP_NO_PUSH=1`, which the driver sets for every agent it starts, so a round cannot push its own commit before the driver has checked it (re-run `scripts/install-hooks.sh` after upgrading; the driver warns about an older hook). The hook is a local backstop, not a boundary: an agent with a shell can run `git push --no-verify`. The authoritative control is on the remote — a branch protection rule or ruleset on `DEPLOY_BRANCH` that requires a reviewed PR and blocks direct and force pushes. Set it up before the first overnight run.
 
-**What a round cannot do to its own judges.** Before and after each round the driver fingerprints `PROTECTED_PATHS` (default: `.claude/agents`, `.claude/commands`, `LOOP_SPEC`, `.github`, `loop.config.env`, `POSITIONING`, and the loop's own scripts — `run-loop.sh`, `gate-log.sh`, `loop-event.sh`, `install-hooks.sh`, `test-driver.sh`, `adapters/`, `jev/`, `dashboard/`). The rest of `scripts/` is left alone, because the product this loop is copied into may keep its own code there. Setting `PROTECTED_PATHS` replaces the default, so list everything you want guarded. If the round changed any of them — committed or not — the run stops and parks for a human: a round must not edit value-critic's criteria, the harness, or the objective it is judged against. Positioning soft fields are still re-aimed by autonomous node P, which runs outside a round.
+**What a round cannot do to its own judges.** Before and after each round the driver fingerprints `PROTECTED_PATHS` (default: `.claude/agents`, `.claude/commands`, `LOOP_SPEC`, `.github`, `loop.config.env`, `POSITIONING`, `product/outcomes.jsonl`, and the loop's own scripts — `run-loop.sh`, `gate-log.sh`, `loop-event.sh`, `install-hooks.sh`, `test-driver.sh`, `test-safety.sh`, `doctor.sh`, `outcomes.mjs`, `adapters/`, `jev/`, `dashboard/`). The rest of `scripts/` is left alone, because the product this loop is copied into may keep its own code there. Setting `PROTECTED_PATHS` replaces the default, so list everything you want guarded. If the round changed any of them — committed or not — the run stops and parks for a human: a round must not edit value-critic's criteria, the harness, or the objective it is judged against. Positioning soft fields are still re-aimed by autonomous node P, which runs outside a round. The driver checks that change too: it compares the positioning file and `loop.config.env` before and after, and only the soft fields may differ (north star, funnel, categories, next stage, falsifier). If anything else changed, or the two agents did not agree, both files are restored, the attempted change is kept in `.loop/position-NNN.diff`, and the run parks for you.
 
 **Timeouts.** Each `claude -p` runs in its own process group; on `ROUND_TIMEOUT` (and when a call ends) the whole group is terminated, so subagents, browsers, simulators, and dev servers it started do not outlive it. A timed-out round is still a NOOP, but `loop.log` and the dashboard say how far it got, from its gate records: `timeout mid-fix` (the validator had failed the slice and the fix loop was cut off — usually a sign `ROUND_TIMEOUT` is too tight for this adapter), `timeout before validation`, or plain `timeout`.
+
+## What may be pushed: checked commits only
+
+A push sends every commit on the branch, not only the last round's. So the driver keeps a local ref, `refs/loop-verified/<LOOP_BRANCH>`, at the newest commit it has checked, and pushes that exact commit, never "whatever HEAD is".
+
+- **At start, and before every round**, it looks for commits on the loop branch that are in none of these: the verified ref, `origin`'s loop branch, the deploy branch. If it finds any (a round that was killed after committing, or a commit you made by hand), it lists them and parks. Review them, then run `scripts/run-loop.sh --accept-local` to record them as reviewed and continue. An agent cannot do this for itself: the option is refused while `LOOP_NO_PUSH=1`.
+- **An interrupted round** also leaves a fingerprint of the protected files as they were when it began. If they differ at the next start, the run parks.
+- **Checked but not pushed** (the push failed): the next start, or the next push, sends them, and the log says so.
+
+## One run per working tree
+
+`.loop/lock/` is taken before anything else is written. A second `run-loop.sh` in the same working tree prints `REFUSE` with the first one's pid and changes nothing. After a crash or a reboot the lock is stale: the next start sees that the process is gone (pid *and* start time) and takes over. If the driver died but the agent it started is still working, the start is refused until that agent ends. To run two loops, use two clones or two git worktrees.
+
+## How a round is recorded
+
+Each round ends with one line written by the driver after all its checks, including the push:
+
+```
+  == ROUND 7 RESULT: PUSH_FAILED — commit abc1234 passed its checks but is not on origin
+```
+
+The agent's own `LOOP_RESULT` line appears earlier in `loop.log` and is only a claim. The dashboard and any script should read the `RESULT` line.
+
+| Result | Meaning | Where the commit is |
+|---|---|---|
+| `SHIPPED` | passed every check and was pushed | `origin` |
+| `PUSH_FAILED` | passed every check, the push failed | local loop branch; retried |
+| `UNVERIFIED` | no `jq`, so the gates could not be checked | local loop branch; not pushed |
+| `REJECTED` | the value gate accepted nothing | none |
+| `NOOP` | failed, timed out, or did not pass the driver's checks | `refs/loop-rejected/…`, never pushed |
 
 ## Gate records: `.loop/gates.jsonl`
 
@@ -114,7 +146,7 @@ The spec requires both gates to run in the foreground — a round routes on thei
 
 The cross-check matches subagents by name: `GATE_VALUE_AGENT` (default `value-critic`) and `GATE_VALIDATOR_AGENT` (default `validator`) in `loop.config.env`. If you rename either agent in `.claude/agents/`, set these too — otherwise every SHIPPED round becomes a NOOP and the run stops as a structural failure after `MAX_NOOP` rounds. When the driver downgrades a round for a missing validator, its log line lists the agent names it did record, so a mismatch is visible at once.
 
-Without `jq` all of this switches off and the driver runs in plain-text mode: it still pushes a SHIPPED round, but logs `WARNING: gates UNVERIFIED` for each one.
+Without `jq` all of this switches off and the driver runs in plain-text mode. It cannot check the gates, so a SHIPPED round ends as `UNVERIFIED`: the commit stays on your local loop branch and is not pushed. It still counts as a ship for the stop conditions. Set `PUSH_UNVERIFIED="true"` in `loop.config.env` to push such rounds anyway.
 
 ## Optional: Jev pre-checks and the dashboard
 
@@ -123,7 +155,7 @@ Without `jq` all of this switches off and the driver runs in plain-text mode: it
 
 ## Safety
 
-- The driver checks the branch at the start of every round and REFUSEs anything but `LOOP_BRANCH`; `scripts/install-hooks.sh` installs a `pre-push` hook that refuses the live branch at the git level; SHIPPED only counts if HEAD actually moved and, with `jq`, the gate records show a value-critic ACCEPT (maintenance rounds exempt) and a final validator PASS; a SHIPPED round with no gate records at all is a NOOP and parks the run; without `jq` the driver logs every SHIPPED round as unverified; a round that edits `PROTECTED_PATHS` parks the run. The round only commits: the driver pushes the loop branch after these checks, and moves the commits of a round that does not count to a local `refs/loop-rejected/<run>-rNNN` ref, never pushed. A failed push is its own outcome (`PUSH_FAILED`, counted like a NOOP).
+- The driver checks the branch at the start of every round and REFUSEs anything but `LOOP_BRANCH`; `scripts/install-hooks.sh` installs a `pre-push` hook that refuses the live branch at the git level; SHIPPED only counts if HEAD actually moved and, with `jq`, the gate records show a value-critic ACCEPT (maintenance rounds exempt) and a final validator PASS; a SHIPPED round with no gate records at all is a NOOP and parks the run; without `jq` a SHIPPED round is `UNVERIFIED` and stays local; a round that edits `PROTECTED_PATHS` parks the run. The round only commits: the driver pushes the loop branch after these checks, and moves the commits of a round that does not count to a local `refs/loop-rejected/<run>-rNNN` ref, never pushed. A failed push is its own outcome (`PUSH_FAILED`, counted like a NOOP).
 - Every round has a `ROUND_TIMEOUT` (default 1800s); a hung round is killed and counted as NOOP. `kill $(cat .loop/run.pid)` also stops the `claude -p` in flight.
 - The spec only runs `git add <specific files>`; failures use `git checkout -- <files>` or `git stash push -m`, never `reset --hard`.
 - No automatic merges; no credential files touched; fabricated signals on a trust product are blocked at F.

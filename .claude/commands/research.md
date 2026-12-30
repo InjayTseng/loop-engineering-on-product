@@ -13,6 +13,10 @@ line and stop.
    cannot serve today). `loop.config.env` mirrors the funnel/categories for scripts.
 2. Read `.claude/tasks/_idea_ledger.md`. Anything already there (any status) is off the table.
 3. Read `git log --oneline -15` for what shipped recently.
+4. Run `node scripts/outcomes.mjs brief`. Do not propose again a mechanism that was measured flat or worse,
+   unless the brief says what is different this time. Build on one that moved its metric. An unmeasured change
+   is no evidence either way. A line `STILL IN THE PRODUCT` comes first: consider removing that change before
+   adding another, because later rounds copy what is already there.
 
 ## Rotate the angle (pick the one least recently used; check `research/briefs/`)
 

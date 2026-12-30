@@ -27,7 +27,7 @@ One file, two kinds of field:
 | Fields | Content | Who can change them |
 |---|---|---|
 | Hard | Target user, problem, alternatives, why us, non-goals, trust rules | Only a human (`/position`, interactive mode) |
-| Soft | North star, funnel, category weights, the next stage to push | A human; or `strategist` + `positioning-critic` when both senior agents agree (flagged `pending_human_review: true`) |
+| Soft | North star, funnel, category weights, the next stage to push | A human; or `strategist` + `positioning-critic` when both senior agents agree (flagged `pending_human_review: true`). The driver compares the files before and after, and restores them if anything outside the soft fields changed |
 
 Every downstream judgment is made against this file: `/research` only researches the stages it names, `value-critic` scores with its funnel and non-goals, `trajectory-monitor` judges drift against it. Changing it swaps the objective function of the whole loop, which is why it is the slow node.
 

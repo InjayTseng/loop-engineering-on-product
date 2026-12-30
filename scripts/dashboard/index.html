@@ -124,7 +124,8 @@ tbody tr:last-child td { border-bottom: 0; }
 .rhead .rn { font-size: 20px; font-weight: 700; }
 .status { display: inline-flex; gap: 5px; align-items: center; font-weight: 650; font-size: 12.5px; padding: 2px 9px; border-radius: 999px; background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--ring); }
 .status.SHIPPED { color: var(--good-ink); } .status.REJECTED { color: var(--warning-ink); }
-.status.GUARD,.status.NOOP { color: var(--critical-ink); } .status.RUNNING { color: var(--accent-ink); }
+.status.UNVERIFIED,.status.UNCONFIRMED,.status.LIMIT { color: var(--warning-ink); }
+.status.GUARD,.status.NOOP,.status.PUSH_FAILED { color: var(--critical-ink); } .status.RUNNING { color: var(--accent-ink); }
 .facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; margin-bottom: 14px; }
 .fact { background: var(--surface-2); border-radius: 10px; padding: 8px 11px; box-shadow: inset 0 0 0 1px var(--ring); min-width: 0; }
 .fact .l { font-size: 11.5px; color: var(--muted); }
@@ -180,6 +181,28 @@ dialog { border: 0; border-radius: 16px; padding: 0; width: min(920px, calc(100v
 dialog::backdrop { background: rgba(0,0,0,.5); backdrop-filter: blur(2px); }
 dialog .dh { display: flex; gap: 8px; align-items: center; padding: 12px 16px; border-bottom: 1px solid var(--line); font-family: var(--mono); font-size: 13px; }
 dialog pre { margin: 0; padding: 16px; overflow: auto; max-height: calc(100vh - 140px); white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/1.6 var(--mono); }
+
+/* morning review */
+#review { margin:0 0 48px }
+#review h2 { font-size:22px; letter-spacing:-.02em; margin:0 0 4px; font-weight:600 }
+#review .lead { font-size:14px; color:var(--muted); margin-bottom:8px }
+.change { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:12px 32px; padding:24px 0; border-top:1px solid var(--line) }
+.change h3 { margin:0 0 4px; font-size:19px; font-weight:600; letter-spacing:-.01em; overflow-wrap:anywhere }
+.change p { font-size:15px }
+.change dl { display:grid; grid-template-columns:max-content minmax(0,1fr); gap:4px 14px; margin:12px 0; font-size:13.5px }
+.change dt { color:var(--muted) } .change dd { margin:0; overflow-wrap:anywhere }
+.good { color:var(--good-ink) } .warnt { color:var(--warning-ink) }
+.links { display:flex; flex-wrap:wrap; gap:8px; align-items:center }
+.links a.ghost { text-decoration:none }
+.shots { display:flex; gap:12px }
+.shots figure { margin:0; width:132px } .shots a { display:block }
+.shots img { width:132px; height:176px; object-fit:cover; object-position:top; border-radius:8px; border:1px solid var(--line); background:var(--inset); display:block }
+.shots figcaption { font-size:12px; color:var(--muted); margin-top:4px }
+.block { border-top:1px solid var(--line); padding:24px 0 }
+.block ul { margin:8px 0 12px; padding-left:18px; font-size:14px; color:var(--ink-2) } .block li { overflow-wrap:anywhere; margin:3px 0 }
+.block p { font-size:15px; max-width:70ch }
+.why { margin-top:10px; font-size:14px; color:var(--muted); max-width:70ch; overflow-wrap:anywhere }
+@media(max-width:700px) { .change { grid-template-columns:minmax(0,1fr) } }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 </style>
 </head>
@@ -199,10 +222,12 @@ dialog pre { margin: 0; padding: 16px; overflow: auto; max-height: calc(100vh - 
     <div class="backdrop" aria-hidden="true"><canvas id="art" width="420" height="230"></canvas></div>
   </div>
   <div id="pipe" role="list" aria-label="Round progress"></div>
+  <section id="review" aria-label="Morning review" hidden></section>
   <nav aria-label="Run details">
     <button data-panel="history" aria-pressed="true">Rounds</button>
     <button data-panel="limits">Stop conditions</button>
     <button data-panel="ledger">Ideas</button>
+    <button data-panel="outcomes" hidden>Outcomes</button>
     <button data-panel="jevCard" hidden>Jev</button>
     <button data-panel="details">Run info</button>
   </nav>
@@ -214,6 +239,7 @@ dialog pre { margin: 0; padding: 16px; overflow: auto; max-height: calc(100vh - 
   <section class="panel" id="ledger" hidden>
     <div class="seg" id="ideaTabs" role="tablist"></div><ul class="ideas" id="ideas"></ul>
   </section>
+  <section class="panel" id="outcomes" hidden></section>
   <section class="panel" id="jevCard" hidden><div class="info" id="jevSub"></div><div class="scroll-x" id="jev"></div></section>
   <section class="panel" id="details" hidden>
     <div class="info" id="meta"></div><div class="info" id="ledgerPath"></div>
@@ -227,8 +253,8 @@ dialog pre { margin: 0; padding: 16px; overflow: auto; max-height: calc(100vh - 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const NODES = [["C", "State"], ["R", "Research"], ["F", "Value gate"], ["S", "PRD"], ["D", "Develop"], ["B", "Build"], ["V", "Validate"], ["Y", "Ship"]];
-const ICON = { GUARD: "!", SHIPPED: "✓", REJECTED: "✕", NOOP: "!", RUNNING: "◌" };
-const WORD = { GUARD: "Blocked", SHIPPED: "Shipped", REJECTED: "Fully rejected", NOOP: "NOOP", RUNNING: "Running" };
+const ICON = { GUARD: "!", PUSH_FAILED: "!", UNVERIFIED: "!", UNCONFIRMED: "?", LIMIT: "!", SHIPPED: "✓", REJECTED: "✕", NOOP: "!", RUNNING: "◌" };
+const WORD = { GUARD: "Blocked", PUSH_FAILED: "Push failed", UNVERIFIED: "Local only", UNCONFIRMED: "Unconfirmed", LIMIT: "Usage limit", SHIPPED: "Shipped", REJECTED: "Fully rejected", NOOP: "NOOP", RUNNING: "Running" };
 const STATUS = { running: "Running", parked: "Waiting for a human", done: "Done", stopped: "Stopped", idle: "Not started" };
 const GATE = { traj: "Trajectory", audit: "Audit", jev_same: "Jev", position: "Positioning" };
 let S = null, selected = null, ideaTab = "active", tabPicked = false, tableView = false;
@@ -379,6 +405,21 @@ async function openFile(path) {
 }
 document.addEventListener("click", (e) => { const a = e.target.closest("[data-file]"); if (a) { e.preventDefault(); openFile(a.dataset.file); } });
 
+// Copy buttons: data-copy holds the command
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-copy]"); if (!b) return;
+  try { await navigator.clipboard.writeText(b.dataset.copy); b.textContent = "Copied ✓"; } catch { b.textContent = b.dataset.copy; }
+});
+const copyButton = (cmd, main) => `<button ${main ? 'id="copy"' : 'class="ghost"'} data-copy="${esc(cmd)}">Copy <code>${esc(cmd)}</code></button>`;
+const plural = (n, one, many = one + "s") => `${n} ${n === 1 ? one : many}`;
+function costText(c) {
+  if (!c || !c.calls) return "";
+  const usd = `$${c.usd.toFixed(2)}`;
+  if (!c.missing) return `${usd} for ${plural(c.calls, "model call")}`;
+  if (c.missing === c.calls) return `Cost unknown: no data for ${plural(c.calls, "model call")}`;
+  return `At least ${usd}; ${c.missing} of ${c.calls} model calls have no cost data`;
+}
+
 // header
 const gateNames = { C:"Auditing", V:"Revalidating", P:"Checking positioning", T:"Checking direction" };
 const steps = { C:"Reading state", R:"Researching", F:"Checking value", S:"Writing the brief", D:"Developing", B:"Building", V:"Validating", Y:"Shipping", M:"Maintaining" };
@@ -393,31 +434,34 @@ function renderHeader() {
   $("count").textContent = n ? `Round ${n} / ${run.n || n}` : "";
   const finished = rounds.filter(r => r.verdict);
   const shipped = finished.filter(r => r.verdict === "SHIPPED").length;
-  // The driver also parks when a safety check needs manual inspection.
-  const reason = run.parkedReason || run.stopReason || "";
-  const review = /left the loop branch|could not move its commits off/i.test(reason) ? "Inspect the branch"
-    : /changed protected paths/i.test(reason) ? "Review protected files"
-    : /no gate hand-backs/i.test(reason) ? "Check missing reviews"
-    : last?.verdict === "GUARD" ? "Inspect the last round" : "";
-  const titles = { idle:"Ready to start", done:"Run complete", stopped:"Run stopped", parked: replay ? "Paused for review" : review || "Review positioning", running:"Between rounds" };
+  const {mode, turn, review} = S;
+  if (mode === "review") $("state").textContent = "Morning review";
+  const titles = { idle:"Ready to start", done:"Run complete", stopped:"Run stopped", parked:"Paused for review", running:"Between rounds" };
   const notes = {
     idle:"Start the loop in your terminal.", done:`${shipped} of ${finished.length} rounds shipped.`,
-    stopped:run.stopReason || "The driver exited without a final report.",
-    parked:reason || "The loop needs a new direction."
+    stopped:run.stopReason || "The driver exited without a final report.", parked:run.parkedReason || "The loop needs a new direction."
   };
-  $("title").textContent = cur ? (cur.kind === "gate" ? gateNames[cur.node] : steps[cur.node]) || "Starting round" : titles[run.status];
-  $("note").textContent = cur ? (cur.node ? cur.label : "Waiting for the first step.") : notes[run.status] || "";
-  const command = { idle:"scripts/run-loop.sh", parked:review ? "" : "/position" }[run.status];
-  $("actions").innerHTML = command && !replay ? `<button id="copy">Copy <code>${command}</code></button>` +
-    (run.status === "parked" && S.docs.includes("product/positioning.md") ? '<button class="ghost" data-file="product/positioning.md">Read positioning ↗</button>' : "") : "";
-  if ($("copy")) $("copy").onclick = async function() {
-    try { await navigator.clipboard.writeText(command); this.textContent = "Copied ✓"; }
-    catch { this.textContent = command; }
-  };
-  $("timing").innerHTML = command === "/position" && !replay ? "After /position, restart scripts/run-loop.sh." :
-    cur ? [["Step", cur.since],["Round",cur.roundSince]].filter(([,t])=>t).map(([label,t]) =>
+  let title = cur ? (cur.kind === "gate" ? gateNames[cur.node] : steps[cur.node]) || "Starting round" : titles[run.status];
+  let note = cur ? (cur.node ? cur.label : "Waiting for the first step.") : notes[run.status] || "";
+  let actions = mode === "idle" ? copyButton("scripts/run-loop.sh", true) : "";
+  let timing = cur ? [["Step", cur.since],["Round",cur.roundSince]].filter(([,t])=>t).map(([label,t]) =>
       `<span>${label} <b data-since="${esc(t)}"></b></span>`).join("") :
     run.startedAt && run.endedAt ? `Total ${dur(new Date(run.endedAt)-new Date(run.startedAt))}` : "";
+  if (mode === "turn") {
+    title = turn.title; note = turn.decision;
+    actions = copyButton(turn.command, true) + (turn.kind === "positioning" && S.docs.includes("product/positioning.md") ? '<button class="ghost" data-file="product/positioning.md">Read positioning ↗</button>' : "");
+    timing = "";
+  }
+  if (mode === "review") {
+    title = review.waiting ? `${plural(review.waiting, "change")} to review` : "Nothing to review";
+    note = [`${plural(review.rounds, "round")}, ${plural(review.changes.length, "change")} made, ${plural(review.turnedDown, "idea")} turned down.`,
+      !review.changes.length || review.waiting ? "" : `All of them are on ${review.live}.`].filter(Boolean).join(" ");
+  }
+  const cost = !S.replay && mode !== "idle" ? costText(review?.cost) : "";
+  if (cost) timing += `${timing ? " " : ""}<span>${esc(cost)}</span>`;
+  $("title").textContent = title; $("note").textContent = note;
+  $("actions").innerHTML = actions; $("timing").innerHTML = timing;
+  $("pipe").hidden = mode === "turn" || mode === "review" || mode === "idle";
   const active = cur?.node === "M" ? "R" : cur?.node;
   const index = NODES.findIndex(([k]) => k === active);
   const reached = last?.verdict === "SHIPPED" ? NODES.length : index >= 0 ? index :
@@ -431,6 +475,32 @@ function renderHeader() {
   $("meta").innerHTML = [["Avg per round",avg],["NOOP",String(rounds.filter(r=>r.verdict==="NOOP").length)],["Branch",run.branch],["Model",run.model],["Jev",run.jev],["Data",S.source],["Product",run.product]]
     .filter(([,v]) => v).map(([k,v]) => `<span>${k} <b>${esc(v)}</b></span>`).join("");
 }
+
+// What a human reads in the morning (mode "review"), or the reason and the suggestion behind a decision (mode "turn").
+function renderReview() {
+  const {mode, review:v, turn} = S, box = $("review");
+  box.hidden = mode !== "review" && mode !== "turn";
+  if (box.hidden) { box.replaceChildren(); return; }
+  const why = turn ? `<div class="block"><h2>${mode === "turn" ? "Why it stopped" : "Next direction"}</h2>
+      ${mode === "turn" ? "" : `<p>${esc(turn.decision)}</p>`}<p>${esc(turn.suggestion)}</p>
+      <div class="why">The driver's reason: ${esc(turn.reason)}</div>
+      ${v.rejected.length && turn.kind === "positioning" ? `<div class="why">Last ideas turned down:</div><ul>${v.rejected.map(i => `<li>${esc(i.title)}${i.why ? `: ${esc(i.why)}` : ""}</li>`).join("")}</ul>` : ""}
+      ${mode === "turn" ? "" : `<div class="links">${copyButton(turn.command)}</div>`}</div>`
+    : v.next ? `<div class="block"><h2>Next direction</h2><p>${esc(v.next.text)}</p><div class="links" style="margin-top:12px">${copyButton(v.next.command)}</div></div>` : "";
+  const shot = (name, label, c) => name ? `<figure><a href="/api/shot?name=${encodeURIComponent(name)}" target="_blank" rel="noopener"><img src="/api/shot?name=${encodeURIComponent(name)}" alt="${esc(label)}: ${esc(c.title)}"></a><figcaption>${label}</figcaption></figure>` : "";
+  const change = (c) => `<article class="change"><div><h3>${esc(c.title)}</h3>${c.claim ? `<p>${esc(c.claim)}</p>` : ""}
+      <dl><dt>Should move</dt><dd>${c.metric ? esc(c.metric) : `<span class="muted">no metric stated${c.step ? `; aims at ${esc(c.step)}` : ""}</span>`}</dd>
+      <dt>Checked</dt><dd>${c.check.verdict === "PASS" ? '<span class="good">Passed</span>' : c.check.verdict ? `<span class="warnt">${esc(c.check.verdict)}</span>` : '<span class="warnt">No check on record</span>'}${c.check.evidence ? `. ${esc(c.check.evidence)}` : ""}</dd>
+      ${c.notVerified ? `<dt>Not checked</dt><dd>${esc(c.notVerified)}</dd>` : ""}
+      <dt>Status</dt><dd>${c.waiting ? "waiting for your review" : c.found ? `on ${esc(v.live)}` : "commit no longer found"}${c.found && !c.pushed ? '; <span class="warnt">only on this machine</span>' : ""}</dd></dl>
+      <div class="links">${c.url ? `<a class="ghost" href="${esc(c.url)}" target="_blank" rel="noopener noreferrer">View the diff on GitHub ↗</a>` : copyButton(c.show)}
+      ${c.prp ? `<button class="ghost" data-file="${esc(c.prp)}">Read the spec</button>` : ""}<button class="ghost" data-round="${c.round}">Round ${c.round}</button></div></div>
+      ${c.after ? `<div><div class="shots">${shot(c.before, "Before", c)}${shot(c.after, "After", c)}</div>${c.samePicture ? '<p class="small" style="max-width:276px;margin-top:8px">Both pictures are the same: this change does not show on the screen that is photographed.</p>' : ""}</div>` : ""}</article>`;
+  const results = v.changes.length ? `<h2>${mode === "turn" ? "Changes from this run" : "Results"}</h2><p class="lead">Checked by the loop. Whether they help your users is not known yet.${S.outcomes?.totals.due ? ` ${plural(S.outcomes.totals.due, "earlier change")} ${S.outcomes.totals.due === 1 ? "is" : "are"} ready to be measured (see Outcomes).` : ""}${v.older ? ` ${plural(v.older, "older commit")} on the loop branch also wait${v.older === 1 ? "s" : ""} for you.` : ""}</p>${v.changes.map(change).join("")}` : "";
+  const local = v.unpushedCount ? `<div class="block"><h2>Not on the remote yet</h2><p>${plural(v.unpushedCount, "commit")} exist${v.unpushedCount === 1 ? "s" : ""} only on this machine.</p><ul>${v.unpushed.map(x => `<li>${esc(x)}</li>`).join("")}</ul></div>` : "";
+  box.innerHTML = mode === "turn" ? why + local + results : results + local + why;
+}
+$("review").onclick = (e) => { const b = e.target.closest("[data-round]"); if (b) openRound(Number(b.dataset.round)); };
 
 function renderHistory() {
   const rs = S.rounds;
@@ -462,7 +532,7 @@ function renderRound() {
   $("roundBody").className = "";
   const v = verdictOf(r) || "Unfinished";
   const flags = [r.reset ? "RESET" : "", r.maint ? "MAINT" : ""].filter(Boolean);
-  const facts = [["Why", r.why], ["Category", r.category], ["Funnel", r.step], ["Rejected", `${r.rejects || 0} ideas`], ["Time", dur(roundDur(r, i))],
+  const facts = [["Why", r.why], ["Pushed", r.pushedLate ? "with a later push" : ""], ["Category", r.category], ["Funnel", r.step], ["Rejected", `${r.rejects || 0} ideas`], ["Time", dur(roundDur(r, i))],
     ["Started", r.start ? new Date(r.start).toLocaleString("en-US", { hour12: false, month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }) : ""]].filter(([, x]) => x);
   const spans = r.steps.map((s, j) => new Date(r.steps[j + 1]?.ts || roundEnd(r, i) || S.generatedAt) - new Date(s.ts));
   const maxSpan = Math.max(1, ...spans.filter((x) => x > 0));
@@ -519,6 +589,21 @@ function renderIdeas() {
 }
 $("ideaTabs").addEventListener("click", (e) => { const b = e.target.closest("[data-tab]"); if (b) { ideaTab = b.dataset.tab; tabPicked = true; renderIdeas(); } });
 
+// Made is not useful: the last column is empty until a person has looked at real numbers.
+function renderOutcomes() {
+  const o = S.outcomes, show = Boolean(o?.changes.length);
+  document.querySelector('[data-panel="outcomes"]').hidden = !show;
+  if (!show) { if (!$("outcomes").hidden) showPanel("history"); return; }
+  const t = o.totals, WORDS = { moved:"Metric moved", flat:"No change", worse:"Got worse", unclear:"Unclear" };
+  const where = { merged:"On live", "merged-fixed":"On live, fixed after", "merged-reverted":"Reverted", reverted:"Reverted", skipped:"Passed over", pending:"Not merged" };
+  $("outcomes").innerHTML = `<div class="facts">${[["Made",t.made],["On the live branch",t.merged],["Reverted",t.reverted],["Measured",t.measured],["Moved their metric",t.moved]]
+      .map(([k,v]) => `<div class="fact"><div class="l">${k}</div><div class="v">${v}</div></div>`).join("")}</div>
+    <p class="small muted">${t.due ? `${plural(t.due,"change")} on live for ${o.days} days or more and not measured yet. ` : ""}Record what you see with <code>node scripts/outcomes.mjs record</code>. A number that moved is evidence, not proof.</p>
+    <div class="scroll-x"><table><thead><tr><th>Change</th><th>Should move</th><th>Now</th><th>Real numbers</th></tr></thead><tbody>${[...o.changes].map(c =>
+      `<tr><td>${esc(c.title)}<div class="small muted">${esc(c.short)} · ${esc(c.category)}</div></td><td>${esc(c.metric || "not stated")}</td><td>${esc(where[c.label] || c.label)}</td>
+       <td>${c.outcome ? `<b class="${c.outcome.result === "moved" ? "good" : c.outcome.result === "worse" ? "warnt" : ""}">${WORDS[c.outcome.result]}</b><div class="small muted">${esc([c.outcome.before && c.outcome.after ? `${c.outcome.before} → ${c.outcome.after}` : "", c.outcome.source, c.outcome.period, c.outcome.note].filter(Boolean).join(" · "))}</div>` : c.due ? '<span class="warnt">Measure now</span>' : "Not measured"}</td></tr>`).join("")}</tbody></table></div>`;
+}
+
 function renderJev() {
   const show = S.jev.length || (S.run.jev && S.run.jev !== "off");
   document.querySelector('[data-panel="jevCard"]').hidden = !show;
@@ -541,11 +626,14 @@ function renderDocs() {
 $("history").onclick = e => {
   const row = e.target.closest("[data-round]");
   if (!row) return;
-  selected = Number(row.dataset.round);
+  openRound(Number(row.dataset.round));
+};
+function openRound(n) {
+  selected = n;
   renderRound();
   $("roundDialog").showModal();
   $("roundBody").scrollTop = 0;
-};
+}
 function updateTime() {
   if (!document.body.hasAttribute("data-live")) return;
   for (const el of document.querySelectorAll("[data-since]")) el.textContent = dur(Date.now()-new Date(el.dataset.since));
@@ -562,7 +650,7 @@ async function tick() {
     // Leave open disclosures, focus and animations intact between events.
     const next = JSON.stringify({...S,generatedAt:null});
     if (next !== previous) {
-      renderHeader(); renderHistory(); renderMeters(); renderIdeas(); renderJev(); renderDocs();
+      renderHeader(); renderReview(); renderHistory(); renderMeters(); renderIdeas(); renderOutcomes(); renderJev(); renderDocs();
       if ($("roundDialog").open) {
         if (S.rounds.some(r=>r.n===selected)) renderRound();
         else $("roundDialog").close();
@@ -584,7 +672,7 @@ async function tick() {
     $("note").textContent = "Retrying…";
     $("actions").replaceChildren();
     $("timing").replaceChildren();
-    $("pipe").replaceChildren();
+    $("pipe").replaceChildren(); $("review").hidden = true;
   }
   if (!S?.replay) setTimeout(tick,3000);
 }

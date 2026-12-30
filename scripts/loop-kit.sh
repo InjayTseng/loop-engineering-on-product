@@ -2,7 +2,7 @@
 # loop-kit.sh — install this framework into a product repo, and update it later without losing local work.
 #
 # Run it from a checkout of loop-engineering-on-product:
-#   scripts/loop-kit.sh install <repo> [--with-bench]          copy the framework in, create your files, install the hook
+#   scripts/loop-kit.sh install <repo> [--force] [--with-bench] copy the framework in, create your files, install the hook
 #   scripts/loop-kit.sh update  <repo> [--force] [--with-bench] bring framework files up to date
 #   scripts/loop-kit.sh status  <repo> [--with-bench]          what update would do; changes nothing (refuses --force)
 #   --with-bench also installs the gate bench and red-team eval (scripts/eval/bench*, redteam*), left out by default
@@ -13,6 +13,8 @@
 #                    have NOT changed since is replaced; a file you HAVE changed is left alone and the new
 #                    version is written next to it as <file>.kit-new for you to merge (--force replaces it,
 #                    keeping yours as <file>.kit-bak). Executable bits are always restored.
+#                    Install follows the same rule (v3.3): a file you already have under a framework name is
+#                    listed first and kept; an existing pre-push hook is chained, never replaced.
 #   your files       loop.config.env, product/, the idea ledger and backlog, research briefs, PRPs. Created on
 #                    install only if missing; never touched by update. New config keys the framework gained
 #                    are listed for you to add by hand.
@@ -45,7 +47,7 @@ git -C "$SRC" diff --quiet HEAD 2>/dev/null || VERSION="$VERSION+dirty"
 framework_files() {
   ( cd "$SRC"
     # (loop-kit.sh itself stays here: it always runs from the framework checkout)
-    ls scripts/run-loop.sh scripts/gate-log.sh scripts/loop-event.sh scripts/install-hooks.sh scripts/test-driver.sh 2>/dev/null
+    ls scripts/run-loop.sh scripts/gate-log.sh scripts/loop-event.sh scripts/install-hooks.sh scripts/test-driver.sh scripts/test-safety.sh scripts/doctor.sh scripts/outcomes.mjs scripts/checks.mjs 2>/dev/null
     find scripts/adapters scripts/dashboard scripts/eval -type f ! -path '*/node_modules/*' ! -name '.DS_Store' 2>/dev/null
     find scripts/jev -type f ! -path '*/node_modules/*' ! -name '.DS_Store' 2>/dev/null
     find .claude/agents .claude/commands -type f -name '*.md' 2>/dev/null
@@ -67,7 +69,7 @@ copy() {  # $1 rel path: copy from the framework, with the right mode
   mkdir -p "$(dirname "$DST/$1")"; cp "$SRC/$1" "$DST/$1"
   if executable "$1"; then chmod +x "$DST/$1"; fi; }
 
-new=0; updated=0; same=0; kept=0; forced=0; fixedmode=0; : > "${TMPDIR:-/tmp}/loop-kit.$$"
+hookfail=0; new=0; updated=0; same=0; kept=0; forced=0; fixedmode=0; : > "${TMPDIR:-/tmp}/loop-kit.$$"
 NEWLOCK="${TMPDIR:-/tmp}/loop-kit.$$"; trap 'rm -f "$NEWLOCK"' EXIT
 echo "framework $VERSION" >> "$NEWLOCK"
 say() { echo "  $*"; }
@@ -75,6 +77,20 @@ DRY=""; [ "$cmd" = status ] && { DRY="would be "; echo "  (dry run: nothing belo
 # every write to the adopter's repo goes through this: on status it does nothing
 mut() { [ "$cmd" = status ] || "$@"; }
 benchleft=0
+
+# install: say what is in the way before writing anything
+if [ "$cmd" = install ]; then
+  conflicts=""
+  for f in $(framework_files); do
+    [ "$BENCH" = 0 ] && is_bench "$f" && continue
+    [ -e "$DST/$f" ] || continue
+    have=$(hashf "$DST/$f"); [ "$have" = "$(hashf "$SRC/$f")" ] || [ "$have" = "$(locked_hash "$f")" ] || conflicts="$conflicts $f"
+  done
+  if [ -n "$conflicts" ]; then
+    echo "  already here and different from the framework's ($([ "$FORCE" = 1 ] && echo "--force: replaced, yours saved as .kit-bak" || echo "yours is kept")):"
+    for f in $conflicts; do echo "    $f"; done
+  fi
+fi
 
 for f in $(framework_files); do
   if [ "$BENCH" = 0 ] && is_bench "$f"; then
@@ -94,8 +110,8 @@ for f in $(framework_files); do
     if executable "$f" && [ ! -x "$DST/$f" ]; then mut chmod +x "$DST/$f"; say "x $f (executable bit ${DRY}restored)"; fixedmode=$((fixedmode+1)); fi
     continue
   fi
-  if [ "$cmd" = install ] || { [ -n "$was" ] && [ "$have" = "$was" ]; }; then
-    # unchanged since we installed it (or a fresh install over an old copy): take the new version
+  if [ -n "$was" ] && [ "$have" = "$was" ]; then
+    # unchanged since we installed it: take the new version
     mut copy "$f"; say "~ $f"; updated=$((updated+1)); echo "$want  $f" >> "$NEWLOCK"
   elif [ "$FORCE" = 1 ]; then
     mut cp "$DST/$f" "$DST/$f.kit-bak"; mut copy "$f"; say "! $f (yours ${DRY}kept as $f.kit-bak)"; forced=$((forced+1)); echo "$want  $f" >> "$NEWLOCK"
@@ -142,20 +158,28 @@ fi
 
 if [ "$cmd" != status ]; then
   cp "$NEWLOCK" "$LOCK"
-  [ "$cmd" = install ] && ( cd "$DST" && git rev-parse --git-dir >/dev/null 2>&1 && scripts/install-hooks.sh ) | sed 's/^/  /'
+  if [ "$cmd" = install ] && git -C "$DST" rev-parse --git-dir >/dev/null 2>&1; then
+    # the framework's own copy: $DST may keep a different file under that name
+    hookout=$("$SRC/scripts/install-hooks.sh" "$DST" 2>&1) || hookfail=1
+    printf '%s\n' "$hookout" | sed 's/^/  /'
+  fi
 fi
 echo "loop-kit $cmd → $DST @ framework $VERSION: $new new, $updated ${DRY}updated, $same unchanged, $fixedmode executable bits ${DRY}restored, $kept kept (see .kit-new)$([ "$FORCE" = 1 ] && echo ", $forced forced")"
 if [ "$cmd" = install ]; then
   LB="$(sed -n "s/^LOOP_BRANCH=[\"']\{0,1\}\([^\"'[:space:]#]*\).*/\1/p" "$DST/loop.config.env" 2>/dev/null | head -1)"
   echo "next, in $DST:"
+  echo "  at any point: scripts/doctor.sh   (what is still missing; calls no model, changes nothing)"
   echo "  1. git checkout -b ${LB:-loop}   (the loop branch; the loop never runs on DEPLOY_BRANCH)"
   echo "  2. fill in loop.config.env; if DEPLOY_BRANCH is not main, re-run scripts/install-hooks.sh"
   echo "  3. /audit       (state-auditor writes product/state.md)"
   echo "  4. /position    (converges product/positioning.md)"
   echo "  5. /loop-once   (one round by hand: check the gates behave)"
-  echo "  6. scripts/run-loop.sh 5   (a short headless run; then overnight)"
+  echo "  6. commit, then: scripts/run-loop.sh --accept-local   (you reviewed the local commits)"
+  echo "  7. scripts/run-loop.sh 5   (a short headless run; then overnight)"
   echo "  optional: (cd scripts/jev && npm ci) if you use Jev; $SRC/docs/08-adopt.md has the details"
 elif [ "$cmd" = update ]; then
   echo "next: (cd scripts/jev && npm ci) if you use Jev; then bash scripts/test-driver.sh"
 fi
-[ "$kept" -eq 0 ] || exit 3   # something needs a merge; scripts can tell
+[ "$cmd" = install ] && [ "$kept" -gt 0 ] && echo "NOT READY: $kept framework file(s) were not installed because yours is in the way; merge each .kit-new first."
+[ "$hookfail" = 0 ] || echo "NOT READY: the pre-push hook was not installed (see above); run-loop.sh refuses to start without it."
+[ "$kept" -eq 0 ] && [ "$hookfail" = 0 ] || exit 3   # something needs a merge; scripts can tell

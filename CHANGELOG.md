@@ -4,6 +4,56 @@ Newest first. Commit ids link a change to its tests and its reasoning. **v3.1** 
 
 ## Unreleased
 
+### Version comparison (branch `verify-compare`, [docs/15](docs/15-version-comparison.md))
+
+- `scripts/verify/compare.mjs` puts two versions through the same 14 situations with a scripted agent, and the `verify-loop` skill says how to use it.
+- `scripts/doctor.sh` lists an unfilled `BUILD_CMD` once; it used to list it twice.
+
+### v4.0 (branch `v4.0`): did it help?
+
+- `scripts/outcomes.mjs` follows each change from made, to merged or reverted, to whether its metric moved. The first two come from git. The last comes only from a person's record with figures, source and period, in `product/outcomes.jsonl`.
+- Research, the strategist, `/position` and the state audit read those outcomes. The value gate's prompt is unchanged: that needs a bench run first.
+- A round cannot record an outcome; the file is a protected path.
+- The dashboard has an Outcomes tab, and the morning review says when earlier changes are due for a look.
+- `scripts/checks.mjs` turns lessons into checks. A spec must state its claim, metric and what was not verified, and must name earlier changes in its category that were measured flat or worse. The driver runs it before it pushes (`SPEC_CHECK`: `enforce` in new installs, `warn` when unset).
+- `product/checks/`: a person's corrections as scripts that every round must pass; `checks.mjs prove` shows that one stops the commit it was written for. Rounds cannot edit them.
+- A change measured as worse is listed as still in the product until something removes it.
+- Fixed: a metric written as `none (nothing measures it)` was listed as due for measuring. A real-model run showed it.
+- Not yet tried on a real product.
+
+### v3.5 (branch `v3.5`): morning review
+
+- The dashboard has three states: Running, Your turn (decision, reason, suggestion) and Morning review (results, cost, commits not on the remote, next direction).
+- Each change shows its claim, the metric it should move, the validator's verdict, before and after pictures, and a link to the diff.
+- Cost says how many calls have no data. A call that reports no cost is recorded as `null`; it used to be recorded as 0.
+- The driver keeps the picture each shipped round was checked with (`SHOT_FILE`). Specs state an `Expected metric`.
+
+### v3.4 (branch `v3.4`): from clone to first run
+
+- `scripts/doctor.sh` lists what is missing before a run and how to fix it. It calls no model and changes no files.
+- `scripts/try.sh` runs the real driver and dashboard on a sample page with a scripted agent, in about a minute, at no cost.
+- The README starts with what the loop does, a demo and the quick start; architecture and experiments come after.
+- `scripts/run-loop.sh --check-config` checks the numeric settings and exits.
+- `scripts/test-driver.sh` runs its scenarios in parallel parts: 35 s instead of 146 s on a 12-core Mac.
+
+### v3.3 (branch `v3.3`): a run you can leave alone
+
+**Adopters:** after `scripts/loop-kit.sh update`, re-run `scripts/install-hooks.sh`, and run `scripts/run-loop.sh --accept-local` once if you have reviewed local commits that are not on `origin`.
+
+**Behaviour changes**
+- Without `jq`, a finished round is `UNVERIFIED` and stays local. It used to be pushed. `PUSH_UNVERIFIED="true"` restores that.
+- The driver parks on any loop-branch commit it has not checked, including ones you made by hand. `--accept-local` records them as reviewed.
+
+**Fixed**
+- A round killed after committing left an unchecked commit that went out with the next round's push. The driver now tracks the newest commit it has checked and pushes only that one.
+- Two drivers could run in one working tree. The second is now refused; a stale lock is taken over, unless the dead driver's agent is still working.
+- Autonomous positioning could change human-only fields and count as a success. The driver now compares the fields, restores the files, keeps the attempted change in `.loop/position-NNN.diff`, and parks.
+- `loop-kit install` replaced a file or git hook you already had. Your file is kept and the framework's is written as `.kit-new`; an existing `pre-push` hook is chained.
+- A round whose push failed replayed as shipped on the dashboard. The driver now writes one final `RESULT` line per round, and the dashboard reads that.
+
+**Tests**
+- New `scripts/test-safety.sh`, run on Linux and on macOS `/bin/bash` 3.2.
+
 ### v3.2 (branch `v3.2`): the driver's checks before anything is pushed
 
 **Adopters: after `scripts/loop-kit.sh update`, re-run `scripts/install-hooks.sh`.** The new pre-push hook refuses any push while `LOOP_NO_PUSH=1`; the driver warns when it finds the older hook.

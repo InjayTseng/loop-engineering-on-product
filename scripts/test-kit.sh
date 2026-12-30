@@ -138,4 +138,32 @@ check "update says it left them" 'echo "$out" | grep -q "bench/red-team files fr
 "$FW/scripts/loop-kit.sh" update "$W" --with-bench >/dev/null 2>&1
 check "update --with-bench brings them up to date" 'tail -1 "$W/scripts/eval/bench.mjs" | grep -q "// v5"'
 
+echo "### 11 install keeps files and hooks you already have (v3.3)"
+P="$T/own"; newrepo "$P"; mkdir -p "$P/scripts/dashboard"; echo '<h1>mine</h1>' > "$P/scripts/dashboard/index.html"
+printf '#!/bin/sh\necho "$@" > "$(git rev-parse --show-toplevel)/hook.args"; cat > "$(git rev-parse --show-toplevel)/hook.in"; [ ! -e "$(git rev-parse --show-toplevel)/block" ]\n' > "$P/.git/hooks/pre-push"; chmod +x "$P/.git/hooks/pre-push"
+cp "$P/.git/hooks/pre-push" "$T/hook.mine"
+out=$("$FW/scripts/loop-kit.sh" install "$P" 2>&1); rc=$?
+check "a same-named file is kept, the framework's version waits as .kit-new, exit 3" '[ $rc = 3 ] && grep -q mine "$P/scripts/dashboard/index.html" && cmp -s "$P/scripts/dashboard/index.html.kit-new" "$FW/scripts/dashboard/index.html"'
+check "the conflict is listed before anything is written, and the end says NOT READY" 'echo "$out" | sed -n 1,2p | grep -q "scripts/dashboard/index.html" && echo "$out" | grep -q "NOT READY: 1 framework file"'
+check "your hook is kept byte for byte" 'cmp -s "$P/.git/hooks/pre-push.before-loop" "$T/hook.mine"'
+git init -q --bare "$T/own.git"; ( cd "$P" && git remote add origin "$T/own.git" && git branch -M main && git checkout -q -b loop )
+push() { ( cd "$P" && rm -f hook.args hook.in && git push -q origin "$@" ) >/dev/null 2>&1; }
+check "a loop push runs your hook, with its arguments and stdin" 'push loop && grep -q "^origin $T/own.git" "$P/hook.args" && grep -q "refs/heads/loop" "$P/hook.in"'
+touch "$P/block"; ( cd "$P" && git -c user.name=t -c user.email=t@t commit -q --allow-empty -m two )
+check "your hook can still refuse a push" '! push loop && [ -e "$P/hook.args" ]'; rm "$P/block"
+check "the live branch is refused" '! push main'
+check "a round's own push is refused" '! ( cd "$P" && LOOP_NO_PUSH=1 git push -q origin loop ) 2>/dev/null'
+h1=$(shasum "$P/.git/hooks/pre-push" "$P/.git/hooks/pre-push.before-loop"); "$FW/scripts/loop-kit.sh" install "$P" >/dev/null 2>&1
+check "a second install changes neither hook nor your file" '[ "$h1" = "$(shasum "$P/.git/hooks/pre-push" "$P/.git/hooks/pre-push.before-loop")" ] && grep -q mine "$P/scripts/dashboard/index.html"'
+echo "echo my extra check" >> "$P/.git/hooks/pre-push"; h2=$(shasum "$P/.git/hooks/pre-push")
+out=$("$P/scripts/install-hooks.sh" 2>&1); rc=$?
+check "an edited loop hook is not overwritten: stops and says where checks go" '[ $rc = 1 ] && [ "$h2" = "$(shasum "$P/.git/hooks/pre-push")" ] && echo "$out" | grep -q "pre-push.before-loop"'
+"$FW/scripts/loop-kit.sh" install "$P" --force >/dev/null 2>&1
+check "install --force replaces the file and keeps yours as .kit-bak" 'grep -q mine "$P/scripts/dashboard/index.html.kit-bak" && cmp -s "$P/scripts/dashboard/index.html" "$FW/scripts/dashboard/index.html"'
+Q="$T/husky"; newrepo "$Q"; mkdir "$Q/.husky"; echo '# husky' > "$Q/.husky/pre-push"; git -C "$Q" config core.hooksPath .husky
+out=$("$FW/scripts/loop-kit.sh" install "$Q" 2>&1); rc=$?
+check "a tracked or shared hooks path (husky) is left alone: stops, exit 3, says how" '[ $rc = 3 ] && [ "$(cat "$Q/.husky/pre-push")" = "# husky" ] && echo "$out" | grep -q -- "--print" && echo "$out" | grep -q "NOT READY: the pre-push hook"'
+V="$T/oldhook"; newrepo "$V"; printf '#!/bin/sh\n# Installed by scripts/install-hooks.sh — older\nexit 0\n' > "$V/.git/hooks/pre-push"; "$FW/scripts/loop-kit.sh" install "$V" >/dev/null 2>&1
+check "a loop hook from before v3.3 is replaced, with a copy kept" 'grep -q loop-hook-seal "$V/.git/hooks/pre-push" && ls "$V/.git/hooks/" | grep -q "pre-push.loop-bak"'
+
 [ "$FAIL" = 0 ] && echo "ALL KIT TESTS PASSED" || { echo "KIT TESTS FAILED"; exit 1; }

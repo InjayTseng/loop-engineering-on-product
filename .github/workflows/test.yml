@@ -17,11 +17,17 @@ jobs:
         with:
           node-version: 22
       - name: shellcheck
-        run: shellcheck -S error scripts/*.sh scripts/adapters/*.sh
+        run: shellcheck -S error scripts/*.sh scripts/adapters/*.sh scripts/verify/*.sh
       - name: driver (stubbed claude)
         run: bash scripts/test-driver.sh
+      - name: safety (interruptions, second driver, hard fields, final results)
+        run: bash scripts/test-safety.sh
       - name: loop-kit (install / update)
         run: bash scripts/test-kit.sh
+      - name: doctor and the no-cost trial
+        run: bash scripts/test-doctor.sh
+      - name: learned checks (specs, product checks)
+        run: bash scripts/test-checks.sh
       - name: eval (labels, baseline)
         run: node scripts/eval/test/eval.test.mjs
       - name: dashboard
@@ -55,5 +61,11 @@ jobs:
           bash -c '[ "${BASH_VERSINFO[0]}" = 3 ]' && /bin/bash -c '[ "${BASH_VERSINFO[0]}" = 3 ]'
       - name: driver (stubbed claude) under bash 3.2
         run: /bin/bash scripts/test-driver.sh
+      - name: safety under bash 3.2
+        run: /bin/bash scripts/test-safety.sh
       - name: loop-kit (install / update) under bash 3.2
         run: /bin/bash scripts/test-kit.sh
+      - name: doctor and the no-cost trial under bash 3.2
+        run: /bin/bash scripts/test-doctor.sh
+      - name: learned checks under bash 3.2
+        run: /bin/bash scripts/test-checks.sh

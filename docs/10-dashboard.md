@@ -12,12 +12,37 @@ node scripts/dashboard/serve.mjs            # opens http://127.0.0.1:4400, refre
 
 The headline shows the current step, round and elapsed time. The strands tighten and highlights move around the loop while it runs. When the driver pauses or finishes, the strands settle into a slower idle motion. Turn on reduced motion in your system settings for a still image.
 
-**Your turn** shows why the driver parked. For a positioning review, open the positioning document and copy `/position` to run in your agent. Restart the driver after the review. For a branch or gate problem, inspect the reported issue before restarting. The dashboard never executes a command.
+The page has three states and switches between them by itself:
 
-![Simulated pause for a positioning review](img/dashboard-park.png)
+| State | When | What it shows |
+|---|---|---|
+| **Running** | the driver is working | the current step, the round, elapsed time, cost so far |
+| **Your turn** | the driver parked and needs a decision before anything else | the decision, the reason, a suggestion, and a command to copy |
+| **Morning review** | the run ended and there are results | the changes to review, cost, commits not on the remote yet, the next direction |
+
+A safety stop (unreviewed commits, edited judges, missing reviews) always shows as **Your turn**. A run that only ran out of ideas shows its results first, with the question of direction below them. Once those changes are on your live branch, only the question is left. The dashboard never executes a command.
+
+![Your turn: a decision about positioning (simulated)](img/dashboard-park.png)
+
+## Morning review
+
+![Morning review after the scripted trial: three changes with before and after pictures](img/dashboard-review.png)
+
+For each change:
+
+- **What changed**, in one line: the `Validator CLAIM` from its spec.
+- **Should move**: the `Expected metric` line from its spec. Specs written before v3.5 have none, and the page says so. This is what the change was meant to do, not what it did.
+- **Checked**: the validator's last verdict and its evidence. "No check on record" means the gates were not recorded (no `jq`).
+- **Before and after**: the picture `BUILD_CMD` wrote during that round's last check, next to the previous one. The driver takes no pictures itself. They show whatever screen your adapter captures, so a change elsewhere looks identical. Set `SHOT_FILE` if the picture is not a `.png` named in `BUILD_CMD` or `OBSERVE`.
+- **The diff**: a GitHub link when the commit is on the remote, otherwise a `git diff` command to copy.
+
+"Waiting for your review" means the commit is not on the live branch as this machine last saw it; run `git fetch` after you merge on GitHub. Squash merges are recognised only when the live branch ends up with exactly the loop branch's files.
+
+**Cost** adds up what the Claude CLI reported for each call. If some calls have no figure (interrupted, or no `jq`), the page says "At least $X" and how many calls are missing. A missing figure is never counted as zero.
 
 - **Rounds** shows the newest round first. Select a row for step durations, gate decisions, commits and files. Switch to the table to compare rejection counts and funnels.
 - **Stop conditions** shows the four thresholds computed from events using the driver's rules.
+- **Outcomes** follows each change from made, to merged, to whether its metric moved ([14-outcomes](14-outcomes.md)).
 - **Ideas** groups ledger entries by status. **Jev** shows up to 30 recent calls when available.
 - **Run info** lists the branch, model, average round duration and available documents.
 
@@ -47,7 +72,7 @@ During a replay the model, branch, and Jev mode all come from that log, never fi
 ## Safety and limits
 
 - Binds to `127.0.0.1` only and accepts GET only. A round log can contain anything; do not expose this port.
-- File views go through an allow-list: `PRPs/*.md`, `research/briefs/*.md`, `product/state.md`, `product/positioning.md`, `.loop/{round,audit,traj,position}-NNN.log`. Every other path returns 403 (including `..` and `loop.config.env`).
+- File views go through an allow-list: `PRPs/*.md`, `research/briefs/*.md`, `product/state.md`, `product/positioning.md`, `.loop/{round,audit,traj,position}-NNN.log`, `.loop/position-NNN.diff`, and pictures under `.loop/shots/`. Every other path returns 403 (including `..` and `loop.config.env`).
 - No dependencies; Node 18 or later. The data lives on the machine that runs the loop, so this is a local tool, not a hosted page.
 - The stop conditions are **recomputed**, not the driver's internal state. The rules are the same and tests compare them, but the driver is the only thing that ever stops the loop.
 
@@ -55,6 +80,8 @@ During a replay the model, branch, and Jev mode all come from that log, never fi
 
 ```bash
 node scripts/dashboard/test/state.test.mjs   # replay numbers match the README; running / interrupted / parked; stop rules; server allow-list
+node scripts/dashboard/test/outcomes.test.mjs  # made / merged / measured
+node scripts/dashboard/test/review.test.mjs  # morning review: what waits, cost, the three states
 bash scripts/test-driver.sh                  # scenario 4: events written by the real driver → the dashboard reads the same result
 node scripts/dashboard/test/fixture.mjs /tmp/x && node scripts/dashboard/serve.mjs --root /tmp/x   # look at a fake run in progress
 ```

@@ -1,6 +1,6 @@
 # Install into your repo in five steps
 
-Prerequisites: a product that builds; an `origin` remote (the driver pushes the loop branch after every round that passes its checks); the `claude` CLI on your PATH; Node ≥ 18 (the adapters use top-level await). The web adapter also needs `npm i -D playwright` and a local Google Chrome; the iOS adapter needs Xcode and a booted simulator. Optional: `jq`, which turns on gate recording (`.loop/gates.jsonl`); and a TypeSafe (or OpenRouter / AI Gateway) API key plus `cd scripts/jev && npm ci` for the optional Jev pre-checks. The whole thing takes an afternoon.
+Prerequisites: a product that builds; an `origin` remote (the driver pushes the loop branch after every round that passes its checks); the `claude` CLI on your PATH; Node ≥ 18 (the adapters use top-level await). The web adapter also needs `npm i -D playwright` and a local Google Chrome; the iOS adapter needs Xcode and a booted simulator. Strongly recommended: `jq`, which lets the driver check the gates' own records; without it, finished rounds stay on your machine and are not pushed. Optional: a TypeSafe (or OpenRouter / AI Gateway) API key plus `cd scripts/jev && npm ci` for the optional Jev pre-checks. The whole thing takes an afternoon.
 
 ## 1. Copy the skeleton
 
@@ -11,11 +11,19 @@ scripts/loop-kit.sh install <your-repo>   # framework files, your starter files,
 cd <your-repo> && git checkout -b loop
 ```
 
-`loop-kit` copies the framework's scripts, agents, commands, round spec and templates, creates the files that are yours from then on (`loop.config.env`, `product/`, the idea ledger and backlog) only if they do not exist yet, installs the `pre-push` hook, adds `.loop/` and `.claude/settings.local.json` to your `.gitignore` if either is missing (gate records under `.loop/` keep tool output, which can include tokens), and writes `.loop-kit.lock` — the hash of every framework file as installed. Commit the lock with the rest. It ends by printing the next steps in order (the ones below). (`examples/` and `docs/` stay here.)
+`loop-kit` copies the framework's scripts, agents, commands, round spec and templates, creates the files that are yours from then on (`loop.config.env`, `product/`, the idea ledger and backlog) only if they do not exist yet, installs the `pre-push` hook, adds `.loop/` and `.claude/settings.local.json` to your `.gitignore` if either is missing (gate records under `.loop/` keep tool output, which can include tokens), and writes `.loop-kit.lock` — the hash of every framework file as installed. Commit the lock with the rest. It ends by printing the next steps in order (the ones below).
+
+**Files you already have are kept.** If your repo has a file with the same name as a framework file, yours stays, the framework's version is written next to it as `<file>.kit-new`, and the install ends with `NOT READY` and exit code 3 until you merge them. An existing `pre-push` hook is moved to `pre-push.before-loop` and still runs after the loop's own check.
+
+**Commit the setup before the first run**, then run `scripts/run-loop.sh --accept-local` once: the driver will not build on commits it has not checked unless you say you reviewed them. Pushing the loop branch yourself also counts. (`examples/` and `docs/` stay here.)
 
 The install is lean: from `scripts/eval/` it takes only what the loop and your own baseline need (`label-outcomes.mjs`, `baseline.mjs` and their test). The gate bench and the red-team eval (`scripts/eval/bench*`, `redteam*`, their tests and the jsdom package files) stay in the framework; add `--with-bench` to `install` or `update` if you want to score your own gates.
 
 `.claude/settings.local.json.example` is a minimal permission allowlist: copy it to `.claude/settings.local.json` (gitignored). It allows only `git push origin loop` and denies `push origin main` and `reset --hard`. Note that it governs interactive mode (`/loop-once`) only. The headless driver runs with `--dangerously-skip-permissions` and does not read it, so headless safety rests on the per-round branch check, the `pre-push` hook (the driver refuses to start without it), and — because `git push --no-verify` skips any hook — branch protection on the remote.
+
+At any point, `scripts/doctor.sh` lists what is still missing and how to fix each item: the branch, push protection, the Claude CLI, `jq`, the remote, unfilled settings, the gates, the build adapter and the positioning. It calls no model and changes no files. `--build` also runs your `BUILD_CMD` once; `--offline` skips the remote. It cannot tell whether the Claude CLI is signed in, or whether you may push.
+
+To see the loop work before you install anything, run `scripts/try.sh` in the framework checkout.
 
 ## 2. Write the adapter (node B)
 
@@ -38,11 +46,15 @@ Both files are inputs to every round. Skip this step and the loop optimizes "wha
 
 ```
 /loop-once                 # check that value-critic and validator behave
+scripts/run-loop.sh --accept-local   # once: you reviewed the commits that are only on this machine
+scripts/doctor.sh          # should say Ready
 scripts/run-loop.sh 5      # a short 5-round run; read loop.log
 scripts/run-loop.sh 20     # overnight
 ```
 
-In the morning, read `.loop/loop.log`: what shipped, what was rejected, what the trajectory monitor said, whether the run parked at P. Review the loop branch's commits one by one before merging — this is Andrew Ng's developer feedback loop, and it is where v2's label-promise bug was caught.
+In the morning, read `.loop/loop.log` (each round's `RESULT` line is the final word): what shipped, what was rejected, what the trajectory monitor said, whether the run parked at P. Review the loop branch's commits one by one before merging — this is Andrew Ng's developer feedback loop, and it is where v2's label-promise bug was caught.
+
+A week or two after a merge, look at the numbers and record what happened: [14-outcomes](14-outcomes.md). Until you do, the loop only knows that its changes were made, not that they helped.
 
 Optional, once the loop runs well without it: Jev pre-checks can fast-reject obvious bad ideas before the LLM gates. Follow the rollout order in [09-jev](09-jev.md) — offline eval, then a shadow night, then prefilter. To follow a run live, use the dashboard in [10-dashboard](10-dashboard.md).
 
@@ -59,7 +71,8 @@ After an update: `(cd scripts/jev && npm ci)` if you use Jev, then `bash scripts
 
 ## Acceptance: when a loop counts as installed
 
-- [ ] The driver REFUSEs on `main`, and REFUSEs without the `pre-push` hook
+- [ ] `scripts/doctor.sh --build` says `Ready`
+- [ ] The driver REFUSEs on `main`, REFUSEs without the `pre-push` hook, and REFUSEs while another run is active in the same tree
 - [ ] `DEPLOY_BRANCH` is protected on the remote (branch protection / ruleset: PR required, no direct or force pushes)
 - [ ] Within one `/loop-once` round you see all five lines: `VALUE:`, `PRP_SCORE:`, `BUILD:`, `VERDICT:`, `LOOP_RESULT:`
 - [ ] The validator is a different agent (check the transcript: the builder did not declare PASS itself)

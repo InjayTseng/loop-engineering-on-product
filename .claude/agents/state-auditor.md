@@ -18,9 +18,11 @@ not anyone's notes. "Discover before build."
 3. Product reality: run `BUILD_CMD` from the config. Read the screenshot / output. Drive to 2–3
    key funnel states if you can (simulator commands, a short Playwright script, a CLI run).
 4. Compare against positioning: which promised stages exist, which are missing or degraded.
-5. Numbers: anything measurable now — test count, build warnings, bundle size, GA4 if wired.
+5. Outcomes: run `node scripts/outcomes.mjs brief` and copy its OUTCOMES line into "Numbers we can actually
+   measure", as printed. Never record or infer an outcome yourself.
+6. Numbers: anything measurable now — test count, build warnings, bundle size, GA4 if wired.
    If a number cannot be measured, say "none" — do not estimate.
-6. REWRITE `product/state.md` from the template headings (frontmatter `audited_on`, `audited_by: state-auditor`,
+7. REWRITE `product/state.md` from the template headings (frontmatter `audited_on`, `audited_by: state-auditor`,
    `head`, `verdict`). Replace the whole file; do not append.
 
 ## Verdict

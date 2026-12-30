@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pomello</title>
+<style>
+  body { margin: 0; font: 17px/1.5 system-ui, sans-serif; color: #22301f; background: #f6f7f1; }
+  main { max-width: 22rem; margin: 0 auto; padding: 4rem 1.5rem; text-align: center; }
+  h1 { font-size: 1.5rem; margin: 0 0 .25rem; }
+  .time { font-size: 4.5rem; font-variant-numeric: tabular-nums; margin: 1.5rem 0; }
+  button { font: inherit; padding: .7rem 1.4rem; border: 0; border-radius: .6rem; background: #3d6b35; color: #fff; }
+  .quiet { background: none; color: #3d6b35; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Pomello</h1>
+  <p>A quiet focus timer.</p>
+  <div class="time" id="time">25:00</div>
+  <button id="start">Start</button>
+  <!-- first-run -->
+  <!-- finish -->
+  <!-- history -->
+</main>
+<script>
+  let left = 25 * 60, tick = null;
+  const time = document.getElementById('time'), start = document.getElementById('start');
+  const show = () => { time.textContent = String(Math.floor(left / 60)).padStart(2, '0') + ':' + String(left % 60).padStart(2, '0'); };
+  function finish() { clearInterval(tick); tick = null; left = 25 * 60; show(); document.dispatchEvent(new Event('finished')); }
+  function run() { clearInterval(tick); tick = setInterval(() => { left -= 1; show(); if (left <= 0) finish(); }, 1000); }
+  start.onclick = run;
+</script>
+<!-- script -->
+</body>
+</html>

@@ -6,11 +6,14 @@
 //   .loop/run.pid        running?        .loop/state   parked (WAITING_FOR_P)?
 //   loop.config.env      thresholds (run_start event values win: env overrides beat the file)
 //   the idea ledger      idea board      .loop/jev.jsonl   recent Jev calls
-//   git                  files each shipped commit touched (PRP / brief links)
+//   git                  files each shipped commit touched (PRP / brief links); what still waits for review (review.mjs)
+//   .loop/usage.jsonl    cost per call   .loop/shots/   the screenshot each shipped round was checked with
 // The stop-condition math mirrors scripts/run-loop.sh exactly; if you change one, change both.
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { outcomes } from "../outcomes.mjs";
+import { buildReview, decision, pickMode } from "./review.mjs";
 
 const read = (p) => { try { return readFileSync(p, "utf8"); } catch { return ""; } };
 const git = (root, ...a) => { try { return execFileSync("git", a, { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim(); } catch { return ""; } };
@@ -36,6 +39,9 @@ export function parseEvents(text) {
 // --- loop.log → the same event shapes (older runs have no events.jsonl) --------------------------
 export function parseLoopLog(text) {
   const ev = [];
+  // "-> LOOP_RESULT:" is the agent's claim. The driver's final word is "== ROUND n RESULT:" (v3.3); older logs
+  // confirm a ship with a "shipped:" line. A SHIPPED claim with neither is UNCONFIRMED, never a ship.
+  const settle = () => { if (lastEnd?.verdict === "SHIPPED" && !lastEnd.confirmed) lastEnd.verdict = "UNCONFIRMED"; if (lastEnd) delete lastEnd.confirmed; lastEnd = null; };
   let date = null, lastMin = -1, dayOff = 0, gateRound = 0, lastEnd = null;
   const stamp = (hms) => {
     if (!date || !hms) return undefined;
@@ -49,21 +55,28 @@ export function parseLoopLog(text) {
     const l = raw.replace(/`/g, "");
     let m;
     if ((m = l.match(/^=== run-loop (\S+) START (\d{4}-\d\d-\d\d) (\d\d:\d\d:\d\d) \| N=(\d+)(?:.*\bjev=(\w+))?/))) {
-      date = m[2];
+      settle(); date = m[2];
       ev.push({ type: "run_start", ts: stamp(m[3]), version: m[1], n: +m[4], jev: m[5] || "", replayed: true,
         model: (l.match(/\bmodel=(\S+)/) || [])[1], branch: (l.match(/\bbranch=(\S+)/) || [])[1] });
     } else if ((m = l.match(/^--- ROUND (\d+)\/(\d+) @ (\d\d:\d\d:\d\d) \(reset=(\d)(?: maint=(\d))?\)/))) {
-      gateRound = +m[1]; ev.push({ type: "round_start", ts: stamp(m[3]), round: +m[1], reset: +m[4], maint: m[5] ? +m[5] : 0 });
+      settle(); gateRound = +m[1]; ev.push({ type: "round_start", ts: stamp(m[3]), round: +m[1], reset: +m[4], maint: m[5] ? +m[5] : 0 });
     } else if ((m = l.match(/^\s*-> (?:LOOP_RESULT:\s*([A-Z_]+)(.*)|<no LOOP_RESULT emitted>)/))) {
       const rest = m[2] || "";
       lastEnd = { type: "round_end", round: gateRound, verdict: m[1] || "NOOP",
         category: (rest.match(/category=([^|]+)/) || [])[1]?.trim(), step: (rest.match(/step=([^|]+)/) || [])[1]?.trim(),
         rejects: +((rest.match(/rejects=(\d+)/) || [])[1] || 0) };
       ev.push(lastEnd);
-    } else if ((m = l.match(/^\s*shipped: ([0-9a-f]{7,}) (.*)/)) && lastEnd) {
-      lastEnd.commit = m[1]; lastEnd.subject = m[2];
-    } else if (/claimed SHIPPED but HEAD did not move/.test(l) && lastEnd) {
+    } else if ((m = l.match(/^\s*== ROUND (\d+) RESULT: ([A-Z_]+)(?: — (.*))?$/))) {
+      if (!lastEnd) { lastEnd = { type: "round_end", round: +m[1], rejects: 0 }; ev.push(lastEnd); }
+      lastEnd.verdict = m[2]; lastEnd.confirmed = true; if (m[3]) lastEnd.why = m[3].trim();
+    } else if ((m = l.match(/^\s*(?:shipped|committed locally): (?:([0-9a-f]{7,}) (.*)|.*)/)) && lastEnd) {
+      lastEnd.confirmed = true; if (m[1]) { lastEnd.commit = m[1]; lastEnd.subject = m[2]; }
+    } else if (/counting as NOOP/.test(l) && lastEnd) {
       lastEnd.verdict = "NOOP";
+    } else if (/^\s*!! push failed:/.test(l) && lastEnd) {
+      lastEnd.verdict = "PUSH_FAILED";
+    } else if ((m = l.match(/^\s*round (\d+)'s verified commits went out with this push/))) {
+      ev.push({ type: "pushed_late", round: +m[1] });
     } else if ((m = l.match(/^\s*noop\/no-result \[consec=\d+\/\d+\] — (.+)$/)) && lastEnd) {
       lastEnd.why = m[1].trim();   // e.g. "timeout mid-fix: …"
     } else if ((m = l.match(/^\s*· state audit @ round (\d+)(?: \((.*)\))? ->/))) {
@@ -83,9 +96,13 @@ export function parseLoopLog(text) {
     } else if (/^\s*POSITION [A-Z_]+ with no soft-field change/.test(l)) {
       // v3.2: the driver parked on an AGREED (or HOLD) that changed nothing — not a re-aim
       const p = [...ev].reverse().find((e) => e.type === "position"); if (p) p.changed = "no";
+    } else if (/^\s*POSITION refused:/.test(l)) {
+      // v3.3: node P touched human-only fields; the driver restored them and parked
+      const p = [...ev].reverse().find((e) => e.type === "position"); if (p) p.changed = "refused";
     } else if ((m = l.match(/^=== STOP: (.*) ===$/))) {
+      if (lastEnd && /^round \d+ (changed protected paths|left the loop branch)/.test(m[1])) lastEnd.verdict = "GUARD";
       ev.push({ type: "stop", round: gateRound, reason: m[1] });
-    } else if ((m = l.match(/^=== PARKED: (.*?) — positioning needs a human/))) {
+    } else if ((m = l.match(/^=== PARKED: (.*?) — (?:positioning needs a human|review them, then|inspect git diff, then)/))) {
       ev.push({ type: "park", reason: m[1] });
     } else if ((m = l.match(/^=== run-loop \S+ DONE (\d{4}-\d\d-\d\d) (\d\d:\d\d:\d\d)/))) {
       // Since v3.2 the line says how the run ended; only a run that reached its cap is "done". A stopped or
@@ -93,6 +110,7 @@ export function parseLoopLog(text) {
       ev.push({ type: / · (stopped|parked): /.test(l) ? "end" : "done", ts: stamp(m[2]) });
     }
   }
+  settle();
   return ev;
 }
 
@@ -127,7 +145,8 @@ export function buildRounds(events) {
     switch (e.type) {
       case "round_start": Object.assign(R(e.round), { start: e.ts, reset: e.reset, maint: e.maint }); break;
       case "round_end": Object.assign(R(e.round), { end: e.ts, verdict: e.verdict, category: e.category, step: e.step,
-        rejects: NUM(e.rejects, 0), commit: e.commit, subject: e.subject, why: e.why || "" }); break;
+        rejects: NUM(e.rejects, 0), base: e.base, commit: e.commit, subject: e.subject, why: e.why || "" }); break;
+      case "pushed_late": R(e.round).pushedLate = true; break;
       case "step": if (e.round != null) R(e.round).steps.push({ ts: e.ts, node: e.node, note: e.note }); break;
       case "audit": case "traj": case "position": case "jev_same": {
         const g = { type: e.type, ts: e.ts, verdict: e.verdict || (e.line || "").match(/JEV:\s*([A-Z]+)/)?.[1] || "", line: e.line, why: e.why };
@@ -140,7 +159,7 @@ export function buildRounds(events) {
 
 // The driver resumes only on an AGREED that changed a soft field (v3.2). Events before v3.2 carry no
 // `changed` field; then every AGREED was a resume, as that driver ran it.
-export const reAimed = (e) => e.type === "position" && e.verdict === "AGREED" && e.changed !== "no";
+export const reAimed = (e) => e.type === "position" && e.verdict === "AGREED" && !["no", "refused"].includes(e.changed);
 
 // Same rules, same order as scripts/run-loop.sh (plateau window, consecutive counters, P reset).
 export function stopMeters(events, cfg) {
@@ -149,10 +168,11 @@ export function stopMeters(events, cfg) {
   for (const e of events) {
     if (e.type === "round_end") {
       const v = e.verdict, rj = NUM(e.rejects, 0);
-      if (v === "SHIPPED") { cr = 0; cn = 0; cm = e.category === "maintenance" ? cm + 1 : 0; }
+      const ship = v === "SHIPPED" || v === "UNVERIFIED";   // UNVERIFIED: committed, kept local (no jq)
+      if (ship) { cr = 0; cn = 0; cm = e.category === "maintenance" ? cm + 1 : 0; }
       else if (v === "REJECTED") { cr++; cn = 0; }
       else { cn++; }
-      rej.push(rj); shp.push(v === "SHIPPED" ? 1 : 0);
+      rej.push(rj); shp.push(ship ? 1 : 0);
       if (shp.length > W) { rej.shift(); shp.shift(); }
     } else if (reAimed(e)) { cr = 0; cn = 0; cm = 0; rej = []; shp = []; }
   }
@@ -198,11 +218,14 @@ function pidAlive(root) {
   try { process.kill(pid, 0); return true; } catch (e) { return e.code === "EPERM"; }
 }
 
-// Files a shipped commit touched that a human wants to open from the dashboard.
+// Files a shipped commit touched that a human wants to open from the dashboard. A commit never changes: ask git once.
+const filesOf = new Map();
 function commitFiles(root, commit) {
   if (!commit) return [];
-  return git(root, "show", "--name-only", "--format=", commit).split("\n")
-    .filter((f) => /^(PRPs|research\/briefs)\/.+\.md$/.test(f));
+  const key = `${root}\0${commit}`;
+  if (!filesOf.has(key)) filesOf.set(key, git(root, "show", "--name-only", "--format=", commit).split("\n")
+    .filter((f) => /^(PRPs|research\/briefs)\/.+\.md$/.test(f)));
+  return filesOf.get(key);
 }
 
 // DNS-rebinding guard: when bound to loopback, only answer requests addressed to a loopback name.
@@ -213,7 +236,8 @@ export function hostAllowed(hostHeader, bindHost, port) {
   return Boolean(m && LOOPBACK.has(m[1]) && (m[2] === undefined || Number(m[2]) === Number(port)));
 }
 
-export const ALLOWED_FILE = /^(PRPs\/[^/]+\.md|research\/briefs\/[^/]+\.md|product\/(state|positioning)\.md|\.loop\/(round|audit|traj|position)-\d{3}\.log)$/;
+export const ALLOWED_FILE = /^(PRPs\/[^/]+\.md|research\/briefs\/[^/]+\.md|product\/(state|positioning)\.md|\.loop\/(round|audit|traj|position)-\d{3}\.log|\.loop\/position-\d{3}\.diff)$/;
+export const ALLOWED_SHOT = /^[\w-]+-r\d{3}\.png$/;   // .loop/shots/<run>-rNNN.png
 
 export function buildState(root, opts = {}) {
   root = resolve(root);
@@ -264,20 +288,27 @@ export function buildState(root, opts = {}) {
   const ledgerPath = opts.ledger ? resolve(root, opts.ledger) : join(root, cfg.LEDGER || ".claude/tasks/_idea_ledger.md");
   const jev = parseEvents(replay ? "" : read(join(root, ".loop", "jev.jsonl"))).slice(-30).reverse();
 
+  const ideas = parseLedger(read(ledgerPath));
+
+  const run = {
+    status, n: NUM(runStart.n, NUM(cfg.ROUNDS, rounds.length)), startedAt: runStart.ts, endedAt: done?.ts || end?.ts || stop?.ts || park?.ts, version: runStart.version,
+    branch: eff.LOOP_BRANCH || (runStart.replayed ? "" : "loop"), model: eff.LOOP_MODEL || "", jev: eff.JEV_MODE || (runStart.replayed ? "" : "off"),
+    parkedReason: parkedFile.replace(/^WAITING_FOR_P:\s*/, "") || park?.reason || "", stopReason: stop?.reason || "",
+    product: cfg.PRODUCT && !cfg.PRODUCT.startsWith("<") ? cfg.PRODUCT : "",
+  };
+  const review = replay ? null : buildReview(root, { run, runId: runStart.run || "", events: runEvents, rounds, cfg, ideas });
+  const turn = run.status === "parked" ? { ...decision(run.parkedReason, run.branch), reason: run.parkedReason } : null;
+
+  let results = null; if (!replay) try { results = outcomes(root); } catch { /* not a git repo */ }
+
   return {
     generatedAt: new Date().toISOString(),
-    source, replay,
-    run: {
-      status, n: NUM(runStart.n, NUM(cfg.ROUNDS, rounds.length)), startedAt: runStart.ts, endedAt: done?.ts || end?.ts || stop?.ts || park?.ts, version: runStart.version,
-      branch: eff.LOOP_BRANCH || (runStart.replayed ? "" : "loop"), model: eff.LOOP_MODEL || "", jev: eff.JEV_MODE || (runStart.replayed ? "" : "off"),
-      parkedReason: parkedFile.replace(/^WAITING_FOR_P:\s*/, "") || park?.reason || "", stopReason: stop?.reason || "",
-      product: cfg.PRODUCT && !cfg.PRODUCT.startsWith("<") ? cfg.PRODUCT : "",
-    },
+    source, replay, run, review, turn, mode: pickMode(run, review, turn, replay),
     current: currentActivity(runEvents, running),
     rounds, runGates,
     meters: stopMeters(runEvents, eff),
     thresholds: { trajEvery: NUM(eff.TRAJ_EVERY, 5), auditEvery: NUM(eff.AUDIT_EVERY, 5) },
-    ideas: parseLedger(read(ledgerPath)),
+    ideas, outcomes: results,
     ledgerPath: ledgerPath.replace(root + "/", ""),
     jev,
     docs: ["product/positioning.md", "product/state.md"].filter((f) => existsSync(join(root, f))),

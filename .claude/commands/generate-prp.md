@@ -30,6 +30,9 @@ search; include or link every finding you relied on.
 Use `PRPs/templates/prp_base.md`. Must include:
 
 - Goal / Why / What — copied and sharpened from the brief; keep the funnel stage and hypothesis.
+- Expected metric — one line: `<number>, up|down, read in <where>`. Write "none" when nothing measures it;
+  never invent a source.
+- Differs from — when an earlier change in the same category was measured flat or worse. The check below names it.
 - All needed context — URLs with sections, real code snippets from this codebase, gotchas.
 - Implementation blueprint — pseudocode, ordered task list, error-handling strategy.
 - Validation gates — EXECUTABLE commands (lint, unit, integration, and the adapter's `BUILD_CMD`
@@ -53,5 +56,7 @@ Save as `PRPs/<YYYY-MM-DD>-<feature-name>.md`. Link back to the brief and `produ
 
 Score the PRP 1–10: confidence of one-pass implementation success. Below 7 → go back to the
 brief for more context (once); still below 7 → the round ends as REJECTED, not as a weak build.
+
+Run `node scripts/checks.mjs spec PRPs/<file>.md` and fix what it says. The driver runs the same check before it pushes.
 
 Final line, verbatim: `PRP_SCORE: <n>`
