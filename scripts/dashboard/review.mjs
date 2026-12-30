@@ -68,8 +68,8 @@ export function decision(reason, loop = "loop") {
     suggestion: "Nothing was pushed. Look at where the commits are, put them where they belong, then restart the driver.", command: "git log --oneline --all --graph -20" };
   if (is(/unreviewed local commit/i)) return { kind: "commits", title: "Review local commits", decision: "Keep these commits, or set them aside?",
     suggestion: "Read them first. To keep them, run scripts/run-loop.sh --accept-local. To set them aside, use the command printed at the end of .loop/loop.log.", command: `git log -p refs/heads/${loop} --not --remotes=origin` };
-  if (is(/protected files changed|changed protected/i)) return { kind: "protected", title: "Review protected files", decision: "Did you make this change to the loop's own rules, or did a round?",
-    suggestion: "A round may not edit its own judges or settings. Undo the change if it is not yours, then restart the driver.", command: "git status && git diff" };
+  if (is(/protected files changed|changed protected/i)) return { kind: "protected", title: "Review protected files", decision: "Did you make this change to the loop's own rules, or did an agent?",
+    suggestion: "An agent may not edit its own judges or settings. Undo the change if it is not yours, then restart the driver. To keep it, run scripts/run-loop.sh --accept-local first.", command: "git status && git diff" };
   if (is(/no gate hand-backs/i)) return { kind: "gates", title: "Check missing reviews", decision: "Were the reviews skipped, or only not recorded?",
     suggestion: "Open the round's log. If the reviews ran, the Claude CLI's output format may have changed; do not run a night until they are recorded.", command: "scripts/doctor.sh" };
   if (is(/autonomous positioning was refused/i)) return { kind: "positioning", title: "Review the proposed direction", decision: "Should any of the refused change to the positioning be made?",

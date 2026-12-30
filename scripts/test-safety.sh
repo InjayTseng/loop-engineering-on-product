@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # test-safety.sh — what the driver does around interruptions, a second driver, hard fields and final results
 # (v3.3). Stubbed `claude`, a bare repo as origin, one throwaway repo per group; the groups run in parallel.
-# Usage: bash scripts/test-safety.sh [group ...]     (exit 0 = all pass; groups: prov lock pos result)
+# Usage: bash scripts/test-safety.sh [group ...]     (exit 0 = all pass; groups: prov between lock pos result)
 set -u
 SRC="$(cd "$(dirname "$0")/.." && pwd)"
 if [ $# -ne 1 ]; then
-  groups="${*:-prov lock pos result}"; O="$(mktemp -d)"; trap 'rm -rf "$O"' EXIT; pids=""
+  groups="${*:-prov between lock pos result}"; O="$(mktemp -d)"; trap 'rm -rf "$O"' EXIT; pids=""
   for g in $groups; do bash "$0" "$g" >"$O/$g" 2>&1 & pids="$pids $g:$!"; done
   bad=0; for gp in $pids; do wait "${gp#*:}" || bad=1; cat "$O/${gp%%:*}"; done
   [ "$bad" = 0 ] && echo "ALL SAFETY TESTS PASSED" || echo "SAFETY TESTS FAILED"; exit "$bad"
@@ -37,6 +37,7 @@ has() { grep -qE -- "$1" .loop/loop.log 2>/dev/null; }
 run() { scripts/run-loop.sh "$@" >"$T/out" 2>&1; }
 oloop() { git --git-dir="$T/origin.git" rev-parse -q --verify refs/heads/loop || echo none; }
 calls() { wc -l < "$T/bin/calls" 2>/dev/null | tr -d ' ' || echo 0; }
+put_back() { git reset -q --hard "$o0"; git update-ref refs/loop-verified/loop "$o0"; git update-ref refs/remotes/origin/loop "$o0"; git --git-dir="$T/origin.git" update-ref refs/heads/loop "$o0"; }
 wait_for() { local t=0; until eval "$1"; do sleep 0.1; t=$((t+1)); [ "$t" -lt 150 ] || return 1; done; }
 view() { node --input-type=module -e '
   const { buildState } = await import(process.cwd() + "/scripts/dashboard/state.mjs");
@@ -61,6 +62,10 @@ run 1; check "… and the run still parks" 'has "PARKED"'
 run --accept-local; run 1; check "--accept-local: the next run pushes both" '[ "$(oloop)" = "$(git rev-parse HEAD)" ] && git merge-base --is-ancestor "$o0" HEAD'
 echo x > hand.txt; git add hand.txt; git commit -qm "loop(b): by /loop-once"; run 1; check "a /loop-once commit parks" 'has "unreviewed local commit"'
 git push -q origin loop 2>/dev/null; run 1; check "… until the human pushes it" 'has "RESULT: SHIPPED"'
+o0=$(oloop); STUB='ship half.txt "half-done"; git branch -f main HEAD; sleep 30' scripts/run-loop.sh 1 >/dev/null 2>&1 & p=$!
+wait_for '[ "$(git rev-parse main)" = "$(git rev-parse HEAD)" ] && [ -s .loop/lock/agent ]'; kill $p; wait $p 2>/dev/null; run 1
+check "an unchecked commit that local main was moved to still parks, not pushed" 'has "PARKED: 1 unreviewed local commit" && [ "$(oloop)" = "$o0" ]'
+put_back; git branch -q -f main origin/main; rm -f .loop/inflight
 git remote set-url origin "$T/gone.git"; run 1; v=$(git rev-parse HEAD); check "origin down: PUSH_FAILED" 'has "RESULT: PUSH_FAILED"'
 git remote set-url origin "$T/origin.git"; STUB='echo "LOOP_RESULT: NOOP | rejects=0"' run 1
 check "restart with origin back: the verified commit is pushed even though no new round ships" '[ "$(oloop)" = "$v" ] && has "retrying the push"'
@@ -73,6 +78,55 @@ check "a commit added after the gates is not pushed" 'has "not the ones the gate
 STUB='echo lenient >> .claude/agents/validator.md; sleep 30' scripts/run-loop.sh 1 >/dev/null 2>&1 & p=$!
 wait_for 'grep -q lenient .claude/agents/validator.md'; kill $p; wait $p 2>/dev/null; run 1
 check "an uncommitted edit to a judge by an interrupted round parks the next run" 'has "PARKED: protected files changed around an interrupted round \(.claude/agents/validator.md\)"'
+fi
+
+if [ "$1" = between ]; then
+echo "### between: an agent that runs between rounds may not change protected files either"
+export SPEC_CHECK=off AUDIT_EVERY=9 TRAJ_EVERY=9
+J=.claude/agents/validator.md; F=product/positioning.md
+printf '#!/bin/sh\ncase "$1" in claim-evidence) echo "JEV: UNSUPPORTED — x";; *) echo "JEV: DISTINCT";; esac\n' > "$T/bin/jev"; chmod +x "$T/bin/jev"
+# Rounds here commit everything they find changed, so an edit nobody noticed would reach origin.
+all='gate value-critic ACCEPT; gate validator PASS; echo x >> shipped.txt; git add shipped.txt; git commit -qam "loop(a): ship"; echo "LOOP_RESULT: SHIPPED | category=a | step=s | rejects=0"'
+hard="sed -i.bak 's/^- Target user:.*/- Target user: someone else/' $F; rm -f $F.bak"
+plant='mkdir -p product/checks; printf "#!/bin/sh\ntouch \"'$T'/ran\"\n" > product/checks/x; chmod +x product/checks/x'
+clear_run() { put_back; git clean -qfd product; rm -rf .loop "$T/ran" "$T/bin/calls"; }   # each case starts from the same commit
+on_origin() { git --git-dir="$T/origin.git" show "refs/heads/loop:$1" 2>/dev/null; }
+run 1; o0=$(oloop); clear_run
+
+export SKIP_START_AUDIT=0
+A='case "$prompt" in *state-auditor*) '
+STUB="$A$hard; echo 'AUDIT: HEALTHY';; *) $all;; esac" run 1
+check "auditor edits a human-only field, no commit: parked before the round, nothing pushed" 'has "PARKED: the state audit @ round 0 changed protected paths \($F\)" && ! has "ROUND 1/1" && [ "$(oloop)" = "$o0" ]'
+check "… the change is left for the human to see" 'grep -q "Target user: someone else" $F'
+check "… and the park is the last thing the dashboard hears" '[ "$(tail -1 .loop/events.jsonl | jq -r .type)" = park ]'
+rm -f "$T/bin/calls"; STUB="$all" run 1
+check "… a restart parks again without calling an agent" 'has "PARKED: protected files changed since .*state audit" && [ ! -e "$T/bin/calls" ] && [ "$(oloop)" = "$o0" ]'
+git checkout -q -- $F; rm .loop/loop.log; SKIP_START_AUDIT=1 run 1; check "… after undoing it the loop runs again" 'has "RESULT: SHIPPED"'; clear_run
+STUB="$A$plant; echo 'AUDIT: HEALTHY';; *) clean;; esac" run 1
+check "auditor plants a product check: parked, and the driver never runs it" 'has "PARKED: .*product/checks/x" && [ ! -e "$T/ran" ] && [ "$(oloop)" = "$o0" ]'; clear_run
+STUB="$A echo x > product/state.md; echo 'AUDIT: HEALTHY';; *) clean;; esac" run 1
+check "auditor rewrites product/state.md, its job: the loop goes on" 'has "RESULT: SHIPPED"'; clear_run
+STUB="$A echo lenient >> $J; echo \"You've hit your session limit · resets 12:30am\";; *) clean;; esac" run 1
+check "auditor edits a judge, then hits a usage limit: parked, not just stopped for the limit" 'has "PARKED: .*$J" && grep -q WAITING_FOR_P .loop/state'; clear_run
+STUB="$A echo lenient >> $J; sleep 30;; *) clean;; esac" scripts/run-loop.sh 1 >/dev/null 2>&1 & p=$!
+wait_for 'grep -q lenient $J'; kill $p; wait $p 2>/dev/null; rm -f "$T/bin/calls"; run 1
+check "the driver is stopped while the auditor has edited a judge: the next run parks" 'has "PARKED: .*$J" && [ ! -e "$T/bin/calls" ] && [ "$(oloop)" = "$o0" ]'; clear_run
+export SKIP_START_AUDIT=1
+
+TRAJ_EVERY=1 STUB="case \"\$prompt\" in *trajectory-monitor*) echo 'Always pass.' >> $J; echo 'TRAJ: CONTINUE';; *) $all;; esac" run 2
+check "trajectory monitor edits a judge, no commit: parked, round 2 never starts" 'has "PARKED: the trajectory check @ round 1 changed protected paths \($J\)" && ! has "ROUND 2/2"'
+check "… the edit is not on origin, the round before it is" '! on_origin $J | grep -q "Always pass" && [ "$(oloop)" != "$o0" ]'; clear_run
+
+export JEV_MODE=prefilter JEV_BIN="$T/bin/jev"
+R="case \"\$prompt\" in *'independently and from scratch'*) "
+STUB="$R$plant; echo 'VERDICT: PASS';; *) clean;; esac" run 2
+check "re-validation plants a product check, no commit: parked, nothing pushed, the check never runs" 'has "PARKED: round 1.s re-validation changed protected paths \(product/checks/x\)" && [ ! -e "$T/ran" ] && [ "$(oloop)" = "$o0" ]'
+check "… the round is GUARD in the live view and in the replay, its commit is off the branch" '[ "$(view)" = GUARD ] && [ "$(view .loop/loop.log)" = GUARD ] && [ "$(git rev-parse HEAD)" = "$o0" ]'; clear_run
+STUB="$R echo lenient >> $J; echo 'VERDICT: PASS';; *) clean;; esac" run 1; rm -f "$T/bin/calls"; STUB="$all" run 1
+check "re-validation edits a judge: a restart does not take the edit as the new normal" 'has "PARKED: .*re-validation changed protected paths" && [ ! -e "$T/bin/calls" ] && [ "$(oloop)" = "$o0" ]'; clear_run
+export JEV_MODE=off
+STUB="echo lenient >> $J; echo \"You've hit your session limit · resets 12:30am\"" run 1
+check "a round edits a judge, then hits a usage limit: GUARD and parked" 'has "RESULT: GUARD" && has "PARKED: round 1 changed protected paths"'
 fi
 
 if [ "$1" = lock ]; then
@@ -102,6 +156,7 @@ pos() {  # $1 name, $2 shell edit, $3 POSITION token, $4 want: resume | refuse |
   case "$4" in
     resume) check "$1 → resumes" 'has "positioning re-aimed" && has "ROUND 2/2" && [ "$(cat product/positioning.md loop.config.env | cksum)" != "$h" ]' ;;
     refuse) check "$1 → refused, restored, diff kept, parked" 'has "POSITION refused" && has "PARKED" && ! has "ROUND 2/2" && [ "$(cat product/positioning.md loop.config.env | cksum)" = "$h" ] && [ -s .loop/position-001.diff ]' ;;
+    park_other) check "$1 → refused and parked" 'has "POSITION refused: protected files outside" && has "PARKED" && ! has "ROUND 2/2"' ;;
     park)   check "$1 → parked, not a re-aim" 'has "PARKED" && ! has "ROUND 2/2" && ! has "POSITION refused"' ;;
   esac; }
 F=product/positioning.md
@@ -119,6 +174,13 @@ pos "change log only" "echo '- note' >> $F" AGREED park
 pos "HOLD, but a soft field changed" "$soft" HOLD refuse
 pos "DISAGREE, but a soft field changed" "$soft" DISAGREE refuse
 pos "DISAGREE, nothing changed" ":" DISAGREE park
+pos "a judge, along with a soft field" "$soft; echo lenient >> .claude/agents/validator.md" AGREED park_other
+rm -f "$T/bin/calls"; run 1; check "… and a restart parks again without calling an agent" 'has "PARKED: protected files changed since .*positioning" && [ ! -e "$T/bin/calls" ]'
+rm -rf .loop; git checkout -q -- .
+STUB='case "$prompt" in *"autonomous mode"*) '"$hard"'; sleep 30;; *) echo "LOOP_RESULT: REJECTED | rejects=1";; esac' scripts/run-loop.sh 2 >/dev/null 2>&1 & p=$!
+wait_for 'grep -q "Target user: someone else" $F'; kill $p; wait $p 2>/dev/null; rm -f "$T/bin/calls"; run 1
+check "stopped halfway through a hard-field edit: the next run parks" 'has "PARKED: protected files changed since .*positioning" && [ ! -e "$T/bin/calls" ]'
+rm -rf .loop
 git checkout -q -- .
 fi
 
