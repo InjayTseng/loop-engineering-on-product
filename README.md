@@ -41,6 +41,14 @@ npx github:InjayTseng/loop-engineering-on-product init
 
 Run `/factory` again whenever you want to know where things stand.
 
+Prefer to take the steps yourself?
+
+```
+/audit          what the product is today
+/position       who it is for, and what must never change
+/loop-once      one round while you watch
+```
+
 **You need** macOS or Linux, the `claude` CLI, Node 18 or later, `jq`, an `origin` remote, and `gh` signed in.
 
 **Just looking?** This runs a scripted agent on a sample page. It calls no model and costs nothing:
