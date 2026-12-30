@@ -119,6 +119,7 @@ else fix "missing from .claude/:$missing" "from the framework checkout: scripts/
 # --- the build adapter -----------------------------------------------------------------------------
 echo "Build check"
 cmd="${BUILD_CMD:-}"; bad=""
+case "$blank " in *" BUILD_CMD "*) cmd="" ;; esac   # already listed under Settings: one problem, one action
 if [ -n "$cmd" ]; then
   first=${cmd%% *}
   case "$first" in *=*) ;; *) command -v "$first" >/dev/null || bad="'$first' was not found" ;; esac
