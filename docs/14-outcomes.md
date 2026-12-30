@@ -59,7 +59,7 @@ The order of trust here follows Lauren Tan (poteto, author of [pstack](https://g
 
 A failure says what to write, because the agent that made the mistake is the one reading it. The check sees that a reason is given, not that it is a good one: that is still for the value gate and for you. `SPEC_CHECK` is `enforce` in a new install. A config without the setting gets `warn`, so updating does not stop a running loop.
 
-**Your corrections go in `product/checks/`.** Any executable file there runs in every round, during the build step and again in the driver before the push. Exit 0 is fine; anything else stops the round, and what it prints should say what to do instead. A check may only look: one that changes a protected file (a formatter, say) stops the run before the push.
+**Your corrections go in `product/checks/`.** Any executable file there runs in every round, during the build step and again in the driver before the push. Exit 0 is fine; anything else stops the round, and what it prints should say what to do instead:
 
 ```bash
 #!/bin/sh
@@ -73,7 +73,7 @@ A check nobody has seen fail proves nothing, so try it on the commit you correct
 node scripts/checks.mjs prove product/checks/no-invented-counts.sh 1a2b3c4     # must fail there and pass today
 ```
 
-If an agent edits the folder, the run stops and waits for you ([what that comparison can miss](05-loop.md#run-it)). Commit your check on the loop branch, then `scripts/run-loop.sh --accept-local`.
+A check may only look: one that changes a protected file (a formatter, say) stops the run before the push. If an agent edits the folder, the run stops and waits for you ([what that comparison can miss](05-loop.md#run-it)). Commit your check on the loop branch, then `scripts/run-loop.sh --accept-local`.
 
 **A change that made things worse should leave the product.** Agents copy what is already there. Until a later change says `Removes: <commit>`, or you revert it, it is listed as still in the product, and research is told to consider removing it first.
 
