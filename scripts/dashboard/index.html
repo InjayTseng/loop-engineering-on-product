@@ -457,16 +457,26 @@ function renderHeader() {
     note = [`${plural(review.rounds, "round")}, ${plural(review.changes.length, "change")} made, ${plural(review.turnedDown, "idea")} turned down.`,
       !review.changes.length || review.waiting ? "" : `All of them are on ${review.live}.`].filter(Boolean).join(" ");
   }
+  const setup = mode === "idle" && S.setup;
+  if (setup) {   // before the first run: how far /factory is, and whether it waits for the person
+    const now = setup.find(s => s.status === "doing"), ask = setup.find(s => s.status === "needs-you");
+    $("state").textContent = now ? "Setting up" : ask ? "Your turn" : "Setting up";
+    title = now ? now.label : ask ? ask.label : "Setting up";
+    note = [(now || ask)?.note, ask && !now ? "Answer in the window where you typed /factory." : (now || ask)?.note ? "" : "The loop has not started. Nothing in your product is being changed."].filter(Boolean).join(" · ");
+    actions = "";
+  }
   const cost = !S.replay && mode !== "idle" ? costText(review?.cost) : "";
   if (cost) timing += `${timing ? " " : ""}<span>${esc(cost)}</span>`;
   $("title").textContent = title; $("note").textContent = note;
   $("actions").innerHTML = actions; $("timing").innerHTML = timing;
-  $("pipe").hidden = mode === "turn" || mode === "review" || mode === "idle";
+  $("pipe").hidden = mode === "turn" || mode === "review" || (mode === "idle" && !setup);
+  if (setup) { $("pipe").innerHTML = setup.map((s, i) => { const cls = s.status === "done" ? "done" : s.status === "waiting" ? "" : "now";
+    return `<div role="listitem" class="stop ${cls}" aria-current="${cls === "now" ? "step" : "false"}"><span>${cls === "done" ? "✓" : s.status === "needs-you" ? "?" : i + 1}</span>${esc({ project:"Project", check:"Check", audit:"Audit", direction:"Direction", confirm:"Confirm" }[s.id])}</div>`; }).join(""); }
   const active = cur?.node === "M" ? "R" : cur?.node;
   const index = NODES.findIndex(([k]) => k === active);
   const reached = last?.verdict === "SHIPPED" ? NODES.length : index >= 0 ? index :
     Math.max(-1,...(last?.steps || []).map(s => NODES.findIndex(([k]) => k === s.node)));
-  $("pipe").innerHTML = NODES.map(([key,name],i) => {
+  if (!setup) $("pipe").innerHTML = NODES.map(([key,name],i) => {
     const cls = i === index ? "now" : i < reached ? "done" : "";
     return `<div role="listitem" class="stop ${cls}" aria-current="${cls === "now" ? "step" : "false"}"><span>${cls === "done" ? "✓" : key}</span>${key === "R" && cur?.node === "M" ? "Maint." : name}</div>`;
   }).join("");

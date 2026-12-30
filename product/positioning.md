@@ -15,6 +15,9 @@ version: 1
 
 - Target user: <who, in one line — the person, not the segment label>
 - Problem: <what they are trying to do and what gets in the way today>
+- Evidence for user and problem: <interviews | data | guess, then where it comes from. "guess" is an honest answer>
+- Real users today: <some | none, then how you know>
+- Own rules that say not yet: <none, or the file and the rule, e.g. "docs/plan.md: no code before 5 interviews">
 - Alternatives: <what they use instead of us, including "nothing">
 - Why us: <the one structural reason we win at this problem>
 - Non-goals: <what we deliberately will not build, even if users ask>

@@ -25,7 +25,30 @@ The agent in the trial is scripted. The driver, its checks, the commits and the 
 
 ## Quick start
 
-You need a product that builds, an `origin` remote, the `claude` CLI, Node 18 or later, and `jq` (without it, finished changes are not pushed).
+**1. Install** into your product, in a terminal, from this checkout:
+
+```bash
+scripts/loop-kit.sh install <your-repo>
+```
+
+**2. Open Claude Code in your product** and run:
+
+```
+/factory
+```
+
+Or say what you want: `/factory more people finish signing up`.
+
+**3. Confirm one card.** `/factory` looks at your product, finds and runs its build check, and drafts the direction. The card shows the goal, who it is for and how sure that is, the cost, and the access it needs. Nothing is built before you say start.
+
+**4. Watch, then merge.** The dashboard opens by itself. When the run ends, the changes that passed are in one pull request. You merge it, or you don't.
+
+Run `/factory` again at any time. It shows the run, asks the question that is waiting, lists what to review, or helps you recover. If nobody uses the product yet and the target user is still a guess, it advises you to ask people first and prepares the questions.
+
+You need the `claude` CLI, Node 18 or later, `jq`, a product with an `origin` remote, and `gh` signed in for the pull request. More: [one command](docs/16-factory.md).
+
+<details>
+<summary><b>Step by step, without <code>/factory</code></b></summary>
 
 **1. Install**, in a terminal, from this checkout:
 
@@ -62,7 +85,11 @@ scripts/run-loop.sh 20                  # a night
 node scripts/dashboard/serve.mjs        # optional: watch at http://127.0.0.1:4400, review in the morning
 ```
 
-In the morning, review the loop branch commit by commit and merge what you want. The full guide, with an acceptance checklist, is [`docs/08-adopt.md`](docs/08-adopt.md). `scripts/loop-kit.sh update <your-repo>` updates the framework later without overwriting your changes.
+In the morning, review the loop branch commit by commit and merge what you want.
+
+</details>
+
+The full guide, with an acceptance checklist, is [`docs/08-adopt.md`](docs/08-adopt.md). `scripts/loop-kit.sh update <your-repo>` updates the framework later without overwriting your changes.
 
 ## What it has produced
 
@@ -252,6 +279,7 @@ Start with [`docs/00-pipeline.md`](docs/00-pipeline.md): it defines the graph â€
 | [13 A harder bench tier](docs/13-hard-tier.md) | 52 pre-registered hard cases: the Sonnet gates stay at the ceiling for catch, so the bench cannot show a prompt improvement; a Haiku control |
 | [14 Outcomes](docs/14-outcomes.md) | Made, merged, and whether the metric moved: how real numbers and your corrections become checks on the next round |
 | [15 Version comparison](docs/15-version-comparison.md) | Two versions of the loop through the same 14 situations: what got better, what it costs, what it cannot show |
+| [16 One command](docs/16-factory.md) | `/factory`: what it does in each state, what it asks, what "Start" approves |
 
 What changed and when, with commit ids: [`CHANGELOG.md`](CHANGELOG.md).
 

@@ -1,0 +1,59 @@
+# 16 · One command: `/factory`
+
+After [installing](08-adopt.md), open Claude Code in your product and run `/factory`. It finds out where the repository
+stands and takes the next step. `/audit`, `/position` and `/loop-once` still work for
+anyone who wants to take the steps one at a time.
+
+| The repository | `/factory` |
+|---|---|
+| not set up yet | makes the branch, finds and runs the build check, audits the product, drafts the direction, then shows one card |
+| ready | shows the card for a new run |
+| resting on a guess, with no users | advises to ask people first, and prepares the questions |
+| running | opens the dashboard |
+| waiting for a decision | asks the question |
+| finished, with changes to review | lists them and what was not checked |
+| interrupted | says what was going on and how to go on safely |
+
+**While it sets up.** The dashboard opens at once and shows five steps: project, check, audit, direction, your confirmation. The same
+steps appear as short lines in the chat. When the loop starts, the page switches to the run.
+
+**When it says "not yet".** The loop is good at building a thing right and cannot tell whether it should be built. If who it is for is
+still a guess and nobody uses the product, or if one of your own documents says to wait, the card says `NOT YET` and why. `/factory`
+then writes a short interview sheet instead of code. You can still build: the start needs `--on-a-guess`, and the card proposes one
+round. A product with real users is not held up.
+
+**What it asks you.** The direction, the money and the risk. The card always states the cost, and that the loop runs
+commands without asking. Until a round has been measured in your repository, the cost is only a rough range.
+
+**What "Start" approves.** The card, and the commits listed with it. The script checks that the commit you were shown is still
+the current one. If anything arrived in between, it refuses to start.
+
+**How the setup finds your build check.** `setup` reads the project, picks its own build and test scripts, and **runs them**.
+Only what passes is written to `loop.config.env`. It recognises web projects: a `package.json` with a build or test script
+(Next.js, Vite, Astro and others) and a plain `index.html`. For anything else it asks for the command and runs that first.
+It does not run a script that looks as if it deploys, publishes or changes a database, and it does not count one that only
+prints a message. It stops at uncommitted work of yours, and it asks when the live branch is not clear.
+
+**How it ships.** When the run ends, the changes that passed go into one pull request on your repository, from the loop branch to
+your live branch. For each change it says what should now be true, how it was checked, and what was not checked. The next run updates
+the same pull request while it is open, unless you edited its description. The card announces this before you start. It
+needs GitHub and a signed-in `gh`; without them the branch is pushed and you open the pull request.
+
+**What it does not do.** Merge, push your live branch, or skip a check. The driver's own checks all still run.
+
+The states and the start come from a script, not from the model's judgement. You can use it without Claude Code:
+
+```bash
+node scripts/dashboard/factory.mjs status
+node scripts/dashboard/factory.mjs setup        # or: setup --build "make check"
+node scripts/dashboard/factory.mjs start 3      # refuses, with the reason, when something is missing
+node scripts/dashboard/factory.mjs stop
+```
+
+Limits: a build that passes shows that the code compiles, not that a page works. For a framework app the validator is told how
+to open it, but no before/after pictures are taken unless your build check writes one ([adapters](07-adapters.md)). The
+search for risky scripts reads their text, so it cannot see what a script file does inside. The run stops if the computer sleeps or shuts down. Direction counts as "decided" after a stop when
+`product/positioning.md` was edited since. `bash scripts/test-factory.sh` takes a sample product through every state with a
+scripted agent; it does not test how well a model follows `.claude/commands/factory.md`. That was tried by hand with Sonnet, once
+each, with the expected result written down first: a real product with no users and an owner's rule to wait got `NOT YET` with the
+rule quoted, and a sample product with visitors and interviews got a normal card. Two runs show that it can work, not how often.

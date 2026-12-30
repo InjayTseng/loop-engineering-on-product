@@ -22,6 +22,8 @@ derived from the evidence you just read (state gaps, rejection patterns, shipped
 never generic. Rounds, in order; skip a round if the current value is clearly still right:
 
 1. Target user — who exactly; offer the 2–3 users the product evidence suggests.
+   For both this and the problem, record where the answer comes from (`Evidence for user and problem`: interviews, data or
+   guess), whether there are `Real users today`, and any of the owner's `Own rules that say not yet`. A guess is written as a guess.
 2. Problem and alternatives — what they do today instead; what "why us" is structurally true.
 3. North star and funnel — propose the funnel from state.md's observed stages; ask which stage
    to push next and why.

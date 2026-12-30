@@ -4,6 +4,15 @@ Newest first. Commit ids link a change to its tests and its reasoning. **v3.1** 
 
 ## Unreleased
 
+### One command: `/factory` ([docs/16](docs/16-factory.md))
+
+- `/factory` finds which state the repo is in and takes the next step: set up, start, watch, decide, review or recover. `/audit`, `/position` and `/loop-once` stay.
+- `setup` recognises web projects and runs their own build and tests; only what passes becomes `BUILD_CMD`. It does not run scripts that look as if they deploy, publish or change a database.
+- One card to confirm, always with the cost and the access. Starting accepts unreviewed commits only at the exact commit a person was shown.
+- It can say **not yet**: when the target user is a guess and nobody uses the product, or the owner's own documents say to wait. `product/positioning.md` has three new lines for this; older files keep working without them.
+- A run started this way ends in one pull request, which it never merges.
+- The dashboard shows the setup before the first run.
+
 ### Agents between rounds, and local main (after an independent review of v4.0)
 
 - Fixed: the state audit, the trajectory check and the re-validation could change protected files (human-only positioning fields, the judges, `product/checks/`) without a commit. The next round took the edit as its starting point, so it could be used, run and pushed. The driver now compares before and after each of these calls, and parks.
