@@ -37,6 +37,7 @@
     "!scripts/test-doctor.sh",
     "!scripts/test-checks.sh",
     "!scripts/test-factory.sh",
+    "!scripts/test-factory-guards.sh",
     "!scripts/test-npx.sh",
     "!scripts/try.sh"
   ],
