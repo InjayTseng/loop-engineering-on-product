@@ -187,4 +187,28 @@ check "… and drops them from the lock" '! grep -qE "  scripts/(jev|dashboard)/
 check "one you changed is kept, named and still in the lock" 'tail -1 "$O/scripts/eval/test/eval.test.mjs" | grep -q "// mine" && echo "$out" | grep -q "? scripts/eval/test/eval.test.mjs" && grep -q "  scripts/eval/test/eval.test.mjs$" "$O/.loop-kit.lock"'
 check "a file of yours in the same folder is not touched" '[ "$(cat "$O/scripts/dashboard/test/own.test.mjs")" = "// my own" ]'
 
+echo "### 13 update deletes only inside the repo, and names old test files it has no record of"
+oldinstall() {  # $1: an install from before, with all of the framework's test files in the lock
+  newrepo "$1"; "$FW/scripts/loop-kit.sh" install "$1" >/dev/null 2>&1
+  ( cd "$FW" && find scripts/dashboard/test scripts/eval/test scripts/jev/test -type f ) | while read -r f; do
+    mkdir -p "$1/$(dirname "$f")"; cp "$FW/$f" "$1/$f"; echo "$(shasum -a 256 "$1/$f" | cut -c1-64)  $f" >> "$1/.loop-kit.lock"; done; }
+count() { find "$1" -name '*.test.mjs' | grep -c .; }
+for at in scripts/dashboard/test scripts/jev scripts; do
+  X="$T/link-$(basename "$at")"; oldinstall "$X"; mv "$X/$at" "$X.outside"; ln -s "$X.outside" "$X/$at"; n=$(count "$X.outside"); cp "$X/.loop-kit.lock" "$T/lock.before"
+  out=$("$FW/scripts/loop-kit.sh" update "$X" 2>&1); rc=$?
+  check "$at is a link to outside the repo: nothing there is deleted" '[ "$n" -gt 0 ] && [ "$(count "$X.outside")" = "$n" ]'
+  f=scripts/jev/test/jev.test.mjs; [ "$at" = scripts/dashboard/test ] && f=scripts/dashboard/test/state.test.mjs
+  check "… and each is named and stays in the lock" '[ $rc = 0 ] && echo "$out" | grep -q "? $f (.*symbolic link" && grep -q "  $f$" "$X/.loop-kit.lock"'
+done
+check "a link inside the repo is not followed either" '( X="$T/link-in"; oldinstall "$X"; mv "$X/scripts/jev" "$X/jev-real"; ln -s ../jev-real "$X/scripts/jev"; "$FW/scripts/loop-kit.sh" update "$X" >/dev/null 2>&1; [ -f "$X/jev-real/test/jev.test.mjs" ] && [ ! -e "$X/scripts/eval/test" ] )'
+ln -s "$T/viaroot" "$T/rootlink"; oldinstall "$T/viaroot"; "$FW/scripts/loop-kit.sh" update "$T/rootlink" >/dev/null 2>&1
+check "the repo itself reached through a link: its own old tests are removed" '[ "$(count "$T/viaroot")" = 0 ]'
+for how in missing empty "cut short" "a broken hash"; do
+  X="$T/lock-$(echo "$how" | tr -d ' ')"; oldinstall "$X"; n=$(count "$X"); L2="$X/.loop-kit.lock"
+  case "$how" in missing) rm "$L2" ;; empty) : > "$L2" ;; "cut short") head -3 "$L2" > "$T/l"; cp "$T/l" "$L2" ;; *) sed -E 's/^[0-9a-f]{40}//' "$L2" > "$T/l"; cp "$T/l" "$L2" ;; esac
+  st=$("$FW/scripts/loop-kit.sh" status "$X" 2>&1); out=$("$FW/scripts/loop-kit.sh" update "$X" 2>&1)
+  check "lock $how: every old test file is kept and named, by status too" '[ "$(count "$X")" = "$n" ] && [ "$(echo "$out" | grep -c "? scripts/.*\.test\.mjs (.*no usable record")" = "$n" ] && [ "$(echo "$st" | grep -c "no usable record")" -ge "$n" ]'
+  check "… and not recorded as installed" '! grep -qE "  scripts/(dashboard|eval|jev)/test/" "$X/.loop-kit.lock"'
+done
+
 [ "$FAIL" = 0 ] && echo "ALL KIT TESTS PASSED" || { echo "KIT TESTS FAILED"; exit 1; }

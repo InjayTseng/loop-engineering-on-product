@@ -50,6 +50,8 @@ without asking.
 
 The build and the tests can be agreed to one after the other: a build that passed and has not changed keeps its result, and only the tests run.
 When a yes to the tests has to wait for the build, `setup` says so and how to use it. A script that is not part of the check is named.
+If you added commands of your own to `BUILD_CMD`, a yes to one script does not change it: `setup` stops and prints the command that tries both together.
+After a check fails, every yes to a script in it has to be given again.
 
 Before anything is installed, it shows the install scripts of your own project in the same way (`preinstall`, `install`, `postinstall`, `prepare`, npm's `dependencies`, `pnpm:devPreinstall`),
 also those of workspaces and of packages given as a folder (`./libs/x`).

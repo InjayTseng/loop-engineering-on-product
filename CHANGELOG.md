@@ -6,8 +6,10 @@ Newest first. Commit ids link a change to its tests and its reasoning. **v3.1** 
 
 ### The project's own tests stay in the check
 
-- Fixed: in a project that uses Vitest, the project's test command also collected the framework's installed `*.test.mjs` files and failed, so `setup` left the project's passing tests out of `BUILD_CMD`. The framework's tests (`scripts/*/test/`) are no longer installed, also not with `--with-bench`. `update` removes the ones an older install brought, except those you changed, which it keeps and names.
+- Fixed: in a project that uses Vitest, the project's test command also collected the framework's installed `*.test.mjs` files and failed, so `setup` left the project's passing tests out of `BUILD_CMD`. The framework's tests (`scripts/*/test/`) are no longer installed, also not with `--with-bench`. `update` removes the ones an older install brought, except those you changed, those behind a symbolic link and those the lock has no record of, which it keeps and names.
 - Fixed: after the build was agreed to and had passed, a later yes to the tests was dropped without a word. The build now keeps its result if nothing `setup` can see of it changed, and only the tests run. If the build has to be asked about again, `setup` says that the yes to the tests is waiting and how to give both. Every unknown command still needs its own yes, for one run.
+- Fixed: a yes to a script could take commands you had added to `BUILD_CMD` out of it. `setup` now leaves the check as it is, says so, and prints the command that tries both.
+- Fixed: when a whole check failed, a build in it still counted as passed.
 - `setup` names a build or test script that is not part of the check it wrote, and prints the command that tries it.
 
 **Adopters:** if `setup` left your tests out, run `update`, then `setup`, and use the line it prints.

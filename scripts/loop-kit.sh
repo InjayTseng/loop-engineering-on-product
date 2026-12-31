@@ -26,7 +26,7 @@
 # and are reported.
 # The framework's own tests (scripts/*/test/) stay here: Vitest, Jest, Bun and `node --test` collect every *.test.mjs in
 # a repo, so installed ones ran as the product's tests and failed. An older install has them: update removes each one
-# that is still as installed, and keeps and names one you changed.
+# that is still as installed. It keeps and names one you changed, one behind a symbolic link, and one the lock does not have.
 # Exit codes: 0 done; 3 done, but something needs a merge or the hook was not installed; 1 something could not be
 # written (each is listed with the reason, and is not recorded as installed); 2 wrong use.
 # Why: adopters who synced by hand lost executable bits, and either overwrote their own changes or skipped
@@ -153,15 +153,26 @@ for f in $(framework_files); do
   fi
 done
 
-# the framework's tests that an older install brought (see the top): only what the lock says we installed
-old_tests() { [ -f "$LOCK" ] && awk '$2 ~ /^scripts\/(dashboard|eval|jev)\/test\/[A-Za-z0-9_.-]+$/ { print $2 }' "$LOCK"; }
+# the framework's tests that an older install brought (see the top): every name the lock has, or this version has
+old_tests() {
+  { [ ! -f "$LOCK" ] || awk '$2 ~ /^scripts\/(dashboard|eval|jev)\/test\/[A-Za-z0-9_.-]+$/ { print $2 }' "$LOCK"
+    ( cd "$SRC" && find scripts/dashboard/test scripts/eval/test scripts/jev/test -type f 2>/dev/null ); } | sort -u; }
+# deleting follows a link to a folder, so only a folder that really is where its name says, inside the repo
+REAL="$(cd "$DST" && pwd -P)"
+in_place() { [ "$(cd "$DST/$(dirname "$1")" 2>/dev/null && pwd -P)" = "$REAL/$(dirname "$1")" ]; }
 for f in $(old_tests); do
   [ -e "$DST/$f" ] || continue
-  was=$(locked_hash "$f")
-  if [ "$(hashf "$DST/$f")" = "$was" ]; then
-    if try "$f" rm -f "$DST/$f"; then say "- $f (a test of the framework itself: ${DRY}removed)"; mut rmdir "$(dirname "$DST/$f")" 2>/dev/null
-    else rec "$was" "$f"; fi
-  else say "? $f (a test of the framework itself, changed here: kept. Your own test runner may collect it; delete it if you do not need it)"; rec "$was" "$f"; fi
+  was=$(locked_hash "$f"); why=""
+  if ! printf '%s' "$was" | awk 'NR > 1 || !/^[0-9a-f]+$/ || length($0) != 64 { bad = 1 } END { exit bad || !NR }'; then
+    was=""; why="there is no usable record that loop-kit installed it"
+  elif ! in_place "$f"; then why="its folder is reached through a symbolic link"
+  elif [ "$(hashf "$DST/$f")" != "$was" ]; then why="changed here"; fi
+  if [ -n "$why" ]; then
+    say "? $f (a test of the framework itself; $why: kept. Your own test runner may collect it; delete it if you do not need it)"
+  elif try "$f" rm -f "$DST/$f"; then
+    say "- $f (a test of the framework itself: ${DRY}removed)"; mut rmdir "$(dirname "$DST/$f")" 2>/dev/null; continue
+  fi
+  [ -z "$was" ] || rec "$was" "$f"
 done
 
 if [ "$cmd" = install ]; then
