@@ -1,0 +1,48 @@
+{
+  "name": "@injaytseng/app-factory",
+  "version": "4.1.0",
+  "description": "Claude Code improves your product overnight, one small checked change at a time, and asks you when it runs out of good ideas.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/InjayTseng/loop-engineering-on-product.git"
+  },
+  "homepage": "https://github.com/InjayTseng/loop-engineering-on-product#readme",
+  "bugs": "https://github.com/InjayTseng/loop-engineering-on-product/issues",
+  "keywords": ["claude-code", "agents", "automation", "product"],
+  "engines": { "node": ">=18" },
+  "os": ["darwin", "linux"],
+  "bin": { "app-factory": "bin/app-factory.mjs" },
+  "files": [
+    "bin/",
+    "scripts/*.sh",
+    "scripts/*.mjs",
+    "scripts/adapters/",
+    "scripts/dashboard/",
+    "scripts/eval/",
+    "scripts/jev/",
+    ".claude/agents/",
+    ".claude/commands/",
+    ".claude/tasks/innovation_loop.md",
+    ".claude/tasks/_idea_ledger.md",
+    ".claude/tasks/_product_backlog.md",
+    ".claude/settings.local.json.example",
+    "loop.config.env",
+    "product/positioning.md",
+    "product/state.md",
+    "research/TEMPLATE.md",
+    "PRPs/templates/",
+    "!**/node_modules",
+    "!scripts/test-kit.sh",
+    "!scripts/test-doctor.sh",
+    "!scripts/test-checks.sh",
+    "!scripts/test-factory.sh",
+    "!scripts/test-factory-guards.sh",
+    "!scripts/test-npx.sh",
+    "!scripts/try.sh"
+  ],
+  "publishConfig": { "access": "public" },
+  "scripts": {
+    "prepublishOnly": "bash scripts/test-npx.sh"
+  }
+}

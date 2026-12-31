@@ -4,12 +4,14 @@ Prerequisites: a product that builds; an `origin` remote (the driver pushes the 
 
 ## 1. Copy the skeleton
 
-From a checkout of this repo:
+In a terminal, inside your product's git repo:
 
 ```bash
-scripts/loop-kit.sh install <your-repo>   # framework files, your starter files, the pre-push hook
-cd <your-repo> && git checkout -b loop
+npx --allow-git=root github:InjayTseng/loop-engineering-on-product init   # framework files, your starter files, the pre-push hook
+git checkout -b loop
 ```
+
+From a checkout of this repo, `scripts/loop-kit.sh install <your-repo>` does the same; `init` runs that script and shortens its output (`--verbose` shows all of it). `--allow-git=root` is there because npm 12 fetches nothing from git unless told to.
 
 `loop-kit` copies the framework's scripts, agents, commands, round spec and templates, creates the files that are yours from then on (`loop.config.env`, `product/`, the idea ledger and backlog) only if they do not exist yet, installs the `pre-push` hook, adds `.loop/` and `.claude/settings.local.json` to your `.gitignore` if either is missing (gate records under `.loop/` keep tool output, which can include tokens), and writes `.loop-kit.lock` — the hash of every framework file as installed. Commit the lock with the rest. It ends by printing the next steps in order (the ones below).
 
@@ -61,8 +63,8 @@ Optional, once the loop runs well without it: Jev pre-checks can fast-reject obv
 ## Updating later
 
 ```bash
-scripts/loop-kit.sh status <your-repo>    # what an update would do; changes nothing
-scripts/loop-kit.sh update <your-repo>    # take the new framework version
+npx --allow-git=root github:InjayTseng/loop-engineering-on-product status    # what an update would do; changes nothing
+npx --allow-git=root github:InjayTseng/loop-engineering-on-product update    # take the new framework version
 ```
 
 A framework file you have not changed since it was installed is replaced. A file you *have* changed — a customised agent, your own spec tweaks — is left alone, and the new version is written next to it as `<file>.kit-new` for you to merge (exit code 3 tells a script something is waiting); `--force` takes the framework's version and keeps yours as `<file>.kit-bak`. Executable bits are always restored. `status` takes no `--force` (it refuses, since a dry run must not write). Bench and red-team files left by an older install are not updated or deleted by a plain `update`: they stay as they are, keep their lock lines, and are reported; `update --with-bench` updates them. Your files are never touched (apart from the two `.gitignore` lines above), and config keys the framework has gained are listed for you to add by hand. `update` does not reinstall the git hook: after an update that changes `scripts/install-hooks.sh` (v3.2 did — the hook now also refuses any push while `LOOP_NO_PUSH=1`), re-run `scripts/install-hooks.sh`; the driver warns when it finds the older hook. This exists because hand-syncing went wrong on the first real adopter: an executable bit was lost twice, and fixes were skipped to avoid overwriting local changes.
