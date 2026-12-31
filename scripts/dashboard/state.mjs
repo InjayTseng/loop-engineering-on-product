@@ -13,7 +13,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { outcomes } from "../outcomes.mjs";
-import { buildReview, decision, pickMode } from "./review.mjs";
+import { allChanges, buildReview, decision, pickMode } from "./review.mjs";
 
 const read = (p) => { try { return readFileSync(p, "utf8"); } catch { return ""; } };
 const git = (root, ...a) => { try { return execFileSync("git", a, { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim(); } catch { return ""; } };
@@ -239,9 +239,7 @@ export function hostAllowed(hostHeader, bindHost, port) {
 export const ALLOWED_FILE = /^(PRPs\/[^/]+\.md|research\/briefs\/[^/]+\.md|product\/(state|positioning)\.md|\.loop\/(round|audit|traj|position)-\d{3}\.log|\.loop\/position-\d{3}\.diff)$/;
 export const ALLOWED_SHOT = /^[\w-]+-r\d{3}\.png$/;   // .loop/shots/<run>-rNNN.png
 
-export function buildState(root, opts = {}) {
-  root = resolve(root);
-  const cfg = readConfig(read(join(root, opts.config || "loop.config.env")));
+function loadEvents(root, opts = {}) {
   const replay = Boolean(opts.loopLog);
   const evText = replay ? "" : read(join(root, ".loop", "events.jsonl"));
   let events = parseEvents(evText), source = ".loop/events.jsonl";
@@ -250,6 +248,19 @@ export function buildState(root, opts = {}) {
     const fromLog = parseLoopLog(read(logPath));
     if (fromLog.length) { events = fromLog; source = opts.loopLog || ".loop/loop.log"; }
   }
+  return { events, source };
+}
+// Every change any run on this machine recorded, not only the latest run's.
+export function recordedChanges(root) {
+  root = resolve(root); const runs = [];
+  for (const e of loadEvents(root).events) { if (e.type === "run_start" || !runs.length) runs.push({ runId: e.run || "", events: [] }); runs.at(-1).events.push(e); }
+  return allChanges(root, runs.map(({ runId, events }) => ({ runId, rounds: buildRounds(events).rounds })), readConfig(read(join(root, "loop.config.env"))));
+}
+
+export function buildState(root, opts = {}) {
+  root = resolve(root);
+  const cfg = readConfig(read(join(root, opts.config || "loop.config.env")));
+  const replay = Boolean(opts.loopLog), { events, source } = loadEvents(root, opts);
   const runStart = [...events].reverse().find((e) => e.type === "run_start") || {};
   // The run_start event carries the values the driver actually resolved (env beats file).
   const eff = { ...cfg };

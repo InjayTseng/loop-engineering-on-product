@@ -49,6 +49,18 @@ function commitFacts(root, base, commit) {
   return facts.get(key);
 }
 
+// What is on record about the change one round made: its spec's own words, and the validator's verdict in that run.
+const gatesOf = (root, runId, cfg) => jsonl(join(root, ".loop/gates.jsonl")).filter((g) => runId && g.run === runId && ["round", "reval"].includes(g.kind) && g.agent === (cfg.GATE_VALIDATOR_AGENT || "validator"));
+function onRecord(r, f, gates) {
+  const g = gates.filter((x) => x.round === r.n).at(-1);
+  return { commit: r.commit, title: (r.subject || "").replace(/^loop\([^)]*\):\s*/, "").replace(/\s+—\s+moves .*$/, "") || r.commit,
+    claim: f.claim, metric: f.metric, notVerified: f.notVerified, check: { verdict: g?.verdict?.token || "", evidence: evidenceLine(g?.report || "") } };
+}
+// The changes of every run on record, oldest first. runs: [{ runId, rounds }]
+export function allChanges(root, runs, cfg) {
+  return runs.flatMap(({ runId, rounds }) => { const gates = gatesOf(root, runId, cfg); return rounds.filter((r) => r.commit).map((r) => onRecord(r, commitFacts(root, r.base, r.commit), gates)); });
+}
+
 // Cost of one run. A call without a figure is counted and shown, never treated as free.
 export function runCost(root, runId, events, live) {
   const start = events.find((e) => e.type === "run_start")?.ts || "";
@@ -100,7 +112,7 @@ export function buildReview(root, { run, runId, events, rounds, cfg, ideas }) {
   const local = exists(loopRef) ? list(loopRef, ...[remote, `refs/remotes/origin/${live}`].filter(exists).map((r) => `^${r}`)) : new Set();
   const repo = githubRepo(git(root, "remote", "get-url", "origin"));
 
-  const gates = jsonl(join(root, ".loop/gates.jsonl")).filter((g) => runId && g.run === runId && ["round", "reval"].includes(g.kind) && g.agent === (cfg.GATE_VALIDATOR_AGENT || "validator"));
+  const gates = gatesOf(root, runId, cfg);
   const shot = (n) => { const f = `${runId}-r${pad(n)}.png`; return runId && existsSync(join(root, ".loop/shots", f)) ? f : ""; };
   const same2 = (a, b) => { try { return readFileSync(join(root, ".loop/shots", a)).equals(readFileSync(join(root, ".loop/shots", b))); } catch { return false; } };
   let before = shot(0);
@@ -108,13 +120,10 @@ export function buildReview(root, { run, runId, events, rounds, cfg, ideas }) {
   for (const r of rounds) {
     if (!r.commit) continue;
     const f = commitFacts(root, r.base, r.commit), after = shot(r.n);
-    const g = gates.filter((x) => x.round === r.n).at(-1), report = g?.report || "";
     const pushed = Boolean(f.full) && !local.has(f.full);
     changes.push({
-      round: r.n, commit: r.commit, verdict: r.verdict, category: r.category || "", step: r.step || "",
-      title: (r.subject || "").replace(/^loop\([^)]*\):\s*/, "").replace(/\s+—\s+moves .*$/, "") || r.commit,
-      claim: f.claim, metric: f.metric, notVerified: f.notVerified, prp: f.prp || "", files: f.files.slice(0, 8), fileCount: f.files.length,
-      check: { verdict: g?.verdict?.token || "", evidence: evidenceLine(report) },
+      ...onRecord(r, f, gates), round: r.n, verdict: r.verdict, category: r.category || "", step: r.step || "",
+      prp: f.prp || "", files: f.files.slice(0, 8), fileCount: f.files.length,
       before: after ? before : "", after, samePicture: Boolean(after && before && same2(before, after)),
       found: Boolean(f.full), waiting: waiting.has(f.full), pushed,
       url: repo && pushed ? (r.base ? `https://github.com/${repo}/compare/${r.base}...${r.commit}` : `https://github.com/${repo}/commit/${r.commit}`) : "",
