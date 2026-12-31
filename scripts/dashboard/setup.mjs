@@ -2,10 +2,13 @@
 // it builds (run for real, never assumed), which branch is live. Writes loop.config.env, installs the hook, makes the branch.
 //
 // It reports three kinds of line: "ok" (seen to be true), "DO" (work an agent can do) and "ASK" (a person's choice).
-// What it cannot tell, it asks: a wrong build check would approve broken changes all night.
+// What it cannot tell, it asks: a wrong build check would approve broken changes all night. It runs a command unasked only
+// when it knows every part of it (commands.mjs); for anything else it shows what it can see, and a person's yes counts for one run.
 import { spawn, spawnSync } from "node:child_process";
-import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { join, resolve } from "node:path";
+import { examine, examineInstall, scriptsOf } from "./commands.mjs";
 import { readConfig } from "./state.mjs";
 
 const read = (p) => { try { return readFileSync(p, "utf8"); } catch { return ""; } };
@@ -26,40 +29,26 @@ const FRAMEWORKS = [["next", "Next.js"], ["nuxt", "Nuxt"], ["@sveltejs/kit", "Sv
 const OTHER = [[/\.(xcodeproj|xcworkspace)$/, "an Xcode project"], [/^pubspec\.yaml$/, "a Flutter project"], [/^(build|settings)\.gradle(\.kts)?$/, "a Gradle project"], [/^Cargo\.toml$/, "a Rust project"],
   [/^go\.mod$/, "a Go project"], [/^(pyproject\.toml|requirements\.txt|manage\.py)$/, "a Python project"], [/^Gemfile$/, "a Ruby project"], [/^composer\.json$/, "a PHP project"]];
 const LOCKS = [["pnpm-lock.yaml", "pnpm"], ["yarn.lock", "yarn"], ["bun.lock", "bun"], ["bun.lockb", "bun"], ["package-lock.json", "npm"]];
-// Steps that can reach past this folder: never run on our own initiative.
-const OUTSIDE = /\b(deploy|publish|release|migrate|migration|seed|upload|rsync|scp|ssh|terraform|kubectl|firebase|aws|gcloud|curl|wget)\b|\bdb[:\s]|\bgit\s+(push|commit|tag|reset|clean)\b|\bprisma\s+db\b|--prod\b/i;
-
-// Everything `run <name>` would execute: pre/post hooks and the scripts it calls in turn.
-export function expand(scripts, name, seen = new Set()) {
-  if (seen.has(name) || !scripts[name]) return []; seen.add(name);
-  const out = [];
-  for (const n of [`pre${name}`, name, `post${name}`]) {
-    if (!scripts[n]) continue; out.push(scripts[n]);
-    for (const m of scripts[n].matchAll(/\b(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?([\w:.-]+)/g)) if (m[1] !== name) out.push(...expand(scripts, m[1], seen));
-    for (const m of scripts[n].matchAll(/\b(?:run-s|run-p|npm-run-all)\s+([^&|;]+)/g)) for (const w of m[1].split(/\s+/)) out.push(...expand(scripts, w, seen));
-  }
-  return out;
-}
 const hollow = (cmd) => cmd.split(/&&|;/).every((c) => /^\s*(echo\b.*|exit \d+|true|:)?\s*$/.test(c));   // passes (or fails) whatever the product does
 
 export function detect(root) {
   const names = (() => { try { return readdirSync(root); } catch { return []; } })();
-  const d = { kind: "unknown", name: "", pm: "", parts: [], outside: [], install: "", notes: [] };
+  const d = { kind: "unknown", name: "", pm: "", parts: [], scripts: {}, install: "", hooks: null, notes: [] };
   if (names.includes("package.json")) {
     let p; try { p = JSON.parse(read(join(root, "package.json"))); } catch { d.notes.push("package.json is not valid JSON"); return d; }
-    const s = p.scripts || {}, dep = { ...p.dependencies, ...p.devDependencies }, locks = [...new Set(LOCKS.filter(([f]) => names.includes(f)).map(([, m]) => m))];
+    const s = d.scripts = scriptsOf(join(root, "package.json")), dep = { ...p.dependencies, ...p.devDependencies }, locks = [...new Set(LOCKS.filter(([f]) => names.includes(f)).map(([, m]) => m))];
     d.pm = (String(p.packageManager || "").match(/^(npm|pnpm|yarn|bun)@/) || [])[1] || (locks.length === 1 ? locks[0] : locks.length ? "" : "npm");
     if (!d.pm) { d.notes.push(`lockfiles of several package managers: ${locks.join(", ")}`); d.locks = locks; }
     if (dep.expo || dep["react-native"]) { d.name = "a React Native app"; return d; }
     d.name = (FRAMEWORKS.find(([k]) => dep[k]) || [])[1] || "";
     for (const n of ["build", "test"]) {
       if (!s[n] || hollow(s[n])) continue;
-      const risky = expand(s, n).find((c) => OUTSIDE.test(c));
-      if (risky) d.outside.push({ script: n, text: risky }); else d.parts.push({ script: n, cmd: `CI=1 ${d.pm} run ${n}` });
+      const cmd = `CI=1 ${d.pm} run ${n}`, what = examine(root, s, cmd); d.parts.push({ script: n, cmd, ask: !what.known, what });
     }
     if (Object.keys(dep).length && !names.includes("node_modules") && !names.some((n) => /^\.pnp\./.test(n))) d.install = { npm: locks.includes("npm") ? "npm ci" : "npm install", pnpm: "pnpm install --frozen-lockfile", yarn: "yarn install", bun: "bun install" }[d.pm] || "";
+    if (d.install) d.hooks = examineInstall(root, d.pm);   // an install also runs scripts of the project itself
     if (p.workspaces || names.includes("pnpm-workspace.yaml")) d.notes.push("this is a workspace with several packages: the check covers what the root scripts cover");
-    if (d.name || d.parts.length || d.outside.length) { d.kind = "node"; d.name = d.name || "a Node project"; d.dev = s.preview ? "preview" : s.start ? "start" : s.dev ? "dev" : ""; return d; }
+    if (d.name || d.parts.length) { d.kind = "node"; d.name = d.name || "a Node project"; d.dev = s.preview ? "preview" : s.start ? "start" : s.dev ? "dev" : ""; return d; }
   }
   const other = OTHER.find(([re]) => names.some((n) => re.test(n)));
   if (other) { d.name = other[1]; return d; }
@@ -67,12 +56,16 @@ export function detect(root) {
   return d;
 }
 
+// "main" in the settings can be the template's word or a person's. Where main exists beside another default branch, only a
+// person can say (setup --live): moving the protection to the other branch would open main.
+const hasBranch = (root, b) => Boolean(b && (git(root, "rev-parse", "-q", "--verify", `refs/remotes/origin/${b}`) || git(root, "rev-parse", "-q", "--verify", `refs/heads/${b}`)));
+const defaultBranch = (root) => git(root, "symbolic-ref", "-q", "--short", "refs/remotes/origin/HEAD").replace(/^origin\//, "");
 export function liveBranch(root, configured) {
-  const has = (b) => b && (git(root, "rev-parse", "-q", "--verify", `refs/remotes/origin/${b}`) || git(root, "rev-parse", "-q", "--verify", `refs/heads/${b}`));
-  const head = git(root, "symbolic-ref", "-q", "--short", "refs/remotes/origin/HEAD").replace(/^origin\//, "");
+  const head = defaultBranch(root);
   if (configured && configured !== "main") return configured;          // a person set it
-  if (head) return head;
-  const found = ["main", "master"].filter(has);
+  if (configured && hasBranch(root, "main") && git(root, "config", "--local", "--get", "loop.liveBranch") === "main") return "main";
+  if (head) return head !== "main" && hasBranch(root, "main") ? "" : head;
+  const found = ["main", "master"].filter((b) => hasBranch(root, b));
   return found.length === 1 ? found[0] : "";
 }
 
@@ -114,7 +107,7 @@ const DEFAULT_BUILD = "node scripts/adapters/web-check.mjs /tmp/loop-shot.png";
 const placeholder = (v) => !v || /<[^>]*>/.test(v);
 const dirty = (root) => git(root, "-c", "core.quotePath=false", "status", "--porcelain", "--untracked-files=all").split("\n").filter(Boolean).map((l) => l.slice(3).replace(/^.* -> /, ""));
 
-export async function setup(root, { build = "", timeout = 280 } = {}) {
+export async function setup(root, { build = "", timeout = 280, agreed = [], live: said = "" } = {}) {
   const out = [], ok = (t) => out.push(`  ok   ${t}`), todo = (t) => out.push(`  DO   ${t}`), ask = (t) => out.push(`  ASK  ${t}`), note = (t) => out.push(`  note ${t}`);
   const file = join(root, "loop.config.env"); let text = read(file); const cfg = readConfig(text);
   const save = (k, v) => { text = setKey(text, k, v); writeFileSync(file, text); };
@@ -127,8 +120,15 @@ export async function setup(root, { build = "", timeout = 280 } = {}) {
   if (!git(root, "rev-parse", "-q", "--verify", "HEAD")) { ask("this repository has no commit yet. Make the first one?"); return end(); }
 
   // live branch, hook, loop branch
+  if (said) {
+    if (!/^\w[\w./-]*$/.test(said) || !hasBranch(root, said)) { ask(`there is no branch '${said}' here or on origin. Which branch is live? Then: setup --live <branch>`); return end(); }
+    if (said !== cfg.DEPLOY_BRANCH) save("DEPLOY_BRANCH", said);
+    cfg.DEPLOY_BRANCH = said; git(root, "config", "--local", "loop.liveBranch", said);   // the answer, kept beside the hook it belongs to
+  }
   const live = liveBranch(root, cfg.DEPLOY_BRANCH), here = git(root, "symbolic-ref", "--short", "-q", "HEAD");
-  if (!live) ask(`which branch is live? Neither origin nor the branch names say. Set DEPLOY_BRANCH in loop.config.env`);
+  const other = defaultBranch(root);
+  if (!live) ask(other && other !== "main" ? `which branch is live? origin's default is '${other}', but 'main' exists too, and only the live branch is protected from pushes. That setting, the push protection and the branches were left as they are. Then: setup --live ${other}, or setup --live main`
+    : "which branch is live? Neither origin nor the branch names say. Then: setup --live <branch>");
   else if (live === loop) ask(`'${loop}' is the live branch. Choose another LOOP_BRANCH in loop.config.env`);
   else {
     if (live !== cfg.DEPLOY_BRANCH) save("DEPLOY_BRANCH", live);
@@ -147,21 +147,42 @@ export async function setup(root, { build = "", timeout = 280 } = {}) {
   d.notes.forEach(note);
   const custom = !placeholder(cfg.BUILD_CMD) && cfg.BUILD_CMD !== DEFAULT_BUILD ? cfg.BUILD_CMD : "";
   const before = new Set(dirty(root)), passed = [];
-  const attempt = async (cmd, log) => { const r = await run(root, cmd, timeout, log); return r; };
+  // What a person agreed to. A code is made of what they were shown and how often a yes to exactly that was used already, so each
+  // is good for one run. "passed" only saves a question: the same command, unchanged as far as can be seen, is not run again.
+  // In git's own directory: a cloned project cannot bring its own approvals.
+  const kept = resolve(root, git(root, "rev-parse", "--git-path", "loop-setup-agreed"));
+  const times = (line) => read(kept).split("\n").filter((l) => l === line).length, write = (line) => appendFileSync(kept, `${line}\n`);
+  const passes = (what) => read(kept).split("\n").filter((l) => l === `passed ${what.seen}` || l === `failed ${what.seen}`).at(-1)?.startsWith("passed");
+  const codeOf = (what) => createHash("sha256").update(`${what.seen} ${times(`used ${what.seen}`)}`).digest("hex").slice(0, 12);
+  const may = (what) => what.known || agreed.includes(codeOf(what));
+  const attempt = (cmd, what, log) => { if (!what.known) write(`used ${what.seen}`); return run(root, cmd, timeout, log); };   // spent before it runs, whatever comes of it
+  const list = (xs, mark = "") => xs.map((l) => `         ${mark}${l}`).join("\n");
+  const full = (what) => `${what.warn ? " It looks as if it deploys, publishes or changes data." : ""} Not recognised: ${what.unknown.join(" ; ")}\n       What setup can see of it (show every line):\n${list(what.show)}\n       Cannot be seen from here:\n${list(what.blind, "- ")}\n`;
+  const show = (what, name) => ask(`${name} was not run: setup only runs build and test commands it knows.${full(what)}       If the person agrees to run it, knowing what cannot be seen: setup ${build ? "--build <the same command> " : ""}--agreed ${codeOf(what)} (counts for one run). Or name a command that only builds: setup --build "<command>"`);
   let observe = "";
-  if (build || custom) {
-    const r = await attempt(build || custom, "setup-build.log");
-    if (r.ok) { passed.push(build || custom); ok(`the build check passes (${r.seconds} s): ${build || custom}`); }
-    else todo(`the build check fails: ${build || custom} -> ${r.why} (${r.log})`);
+  // agreeing to one of the project's own scripts adds it to a check setup wrote earlier
+  const adding = !build && d.parts.some((p) => p.ask && !p.what.known && agreed.includes(codeOf(p.what)) && !custom.includes(p.cmd));
+  if ((build || custom) && !adding) {
+    const what = examine(root, d.scripts, build || custom);
+    if (!may(what) && !build && passes(what)) {
+      check = custom; note(`the build check was not run again: a yes counts for one run, and as far as setup can see nothing changed since it passed. To run it again, ask the person: setup --agreed ${codeOf(what)}`);
+    } else if (!may(what)) show(what, "the build check");
+    else {
+      const r = await attempt(build || custom, what, "setup-build.log");
+      if (r.ok) { passed.push(build || custom); ok(`the build check passes (${r.seconds} s): ${build || custom}`); }
+      else if (!what.known) write(`failed ${what.seen}`);
+      if (!r.ok) todo(`the build check fails: ${build || custom} -> ${r.why} (${r.log})`);
+    }
   } else if (d.kind === "node") {
-    for (const o of d.outside) ask(`the '${o.script}' script may act outside this folder, so it was not run: ${o.text.slice(0, 160)}. Which command only builds?`);
+    const held = d.locks ? [] : d.parts.filter((p) => !may(p.what)); if (!d.install) held.forEach((p) => show(p.what, `the '${p.script}' script`));   // first the install, which may change what they run
     if (d.locks) ask(`which package manager does this project use: ${d.locks.join(" or ")}? Then: setup --build "CI=1 <it> run build"`);
+    else if (d.install && d.hooks && !d.hooks.known) ask(`the dependencies are not installed, and installing them also runs scripts of this project that setup does not recognise.${full(d.hooks)}       If the person agrees: ${d.install}. Without them: ${d.install} --ignore-scripts${d.pm === "yarn" ? " (Yarn 2 and later: --mode=skip-build)" : ""}, which also skips the install scripts of the packages. Then run setup again`);
     else if (d.install) todo(`the dependencies are not installed: ${d.install}, then run setup again`);
     else if (d.pm && spawnSync(d.pm, ["--version"], { cwd: root }).status !== 0) ask(`this project uses ${d.pm}, which does not run here. Install it?`);
-    else if (!d.outside.some((o) => o.script === "build")) {
+    else if (!held.some((p) => p.script === "build")) {
       if (!d.parts.length) ask("no script here proves the product works (no build, no test). What command would show that it is broken?");
-      for (const p of d.parts) {
-        const r = await attempt(p.cmd, `setup-${p.script}.log`);
+      for (const p of d.parts.filter((x) => !held.includes(x))) {
+        const r = await attempt(p.cmd, p.what, `setup-${p.script}.log`);
         if (r.ok) { passed.push(p.cmd); ok(`${p.script} passes (${r.seconds} s)`); }
         else if (p.script === "build") { todo(`the build fails today: ${r.why} (${r.log}). Fix that first, or no round can ship`); break; }
         else if (passed.length) note(`the tests do not pass today, so they are not part of the check: ${r.why} (${r.log})`);
@@ -177,13 +198,14 @@ export async function setup(root, { build = "", timeout = 280 } = {}) {
       const title = (read(join(root, "index.html")).match(/<title[^>]*>([^<&,"\\$`]+)<\/title>/i) || [])[1]?.trim() || "";
       const cmd = "node scripts/adapters/web-check.mjs .loop/shot.png";
       if (placeholder(cfg.WEB_MUST_INCLUDE)) { save("WEB_MUST_INCLUDE", title); note(`the page must contain: ${title || "(nothing yet)"}. Add the text of the main button to WEB_MUST_INCLUDE`); }
-      const r = await attempt(cmd, "setup-build.log");
+      const r = await run(root, cmd, timeout, "setup-build.log");
       if (r.ok) { passed.push(cmd); observe = "screenshot at .loop/shot.png"; ok(`the page renders without errors (${r.seconds} s)`); } else todo(`the page check fails today: ${r.why} (${r.log})`);
     }
   } else ask(`${d.name ? `this is ${d.name}; only web projects are recognised so far` : "no known kind of project here"}. Which command proves it builds? Then: setup --build "<command>"`);
 
   if (passed.length) {
     const cmd = passed.join(" && "); check = cmd;
+    const whole = examine(root, d.scripts, cmd); if (!whole.known) write(`passed ${whole.seen}`);
     if (cmd !== cfg.BUILD_CMD) save("BUILD_CMD", cmd);
     if (observe && (placeholder(cfg.OBSERVE) || cfg.OBSERVE === "screenshot at /tmp/loop-shot.png")) save("OBSERVE", observe);
     else if (!observe && cfg.OBSERVE === "screenshot at /tmp/loop-shot.png" && cmd !== DEFAULT_BUILD) { save("OBSERVE", "the output of BUILD_CMD"); note("OBSERVE says only 'the output of BUILD_CMD': describe how to look at the product"); }

@@ -32,6 +32,8 @@ jobs:
         run: bash scripts/test-checks.sh
       - name: factory (one entry point, every state)
         run: bash scripts/test-factory.sh
+      - name: factory guards (what it must refuse, show or keep)
+        run: bash scripts/test-factory-guards.sh
       - name: eval (labels, baseline)
         run: node scripts/eval/test/eval.test.mjs
       - name: dashboard
@@ -77,3 +79,5 @@ jobs:
         run: /bin/bash scripts/test-checks.sh
       - name: factory under bash 3.2
         run: /bin/bash scripts/test-factory.sh
+      - name: factory guards under bash 3.2
+        run: /bin/bash scripts/test-factory-guards.sh
