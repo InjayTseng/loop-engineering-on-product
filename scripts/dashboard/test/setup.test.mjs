@@ -136,6 +136,50 @@ test("an agreed command that failed the last time is not passed over in silence"
   await setup(d, { agreed: [code((await setup(d)).text)] }); const quiet = await setup(d); assert.doesNotMatch(quiet.text, /ASK/);
   save(d, ".loop/bad", ""); assert.match((await setup(d, { agreed: [code(quiet.text)] })).text, /DO +the build check fails/); assert.match((await setup(d)).text, /ASK +the build check was not run/);
 });
+// Build and tests that setup does not know, agreed to one at a time. b.cjs and t.cjs say that they ran; .loop/bad-b makes the build fail.
+const TWO = () => repo({ "package.json": pkg({ build: "node b.cjs", test: "node t.cjs" }), "b.cjs": `${RAN}'b\\n');process.exit(fs.existsSync('.loop/bad-b') ? 1 : 0)`, "t.cjs": `${RAN}'t\\n')` });
+const codeFor = (t, name) => (t.split(/^ {2}(?=ASK|DO|ok|note)/m).find((b) => b.startsWith(`ASK  the '${name}' script`)) || "").match(/--agreed ([0-9a-f]{12})/)?.[1];
+const BOTH = "CI=1 npm run build && CI=1 npm run test";
+test("build and tests agreed to one after the other: the build that passed is not run again, the tests join the check", async () => {
+  const d = TWO(), first = await setup(d), second = await setup(d, { agreed: [codeFor(first.text, "build")] });
+  assert.deepEqual(calls(d), ["b"]); assert.equal(cfg(d).BUILD_CMD, "CI=1 npm run build");
+  const r = await setup(d, { agreed: [codeFor(second.text, "test")] });
+  assert.deepEqual(calls(d), ["b", "t"], "each yes ran one command, once"); assert.equal(cfg(d).BUILD_CMD, BOTH);
+  assert.match(r.text, /note .*'build' script was not run again/); assert.match(r.text, /ok +test passes/); assert.doesNotMatch(r.text, /ASK/);
+  const quiet = await setup(d); assert.doesNotMatch(quiet.text, /ASK/); assert.equal(calls(d).length, 2); assert.equal(quiet.check, BOTH);
+});
+test("a yes to the tests that cannot be used yet is said, not dropped", async () => {
+  const both = (r) => { const [, b, t] = r.text.match(/'test' script was agreed to but not run.*--agreed ([0-9a-f]{12}) --agreed ([0-9a-f]{12})/) || []; assert.ok(t, r.text); return [b, t]; };
+  const d = TWO(), t = codeFor((await setup(d)).text, "test"), early = await setup(d, { agreed: [t] });
+  assert.deepEqual(calls(d), [], "the build was not agreed to"); assert.deepEqual(both(early), [codeFor(early.text, "build"), t]);
+  await setup(d, { agreed: both(early) }); assert.deepEqual(calls(d), ["b", "t"]); assert.equal(cfg(d).BUILD_CMD, BOTH);
+  // the build changed after it passed: its old result does not count
+  const e = TWO(), first = await setup(e); await setup(e, { agreed: [codeFor(first.text, "build")] }); commit(e); save(e, "b.cjs", `${RAN}'b2\\n')`); commit(e);
+  const r = await setup(e, { agreed: [codeFor(first.text, "test")] }); assert.deepEqual(calls(e), ["b"]); assert.equal(cfg(e).BUILD_CMD, "CI=1 npm run build");
+  await setup(e, { agreed: both(r) }); assert.deepEqual(calls(e), ["b", "b2", "t"]); assert.equal(cfg(e).BUILD_CMD, BOTH);
+});
+test("a build that failed the last time does not count as passed when the tests are agreed to", async () => {
+  const d = TWO(), first = await setup(d), t = codeFor(first.text, "test"); await setup(d, { agreed: [codeFor(first.text, "build")] });
+  const quiet = await setup(d); save(d, ".loop/bad-b", "");
+  const failed = await setup(d, { agreed: [code(quiet.text), t] }); assert.deepEqual(calls(d), ["b", "b"]); assert.match(failed.text, /DO +the build fails today/); assert.match(failed.text, /'test' script was agreed to but not run/);
+  const r = await setup(d, { agreed: [t] }); assert.deepEqual(calls(d), ["b", "b"]); assert.match(r.text, /ASK +the 'build' script was not run/); assert.equal(cfg(d).BUILD_CMD, "CI=1 npm run build");
+});
+test("a script that is not part of the check setup wrote is named, with the way to add it", async () => {
+  const d = TWO(); await setup(d, { agreed: [codeFor((await setup(d)).text, "build")] });
+  const r = await setup(d); assert.doesNotMatch(r.text, /ASK/); assert.ok(r.text.includes(`the 'test' script is not part of the check`) && r.text.includes(`setup --build "${BOTH}"`), r.text);
+  const own = TWO(); await setup(own, { build: "tsc", agreed: [] }); save(own, "loop.config.env", readFileSync(join(own, "loop.config.env"), "utf8").replace(/^BUILD_CMD=.*/m, 'BUILD_CMD="make check"'));
+  assert.doesNotMatch((await setup(own)).text, /not part of the check/, "a check of the person's own is theirs");
+});
+test("test files an update took away are the loop's change, not the person's unfinished work", async () => {
+  const f = "scripts/jev/test/jev.test.mjs", h = "0".repeat(64), d = repo({ [f]: "old", ".loop-kit.lock": `framework 1\n${h}  ${f}\n`, "mine.txt": "x", "package.json": pkg({}) });
+  rmSync(join(d, f)); save(d, ".loop-kit.lock", "framework 2\n"); assert.doesNotMatch((await setup(d)).text, /uncommitted work/);
+  rmSync(join(d, "mine.txt")); assert.match((await setup(d)).text, /uncommitted work that is not the loop's: mine\.txt/);
+  const env = { ...process.env, ...Object.fromEntries(["AUTHOR", "COMMITTER"].flatMap((w) => [[`GIT_${w}_NAME`, "t"], [`GIT_${w}_EMAIL`, "t@t"]])) };
+  cpSync(join(SRC, "scripts/dashboard"), join(d, "scripts/dashboard"), { recursive: true });   // it works on the repository it is in
+  cpSync(join(SRC, "scripts/outcomes.mjs"), join(d, "scripts/outcomes.mjs"));
+  execFileSync("node", [join(d, "scripts/dashboard/factory.mjs"), "commit-setup"], { cwd: d, env });
+  assert.equal(sh(d, "ls-files", f, "mine.txt"), "mine.txt", "commit-setup commits what the update removed, not what the person removed");
+});
 // What the old code still ran after an independent review changed the content behind it. Each: the scripts, what changes, and
 // whether the change can be seen before anything runs.
 const PKG = (t) => pkg({ build: t }), V = (v) => `${RAN}'${v}\\n')`, SUB = (v) => PKG(`node -e "require('fs').mkdirSync('../.loop',{recursive:true});require('fs').appendFileSync('../.loop/calls','${v}\\n')"`);

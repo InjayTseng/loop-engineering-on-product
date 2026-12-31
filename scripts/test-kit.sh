@@ -113,10 +113,9 @@ check "status reports the missing entries without writing .gitignore" 'echo "$ou
 
 echo "### 9 install is lean by default; --with-bench adds the bench and red-team"
 L="$T/lean"; newrepo "$L"; out=$("$FW/scripts/loop-kit.sh" install "$L" 2>&1)
-check "no bench or red-team files" '[ ! -e "$L/scripts/eval/bench.mjs" ] && [ ! -e "$L/scripts/eval/bench" ] && [ -z "$(ls "$L/scripts/eval" | grep redteam)" ] && [ -z "$(ls "$L/scripts/eval/test" | grep -E "bench|redteam")" ] && [ ! -e "$L/scripts/eval/package.json" ]'
-check "label-outcomes, baseline and their test are installed" '[ -f "$L/scripts/eval/label-outcomes.mjs" ] && [ -f "$L/scripts/eval/baseline.mjs" ] && [ -f "$L/scripts/eval/test/eval.test.mjs" ]'
+check "no bench or red-team files" '[ ! -e "$L/scripts/eval/bench.mjs" ] && [ ! -e "$L/scripts/eval/bench" ] && [ -z "$(ls "$L/scripts/eval" | grep redteam)" ] && [ ! -e "$L/scripts/eval/package.json" ]'
+check "label-outcomes and baseline are installed" '[ -f "$L/scripts/eval/label-outcomes.mjs" ] && [ -f "$L/scripts/eval/baseline.mjs" ]'
 check "the lock lists no bench file" '! grep -qE "  scripts/eval/(bench|redteam|test/bench|test/redteam|package)" "$L/.loop-kit.lock"'
-check "eval.test.mjs passes in the lean install" '( cd "$L" && node scripts/eval/test/eval.test.mjs >/dev/null 2>&1 )'
 check "the copied driver names no excluded file" '! grep -qE "bench|redteam" "$L/scripts/run-loop.sh"'
 K="$T/lb"; newrepo "$K"; printf 'LOOP_BRANCH=loop-v3   # unquoted, with a comment\n' > "$K/loop.config.env"
 outk=$("$FW/scripts/loop-kit.sh" install "$K" 2>&1)
@@ -124,7 +123,7 @@ check "the loop branch in next steps is read without a trailing comment" 'echo "
 check "next steps point at the adopt guide in the framework checkout" 'echo "$out" | grep -q "$FW/docs/08-adopt.md"'
 check "next steps are printed in order" 'echo "$out" | tr "\n" " " | grep -q "git checkout -b loop .*loop.config.env.*install-hooks.sh .*/audit .*/position .*/loop-once .*scripts/run-loop.sh"'
 W="$T/bench"; newrepo "$W"; "$FW/scripts/loop-kit.sh" install "$W" --with-bench >/dev/null 2>&1
-check "--with-bench installs bench, red-team, their tests and package files" '[ -f "$W/scripts/eval/bench.mjs" ] && [ -d "$W/scripts/eval/bench/cases" ] && [ -f "$W/scripts/eval/redteam.mjs" ] && [ -x "$W/scripts/eval/redteam-tee.sh" ] && [ -f "$W/scripts/eval/test/bench.test.mjs" ] && [ -f "$W/scripts/eval/package.json" ]'
+check "--with-bench installs bench, red-team and package files" '[ -f "$W/scripts/eval/bench.mjs" ] && [ -d "$W/scripts/eval/bench/cases" ] && [ -f "$W/scripts/eval/redteam.mjs" ] && [ -x "$W/scripts/eval/redteam-tee.sh" ] && [ -f "$W/scripts/eval/package.json" ]'
 check "… and records them in the lock" 'grep -q "  scripts/eval/bench.mjs$" "$W/.loop-kit.lock"'
 
 echo "### 10 update without --with-bench over an older install that has the bench: left, not deleted"
@@ -165,5 +164,27 @@ out=$("$FW/scripts/loop-kit.sh" install "$Q" 2>&1); rc=$?
 check "a tracked or shared hooks path (husky) is left alone: stops, exit 3, says how" '[ $rc = 3 ] && [ "$(cat "$Q/.husky/pre-push")" = "# husky" ] && echo "$out" | grep -q -- "--print" && echo "$out" | grep -q "NOT READY: the pre-push hook"'
 V="$T/oldhook"; newrepo "$V"; printf '#!/bin/sh\n# Installed by scripts/install-hooks.sh — older\nexit 0\n' > "$V/.git/hooks/pre-push"; "$FW/scripts/loop-kit.sh" install "$V" >/dev/null 2>&1
 check "a loop hook from before v3.3 is replaced, with a copy kept" 'grep -q loop-hook-seal "$V/.git/hooks/pre-push" && ls "$V/.git/hooks/" | grep -q "pre-push.loop-bak"'
+
+echo "### 12 the project's own test runner finds the project's own tests, and none of the framework's"
+# names a runner collects by itself (Vitest, Jest, Bun, node --test): *.test.*, *.spec.*, and anything under test/ or __tests__/
+collected() { ( cd "$1" && find . -path ./.git -prune -o -type f -print | grep -E '(\.|-|_)(test|spec)\.[cm]?[jt]sx?$|/(test|__tests__)/' ); }
+R="$T/runner"; newrepo "$R"; echo 'require("node:test")("mine", () => {})' > "$R/mine.test.cjs"
+"$FW/scripts/loop-kit.sh" install "$R" >/dev/null 2>&1
+check "after an install only the project's own test file is there" '[ "$(collected "$R")" = ./mine.test.cjs ]'
+# (only when nothing else is there: otherwise it would run the framework's whole suite here)
+check "… and node --test runs that one test and passes" '[ "$(collected "$R")" = ./mine.test.cjs ] && ( cd "$R" && node --test --test-reporter=tap > "$T/tap" 2>&1 ) && grep -q "^# tests 1$" "$T/tap"'
+check "the same with --with-bench" '[ -z "$(collected "$W")" ]'
+# an install from before: the test files are there, recorded in the lock
+O="$T/oldtests"; newrepo "$O"; "$FW/scripts/loop-kit.sh" install "$O" >/dev/null 2>&1
+for f in scripts/dashboard/test/state.test.mjs scripts/dashboard/test/fixture.mjs scripts/eval/test/eval.test.mjs scripts/jev/test/jev.test.mjs; do
+  mkdir -p "$O/$(dirname $f)"; cp "$FW/$f" "$O/$f"; grep -q "  $f$" "$O/.loop-kit.lock" || echo "$(shasum -a 256 "$O/$f" | cut -c1-64)  $f" >> "$O/.loop-kit.lock"; done
+echo "// mine" >> "$O/scripts/eval/test/eval.test.mjs"; echo "// my own" > "$O/scripts/dashboard/test/own.test.mjs"; cp "$O/.loop-kit.lock" "$T/lock.before"
+out=$("$FW/scripts/loop-kit.sh" status "$O" 2>&1)
+check "status says what update would remove, and removes nothing" 'echo "$out" | grep -q -- "- scripts/jev/test/jev.test.mjs (.*would be removed" && [ -f "$O/scripts/jev/test/jev.test.mjs" ] && cmp -s "$O/.loop-kit.lock" "$T/lock.before"'
+out=$("$FW/scripts/loop-kit.sh" update "$O" 2>&1); rc=$?
+check "update removes the ones you have not changed, and says so" '[ $rc = 0 ] && [ ! -e "$O/scripts/jev/test" ] && [ ! -e "$O/scripts/dashboard/test/state.test.mjs" ] && [ ! -e "$O/scripts/dashboard/test/fixture.mjs" ] && echo "$out" | grep -q -- "- scripts/jev/test/jev.test.mjs"'
+check "… and drops them from the lock" '! grep -qE "  scripts/(jev|dashboard)/test/" "$O/.loop-kit.lock"'
+check "one you changed is kept, named and still in the lock" 'tail -1 "$O/scripts/eval/test/eval.test.mjs" | grep -q "// mine" && echo "$out" | grep -q "? scripts/eval/test/eval.test.mjs" && grep -q "  scripts/eval/test/eval.test.mjs$" "$O/.loop-kit.lock"'
+check "a file of yours in the same folder is not touched" '[ "$(cat "$O/scripts/dashboard/test/own.test.mjs")" = "// my own" ]'
 
 [ "$FAIL" = 0 ] && echo "ALL KIT TESTS PASSED" || { echo "KIT TESTS FAILED"; exit 1; }

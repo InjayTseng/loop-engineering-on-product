@@ -27,7 +27,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { openPr, repoOf } from "./pr.mjs";
 import { clear, mark, progress, text } from "./progress.mjs";
-import { loopFiles, setup } from "./setup.mjs";
+import { loopFiles, removedByUpdate, setup } from "./setup.mjs";
 import { buildState, readConfig, recordedChanges } from "./state.mjs";
 
 const SELF = fileURLToPath(import.meta.url), HERE = dirname(SELF);
@@ -280,7 +280,7 @@ function commitSetup(root) {
   const cfg = readConfig(read(join(root, "loop.config.env"))), loop = cfg.LOOP_BRANCH || "loop";
   const br = git(root, "symbolic-ref", "--short", "-q", "HEAD");
   if (br !== loop) throw new Refuse(`you are on '${br || "(detached)"}'; the setup is committed on '${loop}'`);
-  const files = loopFiles(root, cfg).filter((f) => existsSync(join(root, f)));
+  const gone = removedByUpdate(root), files = loopFiles(root, cfg).filter((f) => existsSync(join(root, f)) || gone.includes(f));
   const ignored = files.filter((f) => spawnSync("git", ["check-ignore", "-q", "--", f], { cwd: root }).status === 0);
   if (ignored.length) throw new Refuse(`.gitignore hides files the loop needs committed: ${ignored.slice(0, 5).join(", ")}${ignored.length > 5 ? ` and ${ignored.length - 5} more` : ""}`);
   const changed = git(root, "status", "--porcelain", "--untracked-files=all", "--", ...files);

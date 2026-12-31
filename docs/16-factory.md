@@ -48,6 +48,9 @@ A yes counts for **one run**. The code changes when anything on that list change
 ask again only if something they can see has changed. This holds for a command you name with `--build` too. The loop itself does run `BUILD_CMD` in every round,
 without asking.
 
+The build and the tests can be agreed to one after the other: a build that passed and has not changed keeps its result, and only the tests run.
+When a yes to the tests has to wait for the build, `setup` says so and how to use it. A script that is not part of the check is named.
+
 Before anything is installed, it shows the install scripts of your own project in the same way (`preinstall`, `install`, `postinstall`, `prepare`, npm's `dependencies`, `pnpm:devPreinstall`),
 also those of workspaces and of packages given as a folder (`./libs/x`).
 

@@ -78,6 +78,8 @@ During a replay the model, branch, and Jev mode all come from that log, never fi
 
 ## Tests
 
+In the framework checkout; the test files are not installed into your repo.
+
 ```bash
 node scripts/dashboard/test/state.test.mjs   # replay numbers match the README; running / interrupted / parked; stop rules; server allow-list
 node scripts/dashboard/test/outcomes.test.mjs  # made / merged / measured

@@ -4,6 +4,14 @@ Newest first. Commit ids link a change to its tests and its reasoning. **v3.1** 
 
 ## Unreleased
 
+### The project's own tests stay in the check
+
+- Fixed: in a project that uses Vitest, the project's test command also collected the framework's installed `*.test.mjs` files and failed, so `setup` left the project's passing tests out of `BUILD_CMD`. The framework's tests (`scripts/*/test/`) are no longer installed, also not with `--with-bench`. `update` removes the ones an older install brought, except those you changed, which it keeps and names.
+- Fixed: after the build was agreed to and had passed, a later yes to the tests was dropped without a word. The build now keeps its result if nothing `setup` can see of it changed, and only the tests run. If the build has to be asked about again, `setup` says that the yes to the tests is waiting and how to give both. Every unknown command still needs its own yes, for one run.
+- `setup` names a build or test script that is not part of the check it wrote, and prints the command that tries it.
+
+**Adopters:** if `setup` left your tests out, run `update`, then `setup`, and use the line it prints.
+
 ### Install with one line, no checkout
 
 - `npx --allow-git=root github:InjayTseng/loop-engineering-on-product init`, `update` and `status`, run inside your product. It is a thin entry (`bin/app-factory.mjs`) over `scripts/loop-kit.sh`, which still works from a checkout and still holds the rules.

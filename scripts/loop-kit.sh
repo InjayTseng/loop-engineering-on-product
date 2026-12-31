@@ -21,9 +21,12 @@
 #   .gitignore       install and update append `.loop/` and `.claude/settings.local.json` if either is missing
 #                    (gate records keep tool output, which can include tokens); status only reports it.
 # Lean by default: the runtime needs only label-outcomes.mjs and baseline.mjs from scripts/eval. The bench and the
-# red-team (and their tests and jsdom package files) are framework research; --with-bench adds them. An update
+# red-team (and their jsdom package files) are framework research; --with-bench adds them. An update
 # without --with-bench never deletes bench files an older install left: they stay as they are, keep their lock line,
 # and are reported.
+# The framework's own tests (scripts/*/test/) stay here: Vitest, Jest, Bun and `node --test` collect every *.test.mjs in
+# a repo, so installed ones ran as the product's tests and failed. An older install has them: update removes each one
+# that is still as installed, and keeps and names one you changed.
 # Exit codes: 0 done; 3 done, but something needs a merge or the hook was not installed; 1 something could not be
 # written (each is listed with the reason, and is not recorded as installed); 2 wrong use.
 # Why: adopters who synced by hand lost executable bits, and either overwrote their own changes or skipped
@@ -56,8 +59,8 @@ framework_files() {
   ( cd "$SRC"
     # (loop-kit.sh itself stays here: it always runs from the framework checkout)
     ls scripts/run-loop.sh scripts/gate-log.sh scripts/loop-event.sh scripts/install-hooks.sh scripts/test-driver.sh scripts/test-safety.sh scripts/doctor.sh scripts/outcomes.mjs scripts/checks.mjs 2>/dev/null
-    find scripts/adapters scripts/dashboard scripts/eval -type f ! -path '*/node_modules/*' ! -name '.DS_Store' 2>/dev/null
-    find scripts/jev -type f ! -path '*/node_modules/*' ! -name '.DS_Store' 2>/dev/null
+    find scripts/adapters scripts/dashboard scripts/eval -type f ! -path '*/node_modules/*' ! -path '*/test/*' ! -name '.DS_Store' 2>/dev/null
+    find scripts/jev -type f ! -path '*/node_modules/*' ! -path '*/test/*' ! -name '.DS_Store' 2>/dev/null
     find .claude/agents .claude/commands -type f -name '*.md' 2>/dev/null
     ls .claude/tasks/innovation_loop.md .claude/settings.local.json.example research/TEMPLATE.md 2>/dev/null
     find PRPs/templates -type f 2>/dev/null ) | sort -u
@@ -65,7 +68,7 @@ framework_files() {
 # the gate bench and red-team eval: installed only with --with-bench. Nothing in the runtime uses them.
 is_bench() {
   case "$1" in
-    scripts/eval/bench*|scripts/eval/redteam*|scripts/eval/test/bench*|scripts/eval/test/redteam*) return 0 ;;
+    scripts/eval/bench*|scripts/eval/redteam*) return 0 ;;
     scripts/eval/package.json|scripts/eval/package-lock.json) return 0 ;;   # jsdom, for the red-team only
   esac; return 1; }
 # --- your files: created on install when missing, never updated ---------------------------------------------
@@ -148,6 +151,17 @@ for f in $(framework_files); do
     fi
     kept=$((kept+1)); [ -n "$was" ] && rec "$was" "$f"
   fi
+done
+
+# the framework's tests that an older install brought (see the top): only what the lock says we installed
+old_tests() { [ -f "$LOCK" ] && awk '$2 ~ /^scripts\/(dashboard|eval|jev)\/test\/[A-Za-z0-9_.-]+$/ { print $2 }' "$LOCK"; }
+for f in $(old_tests); do
+  [ -e "$DST/$f" ] || continue
+  was=$(locked_hash "$f")
+  if [ "$(hashf "$DST/$f")" = "$was" ]; then
+    if try "$f" rm -f "$DST/$f"; then say "- $f (a test of the framework itself: ${DRY}removed)"; mut rmdir "$(dirname "$DST/$f")" 2>/dev/null
+    else rec "$was" "$f"; fi
+  else say "? $f (a test of the framework itself, changed here: kept. Your own test runner may collect it; delete it if you do not need it)"; rec "$was" "$f"; fi
 done
 
 if [ "$cmd" = install ]; then

@@ -19,8 +19,13 @@ const last = (t) => t.replace(/\x1b\[[0-9;]*m/g, "").split("\n").map((l) => l.tr
 export function loopFiles(root, cfg) {
   const own = [".loop-kit.lock", ".gitignore", "loop.config.env", cfg.POSITIONING || "product/positioning.md", cfg.STATE || "product/state.md",
     "research/interviews.md", cfg.LEDGER || ".claude/tasks/_idea_ledger.md", cfg.BACKLOG || ".claude/tasks/_product_backlog.md"];
-  const kit = read(join(root, ".loop-kit.lock")).split("\n").map((l) => (l.match(/^[0-9a-f]{64} {2}(.+)$/) || [])[1]).filter(Boolean);
-  return [...new Set([...own, ...kit])];
+  return [...new Set([...own, ...locked(read(join(root, ".loop-kit.lock"))), ...removedByUpdate(root)])];
+}
+const locked = (text) => text.split("\n").map((l) => (l.match(/^[0-9a-f]{64} {2}(.+)$/) || [])[1]).filter(Boolean);
+// What loop-kit installed and an update has since taken away: in the committed lock, no longer in the present one, and gone.
+export function removedByUpdate(root) {
+  const now = new Set(locked(read(join(root, ".loop-kit.lock"))));
+  return existsSync(join(root, ".loop-kit.lock")) ? locked(git(root, "show", "HEAD:.loop-kit.lock")).filter((f) => !now.has(f) && !existsSync(join(root, f)) && git(root, "ls-files", "--", f)) : [];
 }
 
 // --- detection: reads files, runs nothing -------------------------------------------------------------------
@@ -174,7 +179,15 @@ export async function setup(root, { build = "", timeout = 280, agreed = [], live
       if (!r.ok) todo(`the build check fails: ${build || custom} -> ${r.why} (${r.log})`);
     }
   } else if (d.kind === "node") {
-    const held = d.locks ? [] : d.parts.filter((p) => !may(p.what)); if (!d.install) held.forEach((p) => show(p.what, `the '${p.script}' script`));   // first the install, which may change what they run
+    // a script already in the check that passed, and has not changed as far as can be seen, keeps that result: no second run, no question
+    const keeps = (p) => !may(p.what) && custom.split(" && ").includes(p.cmd) && passes(p.what);
+    const held = d.locks ? [] : d.parts.filter((p) => !may(p.what) && !keeps(p)); if (!d.install) held.forEach((p) => show(p.what, `the '${p.script}' script`));   // first the install, which may change what they run
+    // a yes to the tests that waits for the build is still good: say so, and how to use it. The build's code only where its list is shown
+    const waiting = (shown) => {
+      const b = d.parts.find((p) => p.script === "build"), t = d.parts.find((p) => p.script === "test"); if (!b || !t || t.what.known || !agreed.includes(codeOf(t.what))) return;
+      const code = `--agreed ${codeOf(t.what)}`, how = shown ? `If the person agrees to the build above as well, give both codes together: setup --agreed ${codeOf(b.what)} ${code}` : b.what.known ? `When the build is fixed: setup ${code}` : `When the build is fixed, run setup again and give ${code} together with the code it prints for the build`;
+      note(`the 'test' script was agreed to but not run, because the build comes first. That yes still counts, as long as nothing setup can see of the script changes. ${how}`);
+    };
     if (d.locks) ask(`which package manager does this project use: ${d.locks.join(" or ")}? Then: setup --build "CI=1 <it> run build"`);
     else if (d.install && d.hooks && !d.hooks.known) ask(`the dependencies are not installed, and installing them also runs scripts of this project that setup does not recognise.${full(d.hooks)}       If the person agrees: ${d.install}. Without them: ${d.install} --ignore-scripts${d.pm === "yarn" ? " (Yarn 2 and later: --mode=skip-build)" : ""}, which also skips the install scripts of the packages. Then run setup again`);
     else if (d.install) todo(`the dependencies are not installed: ${d.install}, then run setup again`);
@@ -182,14 +195,16 @@ export async function setup(root, { build = "", timeout = 280, agreed = [], live
     else if (!held.some((p) => p.script === "build")) {
       if (!d.parts.length) ask("no script here proves the product works (no build, no test). What command would show that it is broken?");
       for (const p of d.parts.filter((x) => !held.includes(x))) {
+        if (keeps(p)) { passed.push(p.cmd); note(`the '${p.script}' script was not run again: it passed, and as far as setup can see nothing changed since`); continue; }
         const r = await attempt(p.cmd, p.what, `setup-${p.script}.log`);
+        if (!r.ok && !p.what.known) write(`failed ${p.what.seen}`);
         if (r.ok) { passed.push(p.cmd); ok(`${p.script} passes (${r.seconds} s)`); }
-        else if (p.script === "build") { todo(`the build fails today: ${r.why} (${r.log}). Fix that first, or no round can ship`); break; }
+        else if (p.script === "build") { todo(`the build fails today: ${r.why} (${r.log}). Fix that first, or no round can ship`); waiting(false); break; }
         else if (passed.length) note(`the tests do not pass today, so they are not part of the check: ${r.why} (${r.log})`);
         else todo(`the tests are the only check, and they fail today: ${r.why} (${r.log})`);
       }
       if (passed.length) observe = d.dev ? `start it with '${d.pm} run ${d.dev}' on a free port, open the changed page in a headless browser, then stop it` : "the output of the build check; exercise the changed behaviour directly";
-    }
+    } else waiting(true);
   } else if (d.kind === "static") {
     const chrome = ["/Applications/Google Chrome.app", join(process.env.HOME || "/", "Applications/Google Chrome.app")].some(existsSync) || ["google-chrome", "google-chrome-stable"].some((c) => spawnSync("which", [c]).status === 0);
     if (spawnSync("node", ["-e", "require.resolve('playwright')"], { cwd: root }).status !== 0) ask("checking the page in a browser needs Playwright. Add it (npm i -D playwright), or name another command that shows the page is broken?");
@@ -202,6 +217,10 @@ export async function setup(root, { build = "", timeout = 280, agreed = [], live
       if (r.ok) { passed.push(cmd); observe = "screenshot at .loop/shot.png"; ok(`the page renders without errors (${r.seconds} s)`); } else todo(`the page check fails today: ${r.why} (${r.log})`);
     }
   } else ask(`${d.name ? `this is ${d.name}; only web projects are recognised so far` : "no known kind of project here"}. Which command proves it builds? Then: setup --build "<command>"`);
+
+  // a check made of the project's own scripts, without one of them: the tests failed that day, or nobody agreed to them
+  if (!build && !adding && custom && d.parts.some((p) => custom.split(" && ").includes(p.cmd))) for (const p of d.parts.filter((x) => !custom.includes(x.cmd)))
+    note(`the '${p.script}' script is not part of the check. To try the check with it: setup --build "${custom} && ${p.cmd}"`);
 
   if (passed.length) {
     const cmd = passed.join(" && "); check = cmd;
