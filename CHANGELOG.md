@@ -2,7 +2,9 @@
 
 Newest first. Commit ids link a change to its tests and its reasoning. **v3.1** (git tag `v3.1`) is everything from 2026-09-27 to 2026-09-29 below; **v3** is the baseline at the bottom. Updating an adopted repo: `scripts/loop-kit.sh update <repo>` (see [docs/08-adopt.md](docs/08-adopt.md#updating-later)).
 
-## Unreleased
+## 2027-01-01 — v4.1.0, the first release on npm
+
+Install with `npx @injaytseng/app-factory init`.
 
 ### The project's own tests stay in the check
 
