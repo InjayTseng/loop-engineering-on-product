@@ -19,8 +19,13 @@ const last = (t) => t.replace(/\x1b\[[0-9;]*m/g, "").split("\n").map((l) => l.tr
 export function loopFiles(root, cfg) {
   const own = [".loop-kit.lock", ".gitignore", "loop.config.env", cfg.POSITIONING || "product/positioning.md", cfg.STATE || "product/state.md",
     "research/interviews.md", cfg.LEDGER || ".claude/tasks/_idea_ledger.md", cfg.BACKLOG || ".claude/tasks/_product_backlog.md"];
-  const kit = read(join(root, ".loop-kit.lock")).split("\n").map((l) => (l.match(/^[0-9a-f]{64} {2}(.+)$/) || [])[1]).filter(Boolean);
-  return [...new Set([...own, ...kit])];
+  return [...new Set([...own, ...locked(read(join(root, ".loop-kit.lock"))), ...removedByUpdate(root)])];
+}
+const locked = (text) => text.split("\n").map((l) => (l.match(/^[0-9a-f]{64} {2}(.+)$/) || [])[1]).filter(Boolean);
+// What loop-kit installed and an update has since taken away: in the committed lock, no longer in the present one, and gone.
+export function removedByUpdate(root) {
+  const now = new Set(locked(read(join(root, ".loop-kit.lock"))));
+  return existsSync(join(root, ".loop-kit.lock")) ? locked(git(root, "show", "HEAD:.loop-kit.lock")).filter((f) => !now.has(f) && !existsSync(join(root, f)) && git(root, "ls-files", "--", f)) : [];
 }
 
 // --- detection: reads files, runs nothing -------------------------------------------------------------------
@@ -156,12 +161,19 @@ export async function setup(root, { build = "", timeout = 280, agreed = [], live
   const codeOf = (what) => createHash("sha256").update(`${what.seen} ${times(`used ${what.seen}`)}`).digest("hex").slice(0, 12);
   const may = (what) => what.known || agreed.includes(codeOf(what));
   const attempt = (cmd, what, log) => { if (!what.known) write(`used ${what.seen}`); return run(root, cmd, timeout, log); };   // spent before it runs, whatever comes of it
+  // A failure counts against every yes it could be about: the command itself, and each script and check that shares a script of the
+  // project with it. Which part of it failed is not known, and a wrong guess here costs a question, not a missed failure.
+  const names = (what) => what.show.slice(1).map((l) => (l.match(/^(\S+):\s/) || [])[1]).filter(Boolean);
+  const failed = (what) => { const its = new Set(names(what)); for (const w of [what, ...d.parts.map((p) => p.what), ...(custom ? [examine(root, d.scripts, custom)] : [])]) if (!w.known && (w === what || names(w).some((n) => its.has(n)))) write(`failed ${w.seen}`); };
   const list = (xs, mark = "") => xs.map((l) => `         ${mark}${l}`).join("\n");
   const full = (what) => `${what.warn ? " It looks as if it deploys, publishes or changes data." : ""} Not recognised: ${what.unknown.join(" ; ")}\n       What setup can see of it (show every line):\n${list(what.show)}\n       Cannot be seen from here:\n${list(what.blind, "- ")}\n`;
   const show = (what, name) => ask(`${name} was not run: setup only runs build and test commands it knows.${full(what)}       If the person agrees to run it, knowing what cannot be seen: setup ${build ? "--build <the same command> " : ""}--agreed ${codeOf(what)} (counts for one run). Or name a command that only builds: setup --build "<command>"`);
-  let observe = "";
+  let observe = "", ran = false;
   // agreeing to one of the project's own scripts adds it to a check setup wrote earlier
-  const adding = !build && d.parts.some((p) => p.ask && !p.what.known && agreed.includes(codeOf(p.what)) && !custom.includes(p.cmd));
+  const yes = build ? [] : d.parts.filter((p) => p.ask && !p.what.known && agreed.includes(codeOf(p.what)) && !custom.includes(p.cmd));
+  // but only to one that holds nothing else: a command the person put there is not setup's to run, or to leave out
+  const setups = custom.split(" && ").every((c) => d.parts.some((p) => p.cmd === c)), adding = yes.length > 0 && (!custom || setups);
+  const withIt = (p) => { const c = `${custom} && ${p.cmd}`, q = /["\\$`]/.test(c) ? "'" : '"'; return `setup --build ${q}${c}${q}`; };
   if ((build || custom) && !adding) {
     const what = examine(root, d.scripts, build || custom);
     if (!may(what) && !build && passes(what)) {
@@ -169,12 +181,20 @@ export async function setup(root, { build = "", timeout = 280, agreed = [], live
     } else if (!may(what)) show(what, "the build check");
     else {
       const r = await attempt(build || custom, what, "setup-build.log");
-      if (r.ok) { passed.push(build || custom); ok(`the build check passes (${r.seconds} s): ${build || custom}`); }
-      else if (!what.known) write(`failed ${what.seen}`);
+      if (r.ok) { passed.push(build || custom); ran = true; ok(`the build check passes (${r.seconds} s): ${build || custom}`); }
+      if (!r.ok) failed(what);
       if (!r.ok) todo(`the build check fails: ${build || custom} -> ${r.why} (${r.log})`);
     }
   } else if (d.kind === "node") {
-    const held = d.locks ? [] : d.parts.filter((p) => !may(p.what)); if (!d.install) held.forEach((p) => show(p.what, `the '${p.script}' script`));   // first the install, which may change what they run
+    // a script already in the check that passed, and has not changed as far as can be seen, keeps that result: no second run, no question
+    const keeps = (p) => !may(p.what) && custom.split(" && ").includes(p.cmd) && passes(p.what);
+    const held = d.locks ? [] : d.parts.filter((p) => !may(p.what) && !keeps(p)); if (!d.install) held.forEach((p) => show(p.what, `the '${p.script}' script`));   // first the install, which may change what they run
+    // a yes to the tests that waits for the build is still good: say so, and how to use it. The build's code only where its list is shown
+    const waiting = (shown) => {
+      const b = d.parts.find((p) => p.script === "build"), t = d.parts.find((p) => p.script === "test"); if (!b || !t || t.what.known || !agreed.includes(codeOf(t.what))) return;
+      const code = `--agreed ${codeOf(t.what)}`, how = shown ? `If the person agrees to the build above as well, give both codes together: setup --agreed ${codeOf(b.what)} ${code}` : b.what.known ? `When the build is fixed: setup ${code}` : `When the build is fixed, run setup again and give ${code} together with the code it prints for the build`;
+      note(`the 'test' script was agreed to but not run, because the build comes first. That yes still counts, as long as nothing setup can see of the script changes. ${how}`);
+    };
     if (d.locks) ask(`which package manager does this project use: ${d.locks.join(" or ")}? Then: setup --build "CI=1 <it> run build"`);
     else if (d.install && d.hooks && !d.hooks.known) ask(`the dependencies are not installed, and installing them also runs scripts of this project that setup does not recognise.${full(d.hooks)}       If the person agrees: ${d.install}. Without them: ${d.install} --ignore-scripts${d.pm === "yarn" ? " (Yarn 2 and later: --mode=skip-build)" : ""}, which also skips the install scripts of the packages. Then run setup again`);
     else if (d.install) todo(`the dependencies are not installed: ${d.install}, then run setup again`);
@@ -182,14 +202,16 @@ export async function setup(root, { build = "", timeout = 280, agreed = [], live
     else if (!held.some((p) => p.script === "build")) {
       if (!d.parts.length) ask("no script here proves the product works (no build, no test). What command would show that it is broken?");
       for (const p of d.parts.filter((x) => !held.includes(x))) {
+        if (keeps(p)) { passed.push(p.cmd); note(`the '${p.script}' script was not run again: it passed, and as far as setup can see nothing changed since`); continue; }
         const r = await attempt(p.cmd, p.what, `setup-${p.script}.log`);
+        if (!r.ok) failed(p.what); else ran = true;
         if (r.ok) { passed.push(p.cmd); ok(`${p.script} passes (${r.seconds} s)`); }
-        else if (p.script === "build") { todo(`the build fails today: ${r.why} (${r.log}). Fix that first, or no round can ship`); break; }
+        else if (p.script === "build") { todo(`the build fails today: ${r.why} (${r.log}). Fix that first, or no round can ship`); waiting(false); break; }
         else if (passed.length) note(`the tests do not pass today, so they are not part of the check: ${r.why} (${r.log})`);
         else todo(`the tests are the only check, and they fail today: ${r.why} (${r.log})`);
       }
       if (passed.length) observe = d.dev ? `start it with '${d.pm} run ${d.dev}' on a free port, open the changed page in a headless browser, then stop it` : "the output of the build check; exercise the changed behaviour directly";
-    }
+    } else waiting(true);
   } else if (d.kind === "static") {
     const chrome = ["/Applications/Google Chrome.app", join(process.env.HOME || "/", "Applications/Google Chrome.app")].some(existsSync) || ["google-chrome", "google-chrome-stable"].some((c) => spawnSync("which", [c]).status === 0);
     if (spawnSync("node", ["-e", "require.resolve('playwright')"], { cwd: root }).status !== 0) ask("checking the page in a browser needs Playwright. Add it (npm i -D playwright), or name another command that shows the page is broken?");
@@ -203,9 +225,15 @@ export async function setup(root, { build = "", timeout = 280, agreed = [], live
     }
   } else ask(`${d.name ? `this is ${d.name}; only web projects are recognised so far` : "no known kind of project here"}. Which command proves it builds? Then: setup --build "<command>"`);
 
+  // a check made of the project's own scripts, without one of them: the tests failed that day, or nobody agreed to them
+  if (!build && !adding && custom) for (const p of d.parts.filter((x) => !custom.includes(x.cmd))) {
+    if (yes.includes(p)) ask(`the '${p.script}' script was agreed to, but it was not run or added: the check has commands that setup did not put there, and it does not leave them out or run them on this yes. BUILD_CMD is as it was. To try the check with it: ${withIt(p)}`);
+    else if (d.parts.some((x) => custom.split(" && ").includes(x.cmd))) note(`the '${p.script}' script is not part of the check. To try the check with it: ${withIt(p)}`);
+  }
+
   if (passed.length) {
     const cmd = passed.join(" && "); check = cmd;
-    const whole = examine(root, d.scripts, cmd); if (!whole.known) write(`passed ${whole.seen}`);
+    const whole = examine(root, d.scripts, cmd); if (!whole.known && ran) write(`passed ${whole.seen}`);
     if (cmd !== cfg.BUILD_CMD) save("BUILD_CMD", cmd);
     if (observe && (placeholder(cfg.OBSERVE) || cfg.OBSERVE === "screenshot at /tmp/loop-shot.png")) save("OBSERVE", observe);
     else if (!observe && cfg.OBSERVE === "screenshot at /tmp/loop-shot.png" && cmd !== DEFAULT_BUILD) { save("OBSERVE", "the output of BUILD_CMD"); note("OBSERVE says only 'the output of BUILD_CMD': describe how to look at the product"); }
