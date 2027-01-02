@@ -26,10 +26,8 @@ One agent judges the idea, another builds it, a third checks the result. When go
 **1.** In your product's git repo:
 
 ```bash
-npx --allow-git=root github:InjayTseng/loop-engineering-on-product init
+npx @injaytseng/app-factory init
 ```
-
-(`--allow-git=root`: npm 12 fetches nothing from GitHub without it.)
 
 **2.** Open Claude Code there and run:
 

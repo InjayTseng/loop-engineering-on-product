@@ -149,7 +149,9 @@ check "same files as from the checkout" '[ $rc = 0 ] && same <(tree "$J") "$T/b"
 [ $rc = 0 ] || echo "$out"
 
 # npm 12 fetches nothing from git without the flag, so a documented command must carry it
-check "every documented npx github: command has --allow-git=root" '[ "$(cat "$SRC/README.md" "$SRC"/docs/*.md | grep -c "npx --allow-git=root github:")" -ge 4 ] && ! grep -nE "npx (--yes )?github:" "$SRC/README.md" "$SRC"/docs/*.md'
+check "every documented npx github: command has --allow-git=root" 'grep -q "npx --allow-git=root github:" "$SRC/docs/08-adopt.md" && ! grep -nE "npx (--yes )?github:" "$SRC/README.md" "$SRC"/docs/*.md'
+NAME=$(node -p 'require(process.argv[1]).name' "$SRC/package.json")
+check "the documented npm command names this package" 'grep -qx "npx $NAME init" "$SRC/README.md" && ! grep -hoE "npx @[^ @]+/[^ @]+" "$SRC/README.md" "$SRC"/docs/*.md | grep -vxF "npx $NAME"'
 
 [ $FAIL = 0 ] && echo "test-npx: all pass" || echo "test-npx: FAILURES"
 exit $FAIL
